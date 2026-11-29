@@ -2,6 +2,7 @@ import { Wallet } from 'lucide-react';
 import { HubCard } from '@/components/HubCard';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { usePendingDiscountCountQuery, usePendingRevertCountQuery } from '@/features/billing';
 import { accountsPath, ACCOUNTS_CATEGORIES, useAccountsReportVisibility, visibleAccountsTabs } from '@/features/reports';
 
@@ -14,9 +15,11 @@ import { accountsPath, ACCOUNTS_CATEGORIES, useAccountsReportVisibility, visible
 export default function AccountsHubPage() {
   const { hasFeature } = useAuth();
   const { isVisible } = useAccountsReportVisibility();
-  // A category with every tab switched off in Reports Visibility (ADR-151) has nothing to open.
+  const canViewProfit = useCanViewProfit();
+  // A category with every tab switched off in Reports Visibility (ADR-151), or only profit
+  // reports for someone who isn't the Super Admin (ADR-157), has nothing to open.
   const categories = ACCOUNTS_CATEGORIES.filter(
-    (category) => (!category.feature || hasFeature(category.feature)) && visibleAccountsTabs(category, isVisible).length > 0,
+    (category) => (!category.feature || hasFeature(category.feature)) && visibleAccountsTabs(category, isVisible, canViewProfit).length > 0,
   );
   const { data: pendingRevertCount = 0 } = usePendingRevertCountQuery();
   const { data: pendingDiscountCount = 0 } = usePendingDiscountCountQuery();

@@ -198,6 +198,8 @@ export interface MasterExtraColumn {
   key: string;
   label: string;
   render: (record: MasterRecord) => ReactNode;
+  /** A profit or margin column: shown to the Super Admin's sign-in only (ADR-157). */
+  showsProfit?: boolean;
 }
 
 /** Every Masters record shares these columns regardless of entity — mirrors HMS.Shared.Kernel.Entity's audit/soft-delete columns, minus the actor/version columns which aren't user-editable. */
