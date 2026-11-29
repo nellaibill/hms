@@ -57,7 +57,7 @@ export default function ConsultantReportPage() {
       <PageBanner
         icon={Stethoscope}
         title="Consultant Profit Report"
-        subtitle="Revenue and profit per consultant — Consultation charges only, the only billing type that carries consultant attribution."
+        subtitle="Consultant share and profit per consultant — Consultation charges only, the only billing type that carries consultant attribution."
         backTo="/finance/accounts"
         backLabel="Back to Accounts and Finance"
       />
@@ -76,7 +76,8 @@ export default function ConsultantReportPage() {
             showConsultant={false}
           />
 
-          <ProfitSummaryCards totals={totals} />
+          {/* No Revenue (ADR-158). */}
+          <ProfitSummaryCards totals={totals} hidden={{ revenue: true }} />
 
           <div className="flex flex-col gap-3">
             <h2 className="text-sm font-semibold text-foreground">
