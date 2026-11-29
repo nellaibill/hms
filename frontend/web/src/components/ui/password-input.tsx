@@ -5,7 +5,8 @@ import { Input, type InputProps } from './input';
 
 /**
  * A password `<Input>` with a show/hide toggle (eye icon) — every password field in the app
- * (hospital creation, admin "Set password", both Change-password pages) was a plain
+ * (hospital creation, admin "Set password", both Change-password pages, and since ADR-156 both
+ * sign-in pages) was a plain
  * `type="password"` with no way to check what was typed before submitting. Toggling only
  * flips the input's own `type` between "password"/"text"; it does not affect form state or
  * validation.

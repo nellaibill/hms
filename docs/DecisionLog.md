@@ -37,6 +37,52 @@ _To be documented._
 
 ## Decisions
 
+### ADR-156: The patient's bill prints as a compact slip, OP bills on A5; sign-in passwords can be shown
+**Date:** 2026-11-29
+**Status:** Accepted
+
+**Context**
+After consultation and billing, the front desk hands the patient a printed bill. It printed on A4 with the hospital logo, a large serif heading, a "Billed to" block, a boxed status, a printed-at time and a thank-you line. For one consultation or two services, most of the page stayed blank and the type was larger than a slip needs. The user asked for the logo to go, smaller type, a simpler layout and smaller paper than A4. The request said "A3", but described it as reducing from A4; A3 is twice A4's size, so A5 (half A4) was taken as meant. In the same feedback, they asked for an eye icon on the sign-in password field to show what was typed.
+
+**Decision**
+- **Compact bill.** `InvoicePrintTemplate` drops the logo, the printed-at time and the thank-you line.
+  - The top shows the hospital's name, with its address and phone on one small line.
+  - Below that, the patient (name, UHID, age, gender, phone) sits on the left. The bill no., date and time, visit no. and status sit on the right.
+  - The service lines and totals follow, then "Billed by".
+  - Type is 11 px Arial, the hospital name 15 px. The template has no padding of its own; the page margin is the hospital's Print margin.
+  - An undiscounted bill shows only "Total". A discounted bill still shows Charge and Discount columns, plus Gross total, Discount and Net Payable (ADR-109/111).
+- **A5 for OP bills.** OP and Emergency bills print on A5 unless Theme & Branding → Print gives Invoices a paper size of its own.
+  - A bill counts as OP when its encounter type, or its visit's type, is OP or Emergency (`OP_ENCOUNTER_TYPES`).
+  - `PrintPageStyle` and `resolvePrintPageSetup` take a `fallbackPaperSize` that stands in for the hospital default page's size.
+  - IP and other bills keep the Invoices setting, which is A4 by default.
+- **Show password.** Both sign-in pages (hospital and Platform) use `PasswordInput`, the existing eye toggle already on the change-password and set-password forms.
+
+**Consequences**
+Frontend only: no API change or migration. A hospital that wants OP bills on A4 again sets Invoices → A4 in the Print tab. That setting applies to every invoice, so IP bills follow it too. A long OP bill flows onto further A5 pages. The Print tab's Invoices row says that OP and Emergency bills print on A5 by default.
+
+### ADR-155: OP Report has sub-reports for Consultation, Lab, Radiology, Procedure and Injection
+**Date:** 2026-11-29
+**Status:** Accepted (builds on ADR-124, ADR-126 and ADR-141)
+
+**Context**
+OP Report listed every billed OP service in one table. The user asked for it to be split into a Consultation, Lab, Radiology, Procedure and Injection OP report, reached from a sub-menu. In one table each kind of line also had to share columns that suit only some of them. For example, a lab line shows "—" as its Consultant Cost (ADR-141), and an injection has no consultant.
+
+**Decision**
+- **A sub-menu under the OP Report tab.** On any OP Report page a second row of buttons shows: All Services, Consultation, Lab, Radiology, Procedure, Injection. Each one is its own address under `/finance/accounts/op/reports/profit` (`/consultation`, `/lab`, `/radiology`, `/procedure`, `/injection`), and the OP Report tab stays highlighted on all of them. All Services keeps the old address and is the report as it was.
+- **One page, configured per sub-report** (`OP_SUB_REPORTS`). Each sub-report fixes the billing type and drops the Billing Type filter and the Type column. Each also names its cost by whose it is:
+  - Consultation and Procedure: Consultant Cost / Hospital Cost, as before.
+  - Lab: Running Cost / Hospital Cost. A lab test has no consultant's share; on All Services that column still shows "—" (ADR-141).
+  - Radiology: Doctor's share and Running cost columns, then Cost / Hospital Cost (ADR-140).
+  - Injection: Cost / Hospital Cost, with no Consultant filter or column, since an injection has no consultant.
+- **Department only where lines have one.** Only consultation lines carry a department, so only All Services and Consultation offer the Department filter and column.
+- **Shared filters.** Every sub-report reads the same stored filters, so the dates and search carry over when switching. A sub-report ignores a department or consultant it doesn't offer.
+- **Print and export follow the screen.** Each sub-report prints and exports under its own title, with the radiology split. Exports drop the Type column when the type is fixed.
+
+**Consequences**
+- Frontend only; no API or migration.
+- Collection Summary, Day-wise Profit and Today's Profit are unchanged.
+- File, Pharmacy and inpatient lines appear only under All Services.
+
 ### ADR-154: The Price List follows the tariff sheet's order, with its Blood / Urine / Stool headings
 **Date:** 2026-11-26
 **Status:** Accepted

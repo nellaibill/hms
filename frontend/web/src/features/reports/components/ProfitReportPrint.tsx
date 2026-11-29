@@ -19,6 +19,8 @@ interface ProfitReportPrintProps {
   labels?: ProfitLabels;
   /** Columns to leave out, as on screen (ADR-126). */
   hidden?: HiddenProfitColumns;
+  /** The doctor's share and running cost columns, as on screen (Radiology OP Report, ADR-155). */
+  showCostSplit?: boolean;
 }
 
 function money(value: number | null): string {
@@ -33,7 +35,16 @@ function money(value: number | null): string {
  * "Reports" setting via PrintPageStyle; the full 14 columns read best on landscape. Dates read
  * "06 Nov 2026", and columns the filters already fix are left out, as on screen (ADR-126).
  */
-export function ProfitReportPrint({ title, range, filterSummary, rows, totals, labels = DEFAULT_PROFIT_LABELS, hidden = {} }: ProfitReportPrintProps) {
+export function ProfitReportPrint({
+  title,
+  range,
+  filterSummary,
+  rows,
+  totals,
+  labels = DEFAULT_PROFIT_LABELS,
+  hidden = {},
+  showCostSplit = false,
+}: ProfitReportPrintProps) {
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
   const summary: [string, string][] = [
@@ -90,6 +101,8 @@ export function ProfitReportPrint({ title, range, filterSummary, rows, totals, l
             <th className="py-1 pr-2 text-right font-semibold">Charge</th>
             <th className="py-1 pr-2 text-right font-semibold">Discount</th>
             <th className="py-1 pr-2 text-right font-semibold">Revenue</th>
+            {showCostSplit && <th className="py-1 pr-2 text-right font-semibold">Doctor&apos;s share</th>}
+            {showCostSplit && <th className="py-1 pr-2 text-right font-semibold">Running cost</th>}
             <th className="py-1 pr-2 text-right font-semibold">{labels.cost}</th>
             <th className="py-1 pr-2 text-right font-semibold">{labels.profit}</th>
             {!hidden.margin && <th className="py-1 text-right font-semibold">Margin</th>}
@@ -109,6 +122,8 @@ export function ProfitReportPrint({ title, range, filterSummary, rows, totals, l
               <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.charge)}</td>
               <td className="py-1 pr-2 text-right whitespace-nowrap">{row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}</td>
               <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.revenue)}</td>
+              {showCostSplit && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.doctorShare ?? null)}</td>}
+              {showCostSplit && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.runningCost ?? null)}</td>}
               <td className="py-1 pr-2 text-right whitespace-nowrap">{money(displayedCost(row, labels))}</td>
               <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.profit)}</td>
               {!hidden.margin && <td className="py-1 text-right">{row.marginPercent === null ? '—' : `${row.marginPercent}%`}</td>}
@@ -123,6 +138,8 @@ export function ProfitReportPrint({ title, range, filterSummary, rows, totals, l
             <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalCharge)}</td>
             <td className="py-1.5 pr-2 text-right whitespace-nowrap">{totals.totalDiscount > 0 ? `−${formatCurrency(totals.totalDiscount)}` : '—'}</td>
             <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalRevenue)}</td>
+            {showCostSplit && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalDoctorShare)}</td>}
+            {showCostSplit && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalRunningCost)}</td>}
             <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(displayedTotalCost(totals, labels))}</td>
             <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalProfit)}</td>
             {!hidden.margin && <td className="py-1.5 text-right">{totals.overallMarginPercent === null ? '—' : `${totals.overallMarginPercent}%`}</td>}
