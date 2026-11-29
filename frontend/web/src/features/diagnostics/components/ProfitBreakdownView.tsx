@@ -1,3 +1,4 @@
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { cn } from '@/lib/utils';
 import { formatRupees, isLowProfit, LOW_PROFIT_PERCENT, type ProfitBreakdown } from '../tariff';
 
@@ -12,9 +13,16 @@ interface ProfitBreakdownViewProps {
 /**
  * The "worked out for you" half of the price-and-profit cards (ADR-140): a bar splitting the
  * price into doctor's share, running cost and profit, then the profit and profit % (of the
- * price, as in the tariff sheet). Flags a profit below LOW_PROFIT_PERCENT and a loss.
+ * price, as in the tariff sheet). Flags a profit below LOW_PROFIT_PERCENT and a loss. Shown to
+ * the Super Admin only (ADR-157); anyone else editing a service sees no profit.
  */
 export function ProfitBreakdownView({ breakdown, runningCostLabel = 'Running cost', showDoctorShare = false }: ProfitBreakdownViewProps) {
+  const canViewProfit = useCanViewProfit();
+  if (!canViewProfit) return null;
+  return <ProfitBreakdownPanel breakdown={breakdown} runningCostLabel={runningCostLabel} showDoctorShare={showDoctorShare} />;
+}
+
+function ProfitBreakdownPanel({ breakdown, runningCostLabel, showDoctorShare }: Required<ProfitBreakdownViewProps>) {
   const { price, doctorShare, runningCost, hospitalIncome, profit, profitPercent, isCosted } = breakdown;
   const width = (value: number) => (price > 0 ? `${Math.max(0, Math.min(100, (value / price) * 100))}%` : '0%');
   const isLoss = isCosted && profit < 0;

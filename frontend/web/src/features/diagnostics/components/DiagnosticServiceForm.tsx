@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { cn } from '@/lib/utils';
 import { useDiagnosticCategoriesQuery } from '../hooks/useDiagnosticCategoriesQuery';
 import { useDiagnosticProvidersQuery } from '../hooks/useDiagnosticProvidersQuery';
@@ -67,6 +68,8 @@ const DEFAULT_VALUES: DiagnosticServiceFormValues = {
  */
 export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitting, submitLabel, apiError, packagesUsingThis }: DiagnosticServiceFormProps) {
   const codeReadOnly = mode === 'edit';
+  // A rate option's profit is shown to the Super Admin only (ADR-157).
+  const canViewProfit = useCanViewProfit();
   const categoriesQuery = useDiagnosticCategoriesQuery({ pageSize: 200, isActive: true, sort: 'name' });
   const providersQuery = useDiagnosticProvidersQuery({ pageSize: 200, isActive: true, sort: 'name' });
 
@@ -278,7 +281,7 @@ export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitt
                           <th scope="col" className="px-2 py-2 font-medium">Price ₹</th>
                           <th scope="col" className="px-2 py-2 font-medium">Doctor's share ₹</th>
                           <th scope="col" className="px-2 py-2 font-medium">Running cost ₹</th>
-                          <th scope="col" className="px-2 py-2 text-right font-medium">Profit</th>
+                          {canViewProfit && <th scope="col" className="px-2 py-2 text-right font-medium">Profit</th>}
                           <th scope="col" className="w-10 py-2">
                             <span className="sr-only">Remove</span>
                           </th>
@@ -304,10 +307,12 @@ export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitt
                               <td className="px-2 py-2">
                                 <Input type="number" min={0} step="any" aria-label={`Rate option ${index + 1} running cost`} {...register(`rateOptions.${index}.costPrice`)} />
                               </td>
-                              <td className="whitespace-nowrap px-2 py-2 pt-4 text-right tabular-nums">
-                                {formatRupees(optionProfit.profit)}
-                                {optionProfit.profitPercent !== null && <span className="text-muted-foreground"> ({optionProfit.profitPercent}%)</span>}
-                              </td>
+                              {canViewProfit && (
+                                <td className="whitespace-nowrap px-2 py-2 pt-4 text-right tabular-nums">
+                                  {formatRupees(optionProfit.profit)}
+                                  {optionProfit.profitPercent !== null && <span className="text-muted-foreground"> ({optionProfit.profitPercent}%)</span>}
+                                </td>
+                              )}
                               <td className="py-2">
                                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove rate option ${option?.name || index + 1}`} onClick={() => removeRateOption(index)}>
                                   <X className="h-4 w-4" />
