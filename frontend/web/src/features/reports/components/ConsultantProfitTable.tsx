@@ -22,7 +22,6 @@ export function ConsultantProfitTable({ rows }: ConsultantProfitTableProps) {
             <th className="px-4 py-2.5">Consultant</th>
             <th className="px-4 py-2.5 text-right">Consultations</th>
             <th className="px-4 py-2.5 text-right">Discount</th>
-            <th className="px-4 py-2.5 text-right">Revenue</th>
             <th className="px-4 py-2.5 text-right">Cost</th>
             <th className="px-4 py-2.5 text-right">Profit</th>
             <th className="px-4 py-2.5 text-right">Margin</th>
@@ -36,7 +35,6 @@ export function ConsultantProfitTable({ rows }: ConsultantProfitTableProps) {
               <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}
               </td>
-              <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(row.revenue)}</td>
               <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.cost)}</td>
               <td className={`px-4 py-3 text-right font-medium ${row.profit === null ? 'text-muted-foreground' : row.profit < 0 ? 'text-destructive' : 'text-success'}`}>
                 {formatMaybeCurrency(row.profit)}

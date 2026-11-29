@@ -6,7 +6,7 @@ export default function RadiologyReportPage() {
     <CategoryProfitReportPage
       billingType="Radiology"
       title="Radiology Report"
-      description="Revenue, cost, and margin for every billed Radiology study in the selected period."
+      description="The doctor's share, profit and margin for every billed Radiology study in the selected period."
       icon={Radiation}
     />
   );

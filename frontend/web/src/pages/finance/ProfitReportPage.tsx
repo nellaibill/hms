@@ -141,7 +141,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
             }
           />
 
-          <ProfitSummaryCards totals={totals} labels={labels} hideMargin />
+          <ProfitSummaryCards totals={totals} labels={labels} hideMargin hidden={hidden} showCostSplit={subReport.showCostSplit} />
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">

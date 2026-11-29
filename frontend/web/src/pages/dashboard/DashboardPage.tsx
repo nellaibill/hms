@@ -2,6 +2,7 @@ import { LayoutDashboard } from 'lucide-react';
 import { PageBanner } from '@/components/PageBanner';
 import { FrontDeskDashboard } from '@/features/dashboard/components/FrontDeskDashboard';
 import { TodayProfitCard } from '@/features/dashboard/components/TodayProfitCard';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { MiniCalendarCard } from '@/features/dashboard/components/MiniCalendarCard';
 import { MonthlyCensusChart } from '@/features/dashboard/components/MonthlyCensusChart';
 import { NotificationsCard } from '@/features/dashboard/components/NotificationsCard';
@@ -32,6 +33,8 @@ export default function DashboardPage() {
   // IP admissions come from the IPD module — only shown to viewers who can see IPD.
   const canViewIpd = hasPermission('clinical-care.view') && hasFeature('ipd');
   const canViewFinance = hasPermission('finance-billing.view');
+  // Today's Profit is the Super Admin's alone (ADR-157), whatever finance permissions a role has.
+  const canViewProfit = useCanViewProfit();
   // Present HR reads the HR Dashboard's figures, which a Platform Admin can switch off (ADR-145).
   const canViewWorkforce = hasPermission('workforce-admin.view') && hasFeature('hr.dashboard');
   return (
@@ -71,9 +74,9 @@ export default function DashboardPage() {
           )}
 
           {/* ADR-142: today's OP profit by charge head, with a link to the Day-wise Profit report. */}
-          {canViewFinance && (
+          {canViewFinance && canViewProfit && (
             <section>
-              <SectionHeader title="Today's Profit" description="Today's OP and Emergency bills by charge head — revenue, consultant share, running cost and hospital profit" />
+              <SectionHeader title="Today's Profit" description="Today's OP and Emergency bills by charge head — amount, consultant share and hospital profit" />
               <TodayProfitCard />
             </section>
           )}

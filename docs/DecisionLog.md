@@ -37,6 +37,64 @@ _To be documented._
 
 ## Decisions
 
+### ADR-158: Reports don't show Revenue or Running cost
+**Date:** 2026-11-29
+**Status:** Accepted (changes the columns of ADR-155's OP sub-reports, ADR-142's Day-wise Profit and ADR-140's lab and radiology reports)
+
+**Context**
+Looking at the Lab OP Report, the user said its Revenue and Running Cost columns aren't needed, in any of the reports, and then confirmed that this means every report. The figures that matter are what was charged, the discount, the consultant's or doctor's share, and the hospital's share or profit.
+
+**Decision**
+- **OP Report and all its sub-reports** (screen, summary cards, print, export):
+  - No Revenue column or Total Revenue card.
+  - No running cost. The Lab OP Report drops its cost column, which was only the running cost, and shows Charge, Discount and Hospital Cost.
+  - The Radiology OP Report keeps the reporting doctor's share, with a "Total Doctor's share" card. It drops the running cost and the combined Cost.
+  - Consultant Cost (All Services, Consultation, Procedure) and Injection's Cost stay.
+- **Lab Accounts → Laboratory and Radiology reports:** the same columns go: Revenue, Cost and Running cost. Laboratory shows Charge, Discount, Profit and Margin. Radiology adds the doctor's share.
+- **Day-wise Profit, and the dashboard's Today's Profit card:**
+  - The Revenue and Running cost columns and tiles go.
+  - Amount (what was charged), Discount, Consultant share, Hospital profit and Profit % stay.
+  - The "not costed" note moves under Amount.
+  - The export follows the screen.
+- **Consultant report:** the Revenue column and card go. Its Cost is the consultant's charge, not a running cost, so it stays.
+- **Mechanism.** `HiddenProfitColumns` gains `revenue`, `cost` and `runningCost`. The shared table, summary cards, OP printout and export honour them. `opReportHiddenColumns` and `CategoryProfitReportPage` set them. Notes about lines with no cost now say "billed" instead of "of revenue".
+
+**Consequences**
+- Frontend only: no API change or migration.
+- **The figures still exist.** Revenue and running cost are still worked out, because profit and Profit % are built from them; they are just not shown.
+- **Charge − Discount no longer equals the shares shown on lab and radiology lines.** The running cost is the gap.
+- **Out of scope:** Income & Expense, Collection Summary and the Pharmacy report are income and collection reports. They don't have these columns under these names and were left as they are.
+
+### ADR-157: Profit is shown to the Super Admin only
+**Date:** 2026-11-29
+**Status:** Accepted (replaces ADR-142's "admins and receptionists both see Day-wise Profit")
+
+**Context**
+Profit showed up in several places that receptionists and consultants could reach:
+- OP Report and its sub-reports (Hospital Cost is the hospital's profit), Day-wise Profit, the Consultant profit report, and the Lab Accounts Laboratory and Radiology reports.
+- Income & Expense's net.
+- The dashboard's Today's Profit card.
+- The Price List's Profit ₹ and Profit % columns, the "Worked out for you" profit panel on the lab test, scan and package screens, and the Diagnostic Test master's Margin column.
+
+Most of these were gated by finance permissions or Reports Visibility, both of which a receptionist's role can hold. The user asked that profit and profit % be displayed to the Super Admin only, never to a receptionist or a consultant.
+
+**Decision**
+- **One rule.** Profit is shown only when the sign-in is the Super Admin (`useCanViewProfit`, role `superAdmin`). Like Settings (ADR-150), it checks the sign-in, not a permission. An owner-doctor sees profit by signing in as Super Admin (ADR-152).
+- **Accounts tabs.** Tabs with `showsProfit` are offered to the Super Admin only, on top of any Reports Visibility switch: Income & Expense, OP Report, Day-wise Profit, Consultant, Laboratory and Radiology.
+  - Others don't see them in the tab bar.
+  - Their addresses go to the category's first tab that shows (`RequireAccountsReportRoute`).
+  - A category left with nothing drops off the Accounts hub.
+- **Still shown to everyone allowed.** Recent Bills, All Invoices, the approval queues, Collection Summary (money received and the consultant/hospital split for settling with doctors), the Pharmacy report and Patient Reports.
+- **Dashboard.** The Today's Profit card shows for the Super Admin only.
+- **Price List.** The page is Super Admin-only (`RequireSuperAdminRoute`). It was already reached only from the Masters hub, which is.
+- **Pricing screens.** `ProfitBreakdownView` renders nothing for others. The scan form's rate-option Profit column and the Diagnostic Test master's Margin column (`MasterExtraColumn.showsProfit`) are hidden.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- **Not a server-side lock.** The reports are built in the browser from invoices and Masters costs, which the API still returns to anyone with read access, so someone using developer tools could work profit out. A server-side lock would mean withholding costs (bill-line `unitCost`, Masters cost fields) from non-Super Admin callers.
+- **Pharmacy margin** keeps its own server-side rule: it is withheld from callers without `pharmacy.view-cost`.
+- **Package pricing form.** Its "How is the profit set?" input still shows to anyone allowed to edit a package's price, because it is how the price is entered.
+
 ### ADR-156: The patient's bill prints as a compact slip, OP bills on A5; sign-in passwords can be shown
 **Date:** 2026-11-29
 **Status:** Accepted

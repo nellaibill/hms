@@ -68,20 +68,20 @@ export default function DayWiseProfitReportPage() {
           exportSlot={<DayWiseProfitExportButtons range={appliedRange} report={report} title={REPORT_TITLE} />}
         />
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <SummaryTile label="Revenue" value={formatCurrency(report.total.revenue)} hint={`${report.total.lines} bill lines`} />
+        {/* No Revenue or Running cost (ADR-158). */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <SummaryTile label="Amount" value={formatCurrency(report.total.charge)} hint={`${report.total.lines} bill lines`} />
           <SummaryTile label="Consultant share" value={formatCurrency(report.total.consultantShare)} hint="Consultations, procedures, injections, files" />
-          <SummaryTile label="Running cost" value={formatCurrency(report.total.runningCost)} hint="Lab tests and scans" />
           <SummaryTile
             label="Hospital profit"
             value={formatCurrency(report.total.hospitalProfit)}
-            hint={percent === null ? 'Nothing costed yet' : `${percent}% of costed revenue`}
+            hint={percent === null ? 'Nothing costed yet' : `${percent}% profit`}
             tone="success"
           />
         </div>
         {report.total.notCostedRevenue > 0 && (
           <p className="text-xs text-muted-foreground">
-            {formatCurrency(report.total.notCostedRevenue)} of revenue has no cost set yet (a consultant with no charge for that consultation type, or a service with
+            {formatCurrency(report.total.notCostedRevenue)} billed has no cost set yet (a consultant with no charge for that consultation type, or a service with
             no running cost) and isn&apos;t in the shares or profit.
           </p>
         )}
@@ -100,16 +100,14 @@ export default function DayWiseProfitReportPage() {
                 By charge head
               </h2>
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[900px] text-sm">
+                <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-muted/60 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-4 py-2">Charge head</th>
                       <th scope="col" className="px-3 py-2 text-right">Lines</th>
                       <th scope="col" className="px-3 py-2 text-right">Amount</th>
                       <th scope="col" className="px-3 py-2 text-right">Discount</th>
-                      <th scope="col" className="px-3 py-2 text-right">Revenue</th>
                       <th scope="col" className="px-3 py-2 text-right">Consultant share</th>
-                      <th scope="col" className="px-3 py-2 text-right">Running cost</th>
                       <th scope="col" className="px-3 py-2 text-right">Hospital profit</th>
                       <th scope="col" className="px-3 py-2 text-right">Profit %</th>
                     </tr>

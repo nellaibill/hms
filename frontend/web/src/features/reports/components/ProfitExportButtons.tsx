@@ -13,7 +13,8 @@ interface ProfitExportButtonsProps {
   labels?: ProfitLabels;
   /** Leaves the Margin % column out — OP Report doesn't show margin (ADR-126). */
   hideMargin?: boolean;
-  /** Columns the screen leaves out; the export drops only Type (a sub-report's fixed type, ADR-155). */
+  /** Columns the screen leaves out. The export drops Type (a sub-report's fixed type, ADR-155),
+   * and Revenue, Running cost and Cost as OP Report does (ADR-158); it keeps the rest. */
   hidden?: HiddenProfitColumns;
   /** Adds the doctor's share and running cost columns (Radiology OP Report, ADR-155). */
   showCostSplit?: boolean;
@@ -31,7 +32,8 @@ function buildSections(
   showCostSplit: boolean,
 ): ReportSection[] {
   // The Date stays even for a single day — a file is read away from the screen's heading. Type
-  // goes when the report fixes it (ADR-155).
+  // goes when the report fixes it (ADR-155); Revenue and the running cost when the screen drops
+  // them (ADR-158).
   const columns: { header: string; cell: (row: ProfitReportRow) => string | number; show: boolean }[] = [
     { header: 'Date', cell: (row) => row.date, show: true },
     { header: 'Invoice', cell: (row) => row.invoiceNumber ?? row.invoiceId, show: true },
@@ -41,10 +43,10 @@ function buildSections(
     { header: 'Qty', cell: (row) => row.quantity, show: true },
     { header: 'Charge', cell: (row) => row.charge, show: true },
     { header: 'Discount', cell: (row) => row.discount, show: true },
-    { header: 'Revenue', cell: (row) => row.revenue, show: true },
+    { header: 'Revenue', cell: (row) => row.revenue, show: !hidden.revenue },
     { header: "Doctor's share", cell: (row) => row.doctorShare ?? '—', show: showCostSplit },
-    { header: 'Running cost', cell: (row) => row.runningCost ?? '—', show: showCostSplit },
-    { header: labels.cost, cell: (row) => displayedCost(row, labels) ?? '—', show: true },
+    { header: 'Running cost', cell: (row) => row.runningCost ?? '—', show: showCostSplit && !hidden.runningCost },
+    { header: labels.cost, cell: (row) => displayedCost(row, labels) ?? '—', show: !hidden.cost },
     { header: labels.profit, cell: (row) => row.profit ?? '—', show: true },
     { header: 'Margin %', cell: (row) => (row.marginPercent === null ? '—' : row.marginPercent), show: !hideMargin },
   ];

@@ -10,8 +10,8 @@ import { groupDayWiseProfit, profitPercent } from '@/features/reports/dayWisePro
 import { getTodayRange } from '../frontDeskToday';
 
 /**
- * Today's OP and Emergency profit by charge head (ADR-142, ADR-146) — revenue, consultant share, running cost and the
- * hospital's profit for Consultation, Laboratory, Radiology and the rest, worked out the same way
+ * Today's OP and Emergency profit by charge head (ADR-142, ADR-146) — amount, consultant share and the
+ * hospital's profit (no revenue or running cost, ADR-158) for Consultation, Laboratory, Radiology and the rest, worked out the same way
  * as the Day-wise Profit report it links to. Fetches only today's bills.
  */
 export function TodayProfitCard() {
@@ -36,10 +36,10 @@ export function TodayProfitCard() {
   return (
     <Card>
       <CardContent className="flex flex-col gap-4 p-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Figure label="Revenue" value={formatCurrency(report.total.revenue)} />
+        {/* No Revenue or Running cost (ADR-158). */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Figure label="Amount" value={formatCurrency(report.total.charge)} />
           <Figure label="Consultant share" value={formatCurrency(report.total.consultantShare)} />
-          <Figure label="Running cost" value={formatCurrency(report.total.runningCost)} />
           <Figure label="Hospital profit" value={formatCurrency(report.total.hospitalProfit)} hint={percent === null ? undefined : `${percent}%`} emphasis />
         </div>
 
@@ -52,13 +52,12 @@ export function TodayProfitCard() {
           <p className="text-sm text-muted-foreground">No OP or Emergency bills yet today.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[440px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th scope="col" className="py-2 pr-3 font-medium">Charge head</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Revenue</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Amount</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Consultant share</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Running cost</th>
                   <th scope="col" className="py-2 pl-3 text-right font-medium">Hospital profit</th>
                 </tr>
               </thead>
@@ -69,9 +68,8 @@ export function TodayProfitCard() {
                       {head.label}
                       <span className="ml-1.5 text-xs font-normal text-muted-foreground">· {head.figures.lines}</span>
                     </th>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(head.figures.revenue)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(head.figures.charge)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{head.figures.consultantShare > 0 ? formatCurrency(head.figures.consultantShare) : '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{head.figures.runningCost > 0 ? formatCurrency(head.figures.runningCost) : '—'}</td>
                     <td className="py-2 pl-3 text-right font-semibold tabular-nums text-success">{formatCurrency(head.figures.hospitalProfit)}</td>
                   </tr>
                 ))}
@@ -81,7 +79,7 @@ export function TodayProfitCard() {
         )}
 
         {report.total.notCostedRevenue > 0 && (
-          <p className="text-xs text-muted-foreground">{formatCurrency(report.total.notCostedRevenue)} of today&apos;s revenue has no cost set yet and isn&apos;t in the profit.</p>
+          <p className="text-xs text-muted-foreground">{formatCurrency(report.total.notCostedRevenue)} billed today has no cost set yet and isn&apos;t in the profit.</p>
         )}
 
         <Link to={accountsPath('op', 'reports/day-wise')} className="inline-flex items-center gap-1 self-start text-sm font-medium text-primary hover:underline">

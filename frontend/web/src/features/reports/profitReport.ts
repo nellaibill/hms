@@ -68,15 +68,18 @@ export interface ProfitReportRow {
   marginPercent: number | null;
 }
 
-/** Columns a profit table, printout or summary can leave out (ADR-126). */
-export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin';
+/** Columns a profit table, printout or summary can leave out (ADR-126). OP Report leaves out
+ * Revenue and Running cost too, and Cost where a sub-report's only cost is the running cost
+ * (ADR-158). */
+export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin' | 'revenue' | 'cost' | 'runningCost';
 export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>;
 
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
  * day, Type for one billing type, Department for one department or one consultant, Consultant
  * for one consultant — and never shows Margin (ADR-126). The fixed values are named in the
  * heading instead. A sub-report also leaves out Department and Consultant when its lines never
- * carry them (ADR-155); pass it the filters from opSubReportFilters. */
+ * carry them (ADR-155); pass it the filters from opSubReportFilters. Revenue and Running cost
+ * are never shown, nor Cost where it is only the running cost (ADR-158). */
 export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitReportFilterState, subReport: OpSubReport = OP_SUB_REPORTS.all): HiddenProfitColumns {
   return {
     date: range.from === range.to,
@@ -84,6 +87,9 @@ export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitRep
     department: !subReport.showDepartment || Boolean(filters.departmentId || filters.consultantId),
     consultant: !subReport.showConsultant || Boolean(filters.consultantId),
     margin: true,
+    revenue: true,
+    cost: Boolean(subReport.hideCost),
+    runningCost: true,
   };
 }
 
@@ -113,8 +119,11 @@ export interface OpSubReport {
   /** The one kind of service it lists; unset for All Services. */
   billingType?: BillingType;
   labels: ProfitLabels;
-  /** Doctor's share and running cost columns (radiology). */
+  /** Doctor's share column (radiology); its running cost column stays out (ADR-158). */
   showCostSplit?: boolean;
+  /** Leaves the cost column out: Lab, whose cost is only the running cost, and Radiology,
+   * which shows the doctor's share on its own (ADR-158). */
+  hideCost?: boolean;
   /** Only consultation lines carry a department. */
   showDepartment: boolean;
   /** Injection lines have no consultant. */
@@ -124,15 +133,14 @@ export interface OpSubReport {
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
  * other one lists one kind of service and names its cost by whose it is:
  * - Consultation and Procedure: the consultant's share (ADR-124);
- * - Lab: the test's running cost (ADR-139), where All Services shows "—" because a lab line pays
- *   no consultant's share (ADR-141);
- * - Radiology: the reporting doctor's share and the running cost, side by side (ADR-140);
+ * - Lab: none; its only cost is the running cost, which OP Report doesn't show (ADR-158);
+ * - Radiology: the reporting doctor's share (ADR-140), without the running cost (ADR-158);
  * - Injection: the injection's cost price; no consultant is billed for it.
- * What's left is the hospital's ("Hospital Cost") in every one. */
+ * What's left is the hospital's ("Hospital Cost") in every one. No sub-report shows Revenue. */
 export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
   all: {
     title: 'OP Report',
-    subtitle: "Revenue per billed service on OP and Emergency visits — the consultant's and the hospital's share for the selected period.",
+    subtitle: "Every billed service on OP and Emergency visits — the consultant's and the hospital's share for the selected period.",
     labels: OP_REPORT_PROFIT_LABELS,
     showDepartment: true,
     showConsultant: true,
@@ -147,18 +155,20 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
   },
   laboratory: {
     title: 'Lab OP Report',
-    subtitle: "Lab tests and packages billed on OP and Emergency visits — the running cost and the hospital's share for the selected period.",
+    subtitle: "Lab tests and packages billed on OP and Emergency visits — the hospital's share for the selected period.",
     billingType: 'Laboratory',
     labels: { cost: 'Running Cost', profit: 'Hospital Cost' },
+    hideCost: true,
     showDepartment: false,
     showConsultant: true,
   },
   radiology: {
     title: 'Radiology OP Report',
-    subtitle: "Scans billed on OP and Emergency visits — the reporting doctor's share, the running cost and the hospital's share for the selected period.",
+    subtitle: "Scans billed on OP and Emergency visits — the reporting doctor's share and the hospital's share for the selected period.",
     billingType: 'Radiology',
     labels: { cost: 'Cost', profit: 'Hospital Cost' },
     showCostSplit: true,
+    hideCost: true,
     showDepartment: false,
     showConsultant: true,
   },

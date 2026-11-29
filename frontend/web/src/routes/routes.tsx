@@ -479,7 +479,7 @@ const accountsCategoryRoutes: RouteObject[] = ACCOUNTS_CATEGORIES.map((category)
     element: <AccountsCategoryRoute category={category.key} />,
     children: category.tabs.map((tab): RouteObject => {
       const routes = accountsTabRoutes(category, tab);
-      if (tab.report) return { element: <RequireAccountsReportRoute report={tab.report} />, children: routes };
+      if (tab.report || tab.showsProfit) return { element: <RequireAccountsReportRoute tab={tab} />, children: routes };
       return routes.length === 1 ? routes[0] : { children: routes };
     }),
   };
@@ -675,8 +675,9 @@ const diagnosticsRoutes = [
           { path: 'diagnostics/lab/packages', element: <Navigate to="/diagnostics/price-list?tab=packages" replace /> },
           { path: 'diagnostics/lab/packages/new', element: withSuspense(<DiagnosticPackageCreatePage />) },
           { path: 'diagnostics/lab/packages/:id', element: withSuspense(<LabPackageDetailPage />) },
-          // ADR-140: every billable service's price and profit, in one place.
-          { path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) },
+          // ADR-140: every billable service's price and profit, in one place — the Super Admin's
+          // alone, like every other profit figure (ADR-157).
+          { element: <RequireSuperAdminRoute />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
         ],
       },
     ],

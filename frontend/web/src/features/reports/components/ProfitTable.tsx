@@ -38,10 +38,10 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
             <th className="px-4 py-2.5 text-right">Discount</th>
-            <th className="px-4 py-2.5 text-right">Revenue</th>
+            {!hidden.revenue && <th className="px-4 py-2.5 text-right">Revenue</th>}
             {showCostSplit && <th className="px-4 py-2.5 text-right">Doctor&apos;s share</th>}
-            {showCostSplit && <th className="px-4 py-2.5 text-right">Running cost</th>}
-            <th className="px-4 py-2.5 text-right">{labels.cost}</th>
+            {showCostSplit && !hidden.runningCost && <th className="px-4 py-2.5 text-right">Running cost</th>}
+            {!hidden.cost && <th className="px-4 py-2.5 text-right">{labels.cost}</th>}
             <th className="px-4 py-2.5 text-right">{labels.profit}</th>
             {!hidden.margin && <th className="px-4 py-2.5 text-right">Margin</th>}
           </tr>
@@ -71,18 +71,22 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
               <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}
               </td>
-              <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(row.revenue)}</td>
+              {!hidden.revenue && <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(row.revenue)}</td>}
               {showCostSplit && <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.doctorShare ?? null)}</td>}
-              {showCostSplit && <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.runningCost ?? null)}</td>}
-              <td className="px-4 py-3 text-right text-muted-foreground">
-                {formatMaybeCurrency(displayedCost(row, labels))}
-                {row.costDiscount > 0 && displayedCost(row, labels) !== null && (
-                  // ADR-113: the consultant's share takes the same percentage off as the fee.
-                  <div className="whitespace-nowrap text-xs" title="The discount comes off the consultant's share and the hospital's part by the same percentage">
-                    {formatCurrency((row.cost ?? 0) + row.costDiscount)} share − {formatCurrency(row.costDiscount)}
-                  </div>
-                )}
-              </td>
+              {showCostSplit && !hidden.runningCost && (
+                <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.runningCost ?? null)}</td>
+              )}
+              {!hidden.cost && (
+                <td className="px-4 py-3 text-right text-muted-foreground">
+                  {formatMaybeCurrency(displayedCost(row, labels))}
+                  {row.costDiscount > 0 && displayedCost(row, labels) !== null && (
+                    // ADR-113: the consultant's share takes the same percentage off as the fee.
+                    <div className="whitespace-nowrap text-xs" title="The discount comes off the consultant's share and the hospital's part by the same percentage">
+                      {formatCurrency((row.cost ?? 0) + row.costDiscount)} share − {formatCurrency(row.costDiscount)}
+                    </div>
+                  )}
+                </td>
+              )}
               <td className={`px-4 py-3 text-right font-medium ${row.profit === null ? 'text-muted-foreground' : row.profit < 0 ? 'text-destructive' : 'text-success'}`}>
                 {formatMaybeCurrency(row.profit)}
               </td>

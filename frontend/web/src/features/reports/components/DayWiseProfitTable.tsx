@@ -13,8 +13,8 @@ interface DayWiseProfitTableProps {
 
 /**
  * The Day-wise Profit tree (ADR-142): one row per day, under it one per consultant, under that
- * one per charge head — each with lines, amount, discount, revenue, consultant share, running
- * cost, hospital profit and profit %. Days and consultants fold open and shut; the buttons above
+ * one per charge head — each with lines, amount, discount, consultant share, hospital profit and
+ * profit % (no revenue or running cost, ADR-158). Days and consultants fold open and shut; the buttons above
  * the table open or fold every level at once.
  */
 export function DayWiseProfitTable({ report }: DayWiseProfitTableProps) {
@@ -58,16 +58,14 @@ export function DayWiseProfitTable({ report }: DayWiseProfitTableProps) {
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[1040px] border-collapse text-sm">
+        <table className="w-full min-w-[840px] border-collapse text-sm">
           <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
             <tr>
               <th scope="col" className="px-4 py-2.5">Date / Consultant / Charge head</th>
               <th scope="col" className="px-3 py-2.5 text-right">Lines</th>
               <th scope="col" className="px-3 py-2.5 text-right">Amount</th>
               <th scope="col" className="px-3 py-2.5 text-right">Discount</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Revenue</th>
               <th scope="col" className="px-3 py-2.5 text-right">Consultant share</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Running cost</th>
               <th scope="col" className="px-3 py-2.5 text-right">Hospital profit</th>
               <th scope="col" className="px-3 py-2.5 text-right">Profit %</th>
             </tr>
@@ -142,7 +140,8 @@ export function DayWiseProfitTable({ report }: DayWiseProfitTableProps) {
   );
 }
 
-/** The eight money columns for one row. "—" for a share or profit with nothing costed. */
+/** The six figure columns for one row. "—" for a share or profit with nothing costed. A line with
+ * no cost set is noted under the Amount. */
 export function FigureCells({ figures }: { figures: ProfitFigures }) {
   const costed = figures.revenue - figures.notCostedRevenue > 0 || figures.consultantShare > 0 || figures.runningCost > 0;
   const percent = profitPercent(figures);
@@ -150,18 +149,16 @@ export function FigureCells({ figures }: { figures: ProfitFigures }) {
   return (
     <>
       <td className={cell}>{figures.lines}</td>
-      <td className={cell}>{formatCurrency(figures.charge)}</td>
-      <td className={cell}>{figures.discount > 0 ? `−${formatCurrency(figures.discount)}` : '—'}</td>
       <td className={cn(cell, 'font-semibold text-foreground')}>
-        {formatCurrency(figures.revenue)}
+        {formatCurrency(figures.charge)}
         {figures.notCostedRevenue > 0 && (
-          <span className="block text-[11px] font-normal text-muted-foreground" title="Revenue from lines with no cost set yet — not in the shares or profit">
+          <span className="block text-[11px] font-normal text-muted-foreground" title="Billed on lines with no cost set yet — not in the shares or profit">
             {formatCurrency(figures.notCostedRevenue)} not costed
           </span>
         )}
       </td>
+      <td className={cell}>{figures.discount > 0 ? `−${formatCurrency(figures.discount)}` : '—'}</td>
       <td className={cell}>{costed && figures.consultantShare > 0 ? formatCurrency(figures.consultantShare) : '—'}</td>
-      <td className={cell}>{costed && figures.runningCost > 0 ? formatCurrency(figures.runningCost) : '—'}</td>
       <td className={cn(cell, 'font-semibold', !costed ? 'text-muted-foreground' : figures.hospitalProfit < 0 ? 'text-destructive' : 'text-success')}>
         {costed ? formatCurrency(figures.hospitalProfit) : '—'}
       </td>
