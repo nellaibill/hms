@@ -122,7 +122,8 @@ export const PRINT_DOCUMENTS = ['patient', 'invoice', 'labReport', 'opdConsultat
 export type PrintDocument = (typeof PRINT_DOCUMENTS)[number];
 export const PRINT_DOCUMENT_META: Record<PrintDocument, { label: string; usage: string }> = {
   patient: { label: 'Patient sheet', usage: 'Print on a patient’s page' },
-  invoice: { label: 'Invoices', usage: 'Hospital invoices and receipts' },
+  // OP and Emergency bills print on A5 unless a size is set here (ADR-156).
+  invoice: { label: 'Invoices', usage: 'Hospital invoices and receipts. OP and Emergency bills print on A5 unless a paper size is set here' },
   labReport: { label: 'Lab reports', usage: 'Laboratory test reports' },
   opdConsultation: { label: 'OPD consultation', usage: 'Consultation notes and prescriptions' },
   report: {

@@ -1,5 +1,4 @@
 import { branding } from '@/config/branding';
-import { useBrandLogo } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -7,11 +6,11 @@ import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/feature
 import { useMasterOptionsQuery } from '@/features/masters';
 import { usePatientQuery } from '@/features/patients/hooks/usePatientQuery';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
+import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
 import type { Billing } from '../types';
-import { serverNow } from '@/lib/hospitalTime';
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = { Cash: 'Cash', Card: 'Card', Upi: 'UPI', BankTransfer: 'Bank Transfer' };
 
@@ -28,14 +27,15 @@ interface InvoicePrintTemplateProps {
  * (hidden on screen at all times, shown — and everything else hidden — once printing starts).
  * Explicit black/white/gray colors throughout, not the app's semantic CSS tokens, for the same
  * reason: a printed page shouldn't depend on whatever theme happened to be active.
+ *
+ * Kept compact for a slip handed over at the counter (ADR-156): no logo, small type, the
+ * hospital's name and contact on top, and only what the patient needs below it. OP and
+ * Emergency bills print on A5 unless Theme & Branding → Print gives invoices a paper size.
  */
 export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
   const { user } = useAuth();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
-  const appTitle = brandingConfig?.appTitle ?? branding.systemName;
-  // The configured Print logo, else the Primary logo, else the bundled default.
-  const printLogo = useBrandLogo('print');
 
   // Same reference-cache priming InvoiceDetailCard does — kept here too so this template
   // resolves real names even if it's ever rendered without that card mounted alongside it.
@@ -52,7 +52,12 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   // from the patient record, the visit list and the payments taken since the bill was made.
   const { data: patient } = usePatientQuery(billing.patientId);
   const { data: visits } = usePatientVisitsQuery(billing.patientId);
-  const visitNumber = billing.opNumber ?? visits?.find((visit) => visit.visitId === billing.visitId)?.visitNumber ?? undefined;
+  const visit = visits?.find((candidate) => candidate.visitId === billing.visitId);
+  const visitNumber = billing.opNumber ?? visit?.visitNumber ?? undefined;
+  // OP and Emergency bills print on A5 (ADR-156); the list read carries the type, a single read
+  // only through the visit.
+  const visitType = billing.encounterType ?? visit?.visitType;
+  const isOpBill = (OP_ENCOUNTER_TYPES as readonly (string | undefined)[]).includes(visitType);
   const { data: collections } = useCollectionsQuery({ from: toLocalDateInputValue(new Date(billing.createdAt)), to: todayDateInputValue() });
   const payments = (collections ?? []).filter((payment) => payment.invoiceId === billing.id);
   const paidBy = Object.entries(
@@ -74,59 +79,47 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
 
   return (
     <div
-      className="print-target hidden bg-white p-10 text-black print:block"
-      style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
+      className="print-target hidden bg-white text-black print:block"
+      style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '11px', lineHeight: 1.35 }}
     >
-      <PrintPageStyle document="invoice" />
-      <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
-        <img src={printLogo.url} alt={hospitalName} className="max-w-full" style={{ width: printLogo.display.width, height: printLogo.display.height, objectFit: printLogo.display.fit }} />
-        <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
-        <span className="text-xs text-gray-600">{hospitalContact || appTitle}</span>
+      <PrintPageStyle document="invoice" fallbackPaperSize={isOpBill ? 'A5' : undefined} />
+      <div className="border-b border-black pb-1.5 text-center">
+        <div className="text-[15px] font-bold leading-tight">{hospitalName}</div>
+        {hospitalContact && <div className="text-[10px] text-gray-700">{hospitalContact}</div>}
       </div>
 
-      <div className="mt-6 flex items-start justify-between gap-6">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-            Billed to
-          </span>
-          <span className="text-base font-semibold">{billing.patientName}</span>
-          <span className="text-sm text-gray-700">UHID: {billing.patientUhid}</span>
+      <div className="mt-2 flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col">
+          <span className="font-bold">{billing.patientName}</span>
+          <span>UHID: {billing.patientUhid}</span>
           {patient && (
-            <span className="text-sm text-gray-700">
+            <span>
               {patient.age} yrs · {patient.gender}
               {patient.primaryPhone ? ` · Ph: ${patient.primaryPhone}` : ''}
             </span>
           )}
-          {visitNumber && <span className="text-sm text-gray-700">Visit No: {visitNumber}</span>}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-          <span className="text-lg font-bold uppercase tracking-widest">Invoice</span>
-          <span className="whitespace-nowrap text-sm">
-            <span className="text-gray-600">No.</span> {billing.invoiceNumber ?? billing.id}
+        <div className="flex shrink-0 flex-col items-end text-right">
+          <span className="whitespace-nowrap">
+            <span className="font-bold">Bill No:</span> {billing.invoiceNumber ?? billing.id}
           </span>
-          <span className="whitespace-nowrap text-sm text-gray-600">
-            {new Date(billing.createdAt).toLocaleString('en-IN')}
-          </span>
-          <span
-            className="mt-1 border-2 px-3 py-1 text-sm font-bold uppercase tracking-widest"
-            style={{ borderColor: 'black', color: statusLabel === 'PENDING' ? '#92400e' : 'black' }}
-          >
+          <span className="whitespace-nowrap">{new Date(billing.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          {visitNumber && <span className="whitespace-nowrap">Visit No: {visitNumber}</span>}
+          <span className="font-bold" style={{ color: statusLabel === 'PENDING' ? '#92400e' : 'black' }}>
             {statusLabel}
           </span>
-          {billing.isVoided && billing.voidReason && (
-            <span className="max-w-xs text-right text-xs text-gray-600">{billing.voidReason}</span>
-          )}
         </div>
       </div>
+      {billing.isVoided && billing.voidReason && <p className="mt-1 text-[10px] text-gray-700">Reason: {billing.voidReason}</p>}
 
-      <table className="mt-6 w-full border-collapse text-sm">
+      <table className="mt-2 w-full border-collapse">
         <thead>
-          <tr className="border-y-2 border-black">
-            <th className="py-2 pr-2 text-left font-semibold">#</th>
-            <th className="py-2 pr-2 text-left font-semibold">Item / Service Details</th>
-            {hasDiscount && <th className="py-2 pr-2 text-right font-semibold">Charge</th>}
-            {hasDiscount && <th className="py-2 pr-2 text-right font-semibold">Discount</th>}
-            <th className="py-2 text-right font-semibold">Amount</th>
+          <tr className="border-y border-black">
+            <th className="py-1 pr-2 text-left font-semibold">#</th>
+            <th className="py-1 pr-2 text-left font-semibold">Service</th>
+            {hasDiscount && <th className="py-1 pr-2 text-right font-semibold">Charge</th>}
+            {hasDiscount && <th className="py-1 pr-2 text-right font-semibold">Discount</th>}
+            <th className="py-1 text-right font-semibold">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -134,62 +127,51 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
             const { serviceLabel, consultantName } = describeBillingItem(item);
             return (
               <tr key={item.id} className="border-b border-gray-300">
-                <td className="py-2 pr-2 align-top text-gray-600">{index + 1}</td>
-                <td className="py-2 pr-2 align-top">
+                <td className="py-1 pr-2 align-top">{index + 1}</td>
+                <td className="py-1 pr-2 align-top">
                   {item.billingType} — {serviceLabel}
-                  {consultantName !== '—' && <div className="text-xs text-gray-600">{consultantName}</div>}
+                  {consultantName !== '—' && <div className="text-[10px] text-gray-700">{consultantName}</div>}
                 </td>
-                {hasDiscount && <td className="py-2 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
-                {hasDiscount && (
-                  <td className="py-2 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>
-                )}
-                <td className="py-2 text-right align-top font-medium">
-                  {formatCurrency(item.total)}
-                </td>
+                {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
+                {hasDiscount && <td className="py-1 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>}
+                <td className="py-1 text-right align-top">{formatCurrency(item.total)}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
 
-      <div className="mt-4 flex justify-end">
-        <div className="flex w-64 flex-col gap-1.5 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-gray-600">Gross total</span>
-            <span>{formatCurrency(billing.grossAmount)}</span>
-          </div>
+      <div className="mt-1.5 flex justify-end">
+        <div className="flex w-52 flex-col gap-0.5">
           {hasDiscount && (
-            <div className="flex items-center justify-between">
-              <span className="text-gray-600">Discount</span>
-              <span>− {formatCurrency(billing.totalDiscount)}</span>
-            </div>
+            <>
+              <div className="flex justify-between">
+                <span>Gross total</span>
+                <span>{formatCurrency(billing.grossAmount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Discount</span>
+                <span>− {formatCurrency(billing.totalDiscount)}</span>
+              </div>
+            </>
           )}
-          <div className="flex items-center justify-between border-t-2 border-black pt-1.5 text-base font-bold">
-            <span>Net Payable</span>
+          <div className="flex justify-between border-t border-black pt-0.5 text-[12px] font-bold">
+            <span>{hasDiscount ? 'Net Payable' : 'Total'}</span>
             <span>{formatCurrency(billing.netAmount)}</span>
           </div>
           {paidBy.length > 0 && (
-            <div className="flex items-start justify-between gap-3 text-gray-700">
-              <span className="text-gray-600">Paid by</span>
+            <div className="flex items-start justify-between gap-3">
+              <span>Paid by</span>
               <span className="text-right">
                 {paidBy.join(' + ')}
-                {references.length > 0 && <span className="block text-xs text-gray-600">Ref: {references.join(', ')}</span>}
+                {references.length > 0 && <span className="block text-[10px] text-gray-700">Ref: {references.join(', ')}</span>}
               </span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="mt-10 flex items-end justify-between border-t border-gray-300 pt-3 text-xs text-gray-600">
-        <span>
-          Billed by {user?.name ?? 'Front Desk'}
-          {user?.roleName ? ` · ${user.roleName}` : ''}
-        </span>
-        <span>Printed {serverNow().toLocaleString('en-IN')}</span>
-      </div>
-      <p className="mt-6 text-center text-sm italic text-gray-700">
-        Thank you for choosing {hospitalName}. Wishing you a speedy recovery.
-      </p>
+      <p className="mt-3 text-[10px] text-gray-700">Billed by {user?.name ?? 'Front Desk'}</p>
     </div>
   );
 }

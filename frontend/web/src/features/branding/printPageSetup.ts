@@ -43,12 +43,14 @@ export function normalizePrintSettings(raw: Partial<PrintSettings> | null | unde
 }
 
 /** The page one printout gets: its own paper size/orientation when it has an override, the
- * hospital default otherwise. The margin is hospital-wide. */
-export function resolvePrintPageSetup(settings: PrintSettings | undefined, document?: PrintDocument): PrintPageSetup {
+ * hospital default otherwise. The margin is hospital-wide. `fallbackPaperSize` stands in for the
+ * hospital default's paper size when the document has none of its own — an OP bill's A5
+ * (ADR-156). */
+export function resolvePrintPageSetup(settings: PrintSettings | undefined, document?: PrintDocument, fallbackPaperSize?: PaperSize): PrintPageSetup {
   const base = settings?.default ?? DEFAULT_PRINT_SETTINGS.default;
   const override = document ? settings?.documents[document] : undefined;
   return {
-    paperSize: override?.paperSize ?? base.paperSize,
+    paperSize: override?.paperSize ?? fallbackPaperSize ?? base.paperSize,
     orientation: override?.orientation ?? base.orientation,
     marginMm: base.marginMm,
   };
