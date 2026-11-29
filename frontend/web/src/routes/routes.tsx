@@ -9,7 +9,15 @@ import { BlockedForRoles } from '../features/auth/BlockedForRoles';
 import { RequireSuperAdminRoute } from '../features/auth/RequireSuperAdminRoute';
 import { RequireAccountsReportRoute } from '../features/reports/components/RequireAccountsReportRoute';
 import { AccountsCategoryRoute } from '../features/reports/components/AccountsCategoryRoute';
-import { ACCOUNTS_CATEGORIES, accountsPath, LEGACY_ACCOUNTS_REDIRECTS, type AccountsTabId } from '../features/reports/accountsCategories';
+import {
+  ACCOUNTS_CATEGORIES,
+  accountsPath,
+  LEGACY_ACCOUNTS_REDIRECTS,
+  subTabPath,
+  type AccountsCategoryConfig,
+  type AccountsTab,
+  type AccountsTabId,
+} from '../features/reports/accountsCategories';
 import { PlatformProtectedRoute } from '../features/platformAuth/PlatformProtectedRoute';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { getAllLeaves } from '../config/navigation';
@@ -455,12 +463,24 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   ),
 };
 
+/** A tab with a sub-menu — only OP Report has one (ADR-155) — gets one route per sub-report. The
+ * key gives each its own page state (the page number), since React would otherwise reuse one
+ * ProfitReportPage across them. */
+function accountsTabRoutes(category: AccountsCategoryConfig, tab: AccountsTab): RouteObject[] {
+  if (!tab.subTabs) return [{ path: accountsPath(category.key, tab.path).slice(1), element: withSuspense(accountsTabPages[tab.id]) }];
+  return tab.subTabs.map((subTab) => ({
+    path: accountsPath(category.key, subTabPath(tab, subTab)).slice(1),
+    element: withSuspense(<ProfitReportPage key={subTab.key} subReport={subTab.key} />),
+  }));
+}
+
 const accountsCategoryRoutes: RouteObject[] = ACCOUNTS_CATEGORIES.map((category) => {
   const categoryRoute: RouteObject = {
     element: <AccountsCategoryRoute category={category.key} />,
     children: category.tabs.map((tab): RouteObject => {
-      const route: RouteObject = { path: accountsPath(category.key, tab.path).slice(1), element: withSuspense(accountsTabPages[tab.id]) };
-      return tab.report ? { element: <RequireAccountsReportRoute report={tab.report} />, children: [route] } : route;
+      const routes = accountsTabRoutes(category, tab);
+      if (tab.report) return { element: <RequireAccountsReportRoute report={tab.report} />, children: routes };
+      return routes.length === 1 ? routes[0] : { children: routes };
     }),
   };
   return category.feature ? { element: <RequireFeatureRoute feature={category.feature} />, children: [categoryRoute] } : categoryRoute;

@@ -1,5 +1,5 @@
 import { describeReportService, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
-import { OP_ENCOUNTER_TYPES } from './accountsCategories';
+import { OP_ENCOUNTER_TYPES, type OpReportKey } from './accountsCategories';
 import type { BreakdownRow } from './incomeExpenseReport';
 import type { ReportDateRange } from './types';
 import { hospitalDateOf } from '@/lib/hospitalTime';
@@ -75,13 +75,14 @@ export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
  * day, Type for one billing type, Department for one department or one consultant, Consultant
  * for one consultant — and never shows Margin (ADR-126). The fixed values are named in the
- * heading instead (see opReportFilterContext). */
-export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitReportFilterState): HiddenProfitColumns {
+ * heading instead. A sub-report also leaves out Department and Consultant when its lines never
+ * carry them (ADR-155); pass it the filters from opSubReportFilters. */
+export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitReportFilterState, subReport: OpSubReport = OP_SUB_REPORTS.all): HiddenProfitColumns {
   return {
     date: range.from === range.to,
     type: Boolean(filters.billingType),
-    department: Boolean(filters.departmentId || filters.consultantId),
-    consultant: Boolean(filters.consultantId),
+    department: !subReport.showDepartment || Boolean(filters.departmentId || filters.consultantId),
+    consultant: !subReport.showConsultant || Boolean(filters.consultantId),
     margin: true,
   };
 }
@@ -103,6 +104,93 @@ export const DEFAULT_PROFIT_LABELS: ProfitLabels = { cost: 'Cost', profit: 'Prof
  * is "—", and their Hospital Cost is what the hospital keeps after the running cost (and a
  * scan's doctor's share). Procedure, injection and file lines are unchanged. */
 export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', profit: 'Hospital Cost', consultantShareOnly: true };
+
+/** One of OP Report's sub-reports (ADR-155) — see OP_SUB_REPORTS. */
+export interface OpSubReport {
+  /** Banner, print and export title. */
+  title: string;
+  subtitle: string;
+  /** The one kind of service it lists; unset for All Services. */
+  billingType?: BillingType;
+  labels: ProfitLabels;
+  /** Doctor's share and running cost columns (radiology). */
+  showCostSplit?: boolean;
+  /** Only consultation lines carry a department. */
+  showDepartment: boolean;
+  /** Injection lines have no consultant. */
+  showConsultant: boolean;
+}
+
+/** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
+ * other one lists one kind of service and names its cost by whose it is:
+ * - Consultation and Procedure: the consultant's share (ADR-124);
+ * - Lab: the test's running cost (ADR-139), where All Services shows "—" because a lab line pays
+ *   no consultant's share (ADR-141);
+ * - Radiology: the reporting doctor's share and the running cost, side by side (ADR-140);
+ * - Injection: the injection's cost price; no consultant is billed for it.
+ * What's left is the hospital's ("Hospital Cost") in every one. */
+export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
+  all: {
+    title: 'OP Report',
+    subtitle: "Revenue per billed service on OP and Emergency visits — the consultant's and the hospital's share for the selected period.",
+    labels: OP_REPORT_PROFIT_LABELS,
+    showDepartment: true,
+    showConsultant: true,
+  },
+  consultation: {
+    title: 'Consultation OP Report',
+    subtitle: "Consultation fees on OP and Emergency visits — the consultant's and the hospital's share for the selected period.",
+    billingType: 'Consultation',
+    labels: OP_REPORT_PROFIT_LABELS,
+    showDepartment: true,
+    showConsultant: true,
+  },
+  laboratory: {
+    title: 'Lab OP Report',
+    subtitle: "Lab tests and packages billed on OP and Emergency visits — the running cost and the hospital's share for the selected period.",
+    billingType: 'Laboratory',
+    labels: { cost: 'Running Cost', profit: 'Hospital Cost' },
+    showDepartment: false,
+    showConsultant: true,
+  },
+  radiology: {
+    title: 'Radiology OP Report',
+    subtitle: "Scans billed on OP and Emergency visits — the reporting doctor's share, the running cost and the hospital's share for the selected period.",
+    billingType: 'Radiology',
+    labels: { cost: 'Cost', profit: 'Hospital Cost' },
+    showCostSplit: true,
+    showDepartment: false,
+    showConsultant: true,
+  },
+  procedure: {
+    title: 'Procedure OP Report',
+    subtitle: "Procedures billed on OP and Emergency visits — the consultant's and the hospital's share for the selected period.",
+    billingType: 'Procedure',
+    labels: OP_REPORT_PROFIT_LABELS,
+    showDepartment: false,
+    showConsultant: true,
+  },
+  injection: {
+    title: 'Injection OP Report',
+    subtitle: "Injections billed on OP and Emergency visits — the cost and the hospital's share for the selected period.",
+    billingType: 'Injection',
+    labels: { cost: 'Cost', profit: 'Hospital Cost' },
+    showDepartment: false,
+    showConsultant: false,
+  },
+};
+
+/** The filters a sub-report applies (ADR-155). OP Report's sub-reports share one set of stored
+ * filters, so the dates and search carry over when switching between them; a sub-report fixes
+ * the billing type itself and ignores a department or consultant its lines never carry. */
+export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReportFilterState): ProfitReportFilterState {
+  return {
+    ...filters,
+    billingType: subReport.billingType ?? filters.billingType,
+    departmentId: subReport.showDepartment ? filters.departmentId : undefined,
+    consultantId: subReport.showConsultant ? filters.consultantId : undefined,
+  };
+}
 
 /** Laboratory and Radiology lines pay no share to the billed consultant (ADR-141): their cost is
  * the hospital's running cost (and, for a scan, the reporting doctor's share), not the
@@ -200,6 +288,9 @@ export interface ProfitTotals {
   /** totalCost over lines that pay a consultant's share only (ADR-141) — OP Report's "Total
    * Consultant Cost". */
   totalConsultantCost: number;
+  /** Radiology's cost split (ADR-140), over rows that have one — a printout's totals row. */
+  totalDoctorShare: number;
+  totalRunningCost: number;
   totalProfit: number;
   overallMarginPercent: number | null;
 }
@@ -217,11 +308,25 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
   const revenueWithKnownCost = knownCostRows.reduce((sum, row) => sum + row.revenue, 0);
   const totalCost = knownCostRows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
   const totalConsultantCost = knownCostRows.filter((row) => hasConsultantShare(row.billingType)).reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  const totalDoctorShare = rows.reduce((sum, row) => sum + (row.doctorShare ?? 0), 0);
+  const totalRunningCost = rows.reduce((sum, row) => sum + (row.runningCost ?? 0), 0);
   const totalProfit = knownCostRows.reduce((sum, row) => sum + (row.profit ?? 0), 0);
   const revenueWithUnknownCost = totalRevenue - revenueWithKnownCost;
   const overallMarginPercent = revenueWithKnownCost > 0 ? Math.round((totalProfit / revenueWithKnownCost) * 100) : null;
 
-  return { totalCharge, totalDiscount, totalRevenue, revenueWithKnownCost, revenueWithUnknownCost, totalCost, totalConsultantCost, totalProfit, overallMarginPercent };
+  return {
+    totalCharge,
+    totalDiscount,
+    totalRevenue,
+    revenueWithKnownCost,
+    revenueWithUnknownCost,
+    totalCost,
+    totalConsultantCost,
+    totalDoctorShare,
+    totalRunningCost,
+    totalProfit,
+    overallMarginPercent,
+  };
 }
 
 /** Profit by service — only rows with a known cost contribute (see ProfitTotals'
