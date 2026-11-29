@@ -1,24 +1,26 @@
 import { Loader2 } from 'lucide-react';
 import { Navigate, Outlet } from 'react-router-dom';
-import type { AccountsReport } from '@/features/branding/types';
-import { accountsPath, visibleAccountsTabs } from '../accountsCategories';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
+import { accountsPath, isAccountsTabShown, visibleAccountsTabs, type AccountsTab } from '../accountsCategories';
 import { useAccountsReportVisibility } from '../useAccountsReportVisibility';
 import { useAccountsCategory } from '../useAccountsCategory';
 
 interface RequireAccountsReportRouteProps {
-  report: AccountsReport;
+  tab: Pick<AccountsTab, 'report' | 'showsProfit'>;
 }
 
 /**
- * Route guard for an Accounts & Finance report the Reports visibility setting can hide
- * (ADR-120). Outlet-based, like RequireFeatureRoute. A hidden report's URL (an old bookmark,
+ * Route guard for an Accounts & Finance tab that not everyone is offered: one the Reports
+ * visibility setting can hide (ADR-120), or one that shows profit, which only the Super Admin
+ * sees (ADR-157). Outlet-based, like RequireFeatureRoute. A hidden tab's URL (an old bookmark,
  * a pasted link) goes to its category's first tab that shows (ADR-134/151), rather than to a
- * "not available" message, because the tab bar no longer offers that report either. The
- * reports are built in the browser from the invoice list, so this guard is the whole boundary:
- * there is no per-report endpoint to lock.
+ * "not available" message, because the tab bar no longer offers that tab either. The reports
+ * are built in the browser from the invoice list, so this guard is the whole boundary: there
+ * is no per-report endpoint to lock.
  */
-export function RequireAccountsReportRoute({ report }: RequireAccountsReportRouteProps) {
+export function RequireAccountsReportRoute({ tab }: RequireAccountsReportRouteProps) {
   const { isLoading, isVisible } = useAccountsReportVisibility();
+  const canViewProfit = useCanViewProfit();
   const category = useAccountsCategory();
 
   if (isLoading) {
@@ -30,10 +32,10 @@ export function RequireAccountsReportRoute({ report }: RequireAccountsReportRout
     );
   }
 
-  if (!isVisible(report)) {
+  if (!isAccountsTabShown(tab, isVisible, canViewProfit)) {
     // The category's first tab that shows — not its landing tab, which can be hidden too since
     // ADR-151 (Recent Bills), and sending a hidden landing tab to itself would loop.
-    const firstShown = visibleAccountsTabs(category, isVisible)[0];
+    const firstShown = visibleAccountsTabs(category, isVisible, canViewProfit)[0];
     if (!firstShown) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">

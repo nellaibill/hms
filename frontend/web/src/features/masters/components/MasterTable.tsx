@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { getDisplayLabel, resolveRecordLabel } from '../engine/registry';
 import type { MasterEntityConfig, MasterFieldDef, MasterRecord } from '../engine/types';
 import { useMasterReferenceOptions } from '../hooks/useMasterQuery';
@@ -60,7 +61,9 @@ export function MasterTable({ config, records, sort, onSortChange }: MasterTable
   const columnFields = config.fields
     .filter((field) => field.type !== 'textarea' && field.showInTable !== false && field.key !== config.nameField)
     .slice(0, 4);
-  const extraColumns = config.extraColumns ?? [];
+  // A profit or margin column is the Super Admin's alone (ADR-157).
+  const canViewProfit = useCanViewProfit();
+  const extraColumns = (config.extraColumns ?? []).filter((column) => !column.showsProfit || canViewProfit);
   const primarySortField = config.nameField ?? config.codeField;
 
   return (

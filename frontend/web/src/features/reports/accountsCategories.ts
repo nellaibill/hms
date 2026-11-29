@@ -50,6 +50,9 @@ export interface AccountsTab {
   pendingCount?: 'revert' | 'discount';
   /** A second row of tabs under this one, each its own page (OP Report's sub-reports, ADR-155). */
   subTabs?: readonly AccountsSubTab[];
+  /** Shows profit (a profit or hospital share, a margin, a net): offered to the Super Admin's
+   * sign-in only (ADR-157), on top of any Reports Visibility switch. */
+  showsProfit?: boolean;
 }
 
 /** OP Report's sub-menu (ADR-155): All Services keeps the report's old address; each kind of
@@ -116,12 +119,13 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'revertRequests', path: 'revert-requests', label: 'Cancellation Requests', pendingCount: 'revert', report: 'cancellationRequests' },
       // Bill discount requests (ADR-109) — only OP charges can be discounted.
       { id: 'discountRequests', path: 'discount-requests', label: 'Discount Requests', pendingCount: 'discount', report: 'discountRequests' },
-      { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense' },
-      { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS },
-      { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Day-wise Profit' },
+      // Profit reports are the Super Admin's alone (ADR-157).
+      { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense', showsProfit: true },
+      { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
+      { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Day-wise Profit', showsProfit: true },
       // Money received by payment date (ADR-125) — always shows, like OP Report.
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary' },
-      { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant' },
+      { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },
     ],
   },
   {
@@ -158,15 +162,15 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
     key: 'lab',
     label: 'Lab Accounts',
     shortLabel: 'Lab',
-    description: 'Every bill with a lab test, with lab and radiology revenue, cost and profit.',
+    description: 'Every bill with a lab test, with the lab and radiology reports.',
     icon: FlaskConical,
     invoiceCategory: 'Lab',
     canCreateInvoice: true,
     tabs: [
       { id: 'recentBills', path: '', label: 'Recent Bills', report: 'recentBills' },
       { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
-      { id: 'laboratory', path: 'reports/laboratory', label: 'Laboratory', report: 'laboratory' },
-      { id: 'radiology', path: 'reports/radiology', label: 'Radiology', report: 'radiology' },
+      { id: 'laboratory', path: 'reports/laboratory', label: 'Laboratory', report: 'laboratory', showsProfit: true },
+      { id: 'radiology', path: 'reports/radiology', label: 'Radiology', report: 'radiology', showsProfit: true },
     ],
   },
   {
@@ -183,10 +187,19 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
   },
 ];
 
-/** A category's tabs the hospital shows: every tab without a visibility switch, and those whose
- * switch is on (ADR-120/151). */
-export function visibleAccountsTabs(category: AccountsCategoryConfig, isVisible: (report: AccountsReport) => boolean): AccountsTab[] {
-  return category.tabs.filter((tab) => !tab.report || isVisible(tab.report));
+/** Whether a tab shows: its Reports Visibility switch, if it has one, is on (ADR-120/151), and a
+ * tab that shows profit is offered to the Super Admin only (ADR-157). */
+export function isAccountsTabShown(
+  tab: Pick<AccountsTab, 'report' | 'showsProfit'>,
+  isVisible: (report: AccountsReport) => boolean,
+  canViewProfit: boolean,
+): boolean {
+  return (!tab.report || isVisible(tab.report)) && (!tab.showsProfit || canViewProfit);
+}
+
+/** A category's tabs the signed-in user is offered (see isAccountsTabShown). */
+export function visibleAccountsTabs(category: AccountsCategoryConfig, isVisible: (report: AccountsReport) => boolean, canViewProfit: boolean): AccountsTab[] {
+  return category.tabs.filter((tab) => isAccountsTabShown(tab, isVisible, canViewProfit));
 }
 
 export function getAccountsCategory(key: AccountsCategoryKey): AccountsCategoryConfig {

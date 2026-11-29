@@ -1,4 +1,5 @@
 import { matchPath, NavLink, useLocation } from 'react-router-dom';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { usePendingDiscountCountQuery, usePendingRevertCountQuery } from '@/features/billing';
 import { cn } from '@/lib/utils';
 import { accountsPath, subTabPath, visibleAccountsTabs } from '../accountsCategories';
@@ -8,7 +9,7 @@ import { useAccountsCategory } from '../useAccountsCategory';
 /** The tab bar of one Accounts and Finance category (ADR-134) — OP, IP, Pharmacy or Lab, read
  * from the route the page sits under. Each tab is its own route, so any of them can be linked
  * or bookmarked directly. A report tab shows only once Settings → Reports Visibility turns it on
- * (ADR-120). `end` on NavLink so the landing tab doesn't stay highlighted on the tabs below it
+ * (ADR-120), and a tab that shows profit only to the Super Admin (ADR-157). `end` on NavLink so the landing tab doesn't stay highlighted on the tabs below it
  * (they share its path prefix); `flex-wrap` so a long bar doesn't clip on narrow widths.
  *
  * A tab with a sub-menu (OP Report's sub-reports, ADR-155) stays highlighted on every page of
@@ -17,7 +18,8 @@ export function AccountsNavTabs() {
   const category = useAccountsCategory();
   const { pathname } = useLocation();
   const { isVisible } = useAccountsReportVisibility();
-  const tabs = visibleAccountsTabs(category, isVisible);
+  const canViewProfit = useCanViewProfit();
+  const tabs = visibleAccountsTabs(category, isVisible, canViewProfit);
   const showsRevert = tabs.some((tab) => tab.pendingCount === 'revert');
   const showsDiscount = tabs.some((tab) => tab.pendingCount === 'discount');
   const { data: pendingRevertCount = 0 } = usePendingRevertCountQuery(showsRevert);

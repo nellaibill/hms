@@ -51,6 +51,7 @@ export const diagnosticTestConfig: MasterEntityConfig = {
     {
       key: 'margin',
       label: 'Margin',
+      showsProfit: true,
       // costPrice of 0 means "not yet costed" (see the backend CostPrice field's own doc
       // comment), not "free to run" — a fake 100% margin for every un-costed test would be
       // actively misleading, so those render as "Not costed" instead of a number.
