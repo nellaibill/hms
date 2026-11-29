@@ -26,6 +26,17 @@ export type AccountsTabId =
   | 'radiology'
   | 'patientReports';
 
+/** OP Report's sub-reports (ADR-155): every OP service together, or one kind of service. */
+export type OpReportKey = 'all' | 'consultation' | 'laboratory' | 'radiology' | 'procedure' | 'injection';
+
+/** One entry of a tab's sub-menu — its own route under the tab's path. */
+export interface AccountsSubTab {
+  key: OpReportKey;
+  /** Path under the tab's own path; '' is the tab's landing sub-report. */
+  path: string;
+  label: string;
+}
+
 export interface AccountsTab {
   id: AccountsTabId;
   /** Path under the category's own base path; '' is the category's landing tab. When the landing
@@ -37,6 +48,24 @@ export interface AccountsTab {
   report?: AccountsReport;
   /** Shows the pending approvals count on the tab. */
   pendingCount?: 'revert' | 'discount';
+  /** A second row of tabs under this one, each its own page (OP Report's sub-reports, ADR-155). */
+  subTabs?: readonly AccountsSubTab[];
+}
+
+/** OP Report's sub-menu (ADR-155): All Services keeps the report's old address; each kind of
+ * service has its own sub-report below it. */
+export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
+  { key: 'all', path: '', label: 'All Services' },
+  { key: 'consultation', path: 'consultation', label: 'Consultation' },
+  { key: 'laboratory', path: 'lab', label: 'Lab' },
+  { key: 'radiology', path: 'radiology', label: 'Radiology' },
+  { key: 'procedure', path: 'procedure', label: 'Procedure' },
+  { key: 'injection', path: 'injection', label: 'Injection' },
+];
+
+/** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */
+export function subTabPath(tab: Pick<AccountsTab, 'path'>, subTab: Pick<AccountsSubTab, 'path'>): string {
+  return subTab.path ? `${tab.path}/${subTab.path}` : tab.path;
 }
 
 export interface AccountsCategoryConfig {
@@ -88,7 +117,7 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       // Bill discount requests (ADR-109) — only OP charges can be discounted.
       { id: 'discountRequests', path: 'discount-requests', label: 'Discount Requests', pendingCount: 'discount', report: 'discountRequests' },
       { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense' },
-      { id: 'opReport', path: 'reports/profit', label: 'OP Report' },
+      { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS },
       { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Day-wise Profit' },
       // Money received by payment date (ADR-125) — always shows, like OP Report.
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary' },

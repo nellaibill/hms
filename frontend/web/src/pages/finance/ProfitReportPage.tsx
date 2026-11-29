@@ -12,7 +12,8 @@ import {
   getProfitTotals,
   onlyOpAccountBillings,
   opReportHiddenColumns,
-  OP_REPORT_PROFIT_LABELS,
+  opSubReportFilters,
+  OP_SUB_REPORTS,
   Pagination,
   paginate,
   ProfitExportButtons,
@@ -22,10 +23,10 @@ import {
   ReportFilterBar,
   AccountsNavTabs,
   useReportFilters,
+  type OpReportKey,
 } from '@/features/reports';
 
 const ROWS_PER_PAGE = 10;
-const REPORT_TITLE = 'OP Report';
 
 /**
  * Finance & Billing's OP Report (was "Hospital Profit Report"; ADR-119) — margin per billed
@@ -40,10 +41,17 @@ const REPORT_TITLE = 'OP Report';
  * Filters are live and remembered for the browser session — see useReportFilters' own doc
  * comment (shared with every other Finance report, not just this one). The report for the
  * default range is shown on first load; Reset returns to it.
+ *
+ * `subReport` picks one of OP Report's sub-reports (ADR-155): All Services, or one kind of
+ * service with its own columns (see OP_SUB_REPORTS). Every sub-report reads the same stored
+ * filters ('profit'), so the dates and search stay put when switching between them.
  */
-export default function ProfitReportPage() {
+export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
+  const subReport = OP_SUB_REPORTS[subReportKey];
+  const { title, labels } = subReport;
   const [page, setPage] = useState(1);
-  const { range, filters, appliedRange, appliedFilters, setRange, setFilters, reset } = useReportFilters('profit', () => setPage(1));
+  const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters('profit', () => setPage(1));
+  const appliedFilters = useMemo(() => opSubReportFilters(subReport, storedFilters), [subReport, storedFilters]);
 
   const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
 
@@ -84,13 +92,14 @@ export default function ProfitReportPage() {
 
   // A column whose value the filters already fix is left out (ADR-126); the value is named in
   // the heading (and the printout's header line) instead.
-  const hidden = opReportHiddenColumns(appliedRange, appliedFilters);
+  const hidden = opReportHiddenColumns(appliedRange, appliedFilters, subReport);
   // One consultant picked hides Department too — name it when all their lines share one.
   const consultantDepartmentIds =
     appliedFilters.consultantId && !appliedFilters.departmentId ? [...new Set(filteredRows.map((row) => row.departmentId).filter(Boolean))] : [];
   const departmentId = appliedFilters.departmentId ?? (consultantDepartmentIds.length === 1 ? consultantDepartmentIds[0] : undefined);
   const filterSummary = [
-    appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    // A sub-report's own type is in its title.
+    !subReport.billingType && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
     departmentId && `Department: ${resolveRecordLabel('department', departmentId)}`,
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
@@ -98,13 +107,7 @@ export default function ProfitReportPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageBanner
-        icon={TrendingUp}
-        title={REPORT_TITLE}
-        subtitle="Revenue per billed service on OP and Emergency visits — the consultant's and the hospital's share for the selected period."
-        backTo="/finance/accounts"
-        backLabel="Back to Accounts and Finance"
-      />
+      <PageBanner icon={TrendingUp} title={title} subtitle={subReport.subtitle} backTo="/finance/accounts" backLabel="Back to Accounts and Finance" />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
         <AccountsNavTabs />
@@ -116,18 +119,29 @@ export default function ProfitReportPage() {
             onRangeChange={setRange}
             onFiltersChange={setFilters}
             onReset={reset}
+            showBillingType={!subReport.billingType}
+            showDepartment={subReport.showDepartment}
+            showConsultant={subReport.showConsultant}
             exportSlot={
               <>
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()} disabled={filteredRows.length === 0}>
                   <Printer className="h-4 w-4" />
                   Print
                 </Button>
-                <ProfitExportButtons range={appliedRange} rows={filteredRows} title={REPORT_TITLE} labels={OP_REPORT_PROFIT_LABELS} hideMargin />
+                <ProfitExportButtons
+                  range={appliedRange}
+                  rows={filteredRows}
+                  title={title}
+                  labels={labels}
+                  hideMargin
+                  hidden={hidden}
+                  showCostSplit={subReport.showCostSplit}
+                />
               </>
             }
           />
 
-          <ProfitSummaryCards totals={totals} labels={OP_REPORT_PROFIT_LABELS} hideMargin />
+          <ProfitSummaryCards totals={totals} labels={labels} hideMargin />
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">
@@ -145,7 +159,7 @@ export default function ProfitReportPage() {
               <p className="text-sm text-muted-foreground">No billed services match the current filters.</p>
             ) : (
               <>
-                <ProfitTable rows={pagedRows.items} labels={OP_REPORT_PROFIT_LABELS} hidden={hidden} />
+                <ProfitTable rows={pagedRows.items} labels={labels} hidden={hidden} showCostSplit={subReport.showCostSplit} />
                 <Pagination meta={pagedRows.meta} onPageChange={setPage} />
               </>
             )}
@@ -154,13 +168,14 @@ export default function ProfitReportPage() {
       </div>
 
       <ProfitReportPrint
-        title={REPORT_TITLE}
+        title={title}
         range={appliedRange}
         filterSummary={filterSummary}
         rows={filteredRows}
         totals={totals}
-        labels={OP_REPORT_PROFIT_LABELS}
+        labels={labels}
         hidden={hidden}
+        showCostSplit={subReport.showCostSplit}
       />
     </div>
   );

@@ -60,6 +60,29 @@ After consultation and billing, the front desk hands the patient a printed bill.
 **Consequences**
 Frontend only: no API change or migration. A hospital that wants OP bills on A4 again sets Invoices → A4 in the Print tab. That setting applies to every invoice, so IP bills follow it too. A long OP bill flows onto further A5 pages. The Print tab's Invoices row says that OP and Emergency bills print on A5 by default.
 
+### ADR-155: OP Report has sub-reports for Consultation, Lab, Radiology, Procedure and Injection
+**Date:** 2026-11-29
+**Status:** Accepted (builds on ADR-124, ADR-126 and ADR-141)
+
+**Context**
+OP Report listed every billed OP service in one table. The user asked for it to be split into a Consultation, Lab, Radiology, Procedure and Injection OP report, reached from a sub-menu. In one table each kind of line also had to share columns that suit only some of them. For example, a lab line shows "—" as its Consultant Cost (ADR-141), and an injection has no consultant.
+
+**Decision**
+- **A sub-menu under the OP Report tab.** On any OP Report page a second row of buttons shows: All Services, Consultation, Lab, Radiology, Procedure, Injection. Each one is its own address under `/finance/accounts/op/reports/profit` (`/consultation`, `/lab`, `/radiology`, `/procedure`, `/injection`), and the OP Report tab stays highlighted on all of them. All Services keeps the old address and is the report as it was.
+- **One page, configured per sub-report** (`OP_SUB_REPORTS`). Each sub-report fixes the billing type and drops the Billing Type filter and the Type column. Each also names its cost by whose it is:
+  - Consultation and Procedure: Consultant Cost / Hospital Cost, as before.
+  - Lab: Running Cost / Hospital Cost. A lab test has no consultant's share; on All Services that column still shows "—" (ADR-141).
+  - Radiology: Doctor's share and Running cost columns, then Cost / Hospital Cost (ADR-140).
+  - Injection: Cost / Hospital Cost, with no Consultant filter or column, since an injection has no consultant.
+- **Department only where lines have one.** Only consultation lines carry a department, so only All Services and Consultation offer the Department filter and column.
+- **Shared filters.** Every sub-report reads the same stored filters, so the dates and search carry over when switching. A sub-report ignores a department or consultant it doesn't offer.
+- **Print and export follow the screen.** Each sub-report prints and exports under its own title, with the radiology split. Exports drop the Type column when the type is fixed.
+
+**Consequences**
+- Frontend only; no API or migration.
+- Collection Summary, Day-wise Profit and Today's Profit are unchanged.
+- File, Pharmacy and inpatient lines appear only under All Services.
+
 ### ADR-154: The Price List follows the tariff sheet's order, with its Blood / Urine / Stool headings
 **Date:** 2026-11-26
 **Status:** Accepted
