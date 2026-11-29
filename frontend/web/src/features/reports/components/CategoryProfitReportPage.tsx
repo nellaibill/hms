@@ -5,7 +5,7 @@ import { PageBanner } from '@/components/PageBanner';
 import { useInvoicesForReportQuery, type BillingType } from '@/features/billing';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { useMasterOptionsQuery } from '@/features/masters';
-import { filterProfitRows, getProfitByTest, getProfitRows, getProfitTotals } from '../profitReport';
+import { filterProfitRows, getProfitByTest, getProfitRows, getProfitTotals, type HiddenProfitColumns } from '../profitReport';
 import { Pagination } from './Pagination';
 import { paginate } from '../pagination';
 import { ProfitExportButtons } from './ProfitExportButtons';
@@ -37,8 +37,14 @@ interface CategoryProfitReportPageProps {
  * (their revenue still counts correctly in OP Report's totals, just not broken out
  * per test here).
  */
+/** No Revenue or Running cost (ADR-158). A lab test's cost is only its running cost, and a scan's
+ * is the doctor's share plus the running cost, so the Cost column goes too; Radiology shows the
+ * doctor's share on its own. */
+const HIDDEN_COLUMNS: HiddenProfitColumns = { revenue: true, cost: true, runningCost: true };
+
 export function CategoryProfitReportPage({ billingType, title, description, icon: Icon }: CategoryProfitReportPageProps) {
   const [page, setPage] = useState(1);
+  const showCostSplit = billingType === 'Radiology';
   const { range, filters, appliedRange, appliedFilters, setRange, setFilters, reset } = useReportFilters(billingType.toLowerCase(), () =>
     setPage(1),
   );
@@ -97,10 +103,10 @@ export function CategoryProfitReportPage({ billingType, title, description, icon
             onFiltersChange={setFilters}
             onReset={reset}
             showBillingType={false}
-            exportSlot={<ProfitExportButtons range={appliedRange} rows={filteredRows} title={title} />}
+            exportSlot={<ProfitExportButtons range={appliedRange} rows={filteredRows} title={title} hidden={HIDDEN_COLUMNS} showCostSplit={showCostSplit} />}
           />
 
-          <ProfitSummaryCards totals={totals} />
+          <ProfitSummaryCards totals={totals} hidden={HIDDEN_COLUMNS} showCostSplit={showCostSplit} />
 
           <CategoryBreakdownCard title={`Profit by ${billingType} Test`} rows={byTest} tone="success" maxRows={10} />
 
@@ -117,7 +123,7 @@ export function CategoryProfitReportPage({ billingType, title, description, icon
               <p className="text-sm text-muted-foreground">No billed services match the current filters.</p>
             ) : (
               <>
-                <ProfitTable rows={pagedRows.items} showCostSplit={billingType === 'Radiology'} />
+                <ProfitTable rows={pagedRows.items} hidden={HIDDEN_COLUMNS} showCostSplit={showCostSplit} />
                 <Pagination meta={pagedRows.meta} onPageChange={setPage} />
               </>
             )}

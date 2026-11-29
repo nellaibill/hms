@@ -37,25 +37,33 @@ _To be documented._
 
 ## Decisions
 
-### ADR-158: OP Report doesn't show Revenue or Running cost
+### ADR-158: Reports don't show Revenue or Running cost
 **Date:** 2026-11-29
-**Status:** Accepted (changes ADR-155's sub-report columns)
+**Status:** Accepted (changes the columns of ADR-155's OP sub-reports, ADR-142's Day-wise Profit and ADR-140's lab and radiology reports)
 
 **Context**
-Looking at the Lab OP Report, the user said its Revenue and Running Cost columns aren't needed, in any of the reports. OP Report's figure that matters is the hospital's share ("Hospital Cost"), set against what was charged and the consultant's or doctor's share.
+Looking at the Lab OP Report, the user said its Revenue and Running Cost columns aren't needed, in any of the reports, and then confirmed that this means every report. The figures that matter are what was charged, the discount, the consultant's or doctor's share, and the hospital's share or profit.
 
 **Decision**
-- **Revenue.** OP Report and all its sub-reports leave out the Revenue column, the Total Revenue card, and Revenue in the printout and the export.
-- **Running cost.** It is never shown:
-  - The Lab OP Report drops its cost column, which was only the running cost. It shows Charge, Discount and Hospital Cost.
-  - The Radiology OP Report keeps the reporting doctor's share. It drops the running cost and the combined Cost, and gets a "Total Doctor's share" card in their place.
-- **Unchanged.** Consultant Cost on All Services, Consultation and Procedure, and Cost on Injection, stay as they were.
-- **Mechanism.** `HiddenProfitColumns` gains `revenue`, `cost` and `runningCost`. `opReportHiddenColumns` sets them for OP Report. The table, summary cards, printout and export all honour them. The note about lines with no cost data now says "billed" instead of "of revenue".
+- **OP Report and all its sub-reports** (screen, summary cards, print, export):
+  - No Revenue column or Total Revenue card.
+  - No running cost. The Lab OP Report drops its cost column, which was only the running cost, and shows Charge, Discount and Hospital Cost.
+  - The Radiology OP Report keeps the reporting doctor's share, with a "Total Doctor's share" card. It drops the running cost and the combined Cost.
+  - Consultant Cost (All Services, Consultation, Procedure) and Injection's Cost stay.
+- **Lab Accounts → Laboratory and Radiology reports:** the same columns go: Revenue, Cost and Running cost. Laboratory shows Charge, Discount, Profit and Margin. Radiology adds the doctor's share.
+- **Day-wise Profit, and the dashboard's Today's Profit card:**
+  - The Revenue and Running cost columns and tiles go.
+  - Amount (what was charged), Discount, Consultant share, Hospital profit and Profit % stay.
+  - The "not costed" note moves under Amount.
+  - The export follows the screen.
+- **Consultant report:** the Revenue column and card go. Its Cost is the consultant's charge, not a running cost, so it stays.
+- **Mechanism.** `HiddenProfitColumns` gains `revenue`, `cost` and `runningCost`. The shared table, summary cards, OP printout and export honour them. `opReportHiddenColumns` and `CategoryProfitReportPage` set them. Notes about lines with no cost now say "billed" instead of "of revenue".
 
 **Consequences**
 - Frontend only: no API change or migration.
-- **Other reports keep their columns:** Lab Accounts' Laboratory and Radiology reports, Day-wise Profit and the Consultant report still show revenue and costs. They are Super Admin-only once ADR-157 merges.
-- **Charge − Discount no longer equals the two shares on lab and radiology lines.** The running cost is the gap.
+- **The figures still exist.** Revenue and running cost are still worked out, because profit and Profit % are built from them; they are just not shown.
+- **Charge − Discount no longer equals the shares shown on lab and radiology lines.** The running cost is the gap.
+- **Out of scope:** Income & Expense, Collection Summary and the Pharmacy report are income and collection reports. They don't have these columns under these names and were left as they are.
 
 ### ADR-156: The patient's bill prints as a compact slip, OP bills on A5; sign-in passwords can be shown
 **Date:** 2026-11-29

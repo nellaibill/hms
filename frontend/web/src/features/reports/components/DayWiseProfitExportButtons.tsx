@@ -11,7 +11,8 @@ interface DayWiseProfitExportButtonsProps {
   title: string;
 }
 
-const FIGURE_HEADERS = ['Lines', 'Amount', 'Discount', 'Revenue', 'Not costed', 'Consultant share', 'Running cost', 'Hospital profit', 'Profit %'];
+// No Revenue or Running cost, as on screen (ADR-158).
+const FIGURE_HEADERS = ['Lines', 'Amount', 'Discount', 'Not costed', 'Consultant share', 'Hospital profit', 'Profit %'];
 
 function figureCells(figures: ProfitFigures): (string | number)[] {
   const percent = profitPercent(figures);
@@ -19,10 +20,8 @@ function figureCells(figures: ProfitFigures): (string | number)[] {
     figures.lines,
     figures.charge,
     figures.discount,
-    figures.revenue,
     figures.notCostedRevenue,
     figures.consultantShare,
-    figures.runningCost,
     figures.hospitalProfit,
     percent === null ? '—' : percent,
   ];

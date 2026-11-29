@@ -6,7 +6,7 @@ export default function LaboratoryReportPage() {
     <CategoryProfitReportPage
       billingType="Laboratory"
       title="Laboratory Report"
-      description="Revenue, cost, and margin for every billed Laboratory test in the selected period."
+      description="Profit and margin for every billed Laboratory test in the selected period."
       icon={FlaskConical}
     />
   );
