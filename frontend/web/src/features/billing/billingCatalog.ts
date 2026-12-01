@@ -16,6 +16,9 @@ export interface BillingService {
   bedsidePrice?: number | null;
   /** Radiology only: the doctor's part of bedsidePrice (ADR-144) — the rest is the hospital's. */
   bedsideDoctorCharge?: number | null;
+  /** Procedures only (ADR-161): the counter enters a doctor's charge when billing it, added on
+   * top of `price` (Price List switch "Doctor's charge entered at billing"). */
+  doctorChargeAtBilling?: boolean;
 }
 
 export interface ServiceConsultant {
@@ -32,6 +35,7 @@ export function getServicePrice(services: BillingService[], serviceId: string): 
  * price, plus the bedside add-on for a bedside scan. Rate options and bedside only exist on
  * radiology services, so for any other row this is just the service's price. The bedside add-on
  * is `bedsideAmount` when the counter changed it (ADR-144), else the service's bedside price.
+ * A procedure that takes a doctor's charge at billing adds `doctorCharge` on top (ADR-161).
  */
 export function getServiceRowPrice(
   services: BillingService[],
@@ -39,11 +43,12 @@ export function getServiceRowPrice(
   rateOptionId?: string,
   isBedside?: boolean,
   bedsideAmount?: number,
+  doctorCharge?: number | null,
 ): number {
   const service = services.find((s) => s.id === serviceId);
   if (!service) return 0;
   const option = rateOptionId ? service.rateOptions?.find((candidate) => candidate.id === rateOptionId) : undefined;
-  const base = option ? option.price : service.price;
+  const base = (option ? option.price : service.price) + (service.doctorChargeAtBilling ? (doctorCharge ?? 0) : 0);
   if (!isBedside || service.bedsidePrice == null) return base;
   return base + (bedsideAmount ?? service.bedsidePrice);
 }

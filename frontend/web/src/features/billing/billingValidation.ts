@@ -65,6 +65,9 @@ export function bedsideAmountTooLowMessage(hospitalShare: number): string {
   return `Cannot be less than the hospital's share (₹${hospitalShare.toLocaleString('en-IN')})`;
 }
 
+/** ADR-161: the error for a procedure saved without its doctor's charge. */
+export const doctorChargeRequiredMessage = "Enter the doctor's charge (₹0 if none)";
+
 export const serviceBillingSchema = z
   .object({
     serviceId: z.string().default(''),
@@ -78,6 +81,12 @@ export const serviceBillingSchema = z
     /** The service's hospital share of the bedside add-on (Masters' bedside price less its
      * doctor's part), kept on the row by ServiceBillingCard so the rule above can be checked. */
     bedsideHospitalShare: z.number().min(0).default(0),
+    /** Procedures only (ADR-161): the doctor's charge entered for a procedure that takes one,
+     * added on top of its price (`charge` already includes it). Null until it's entered. */
+    doctorCharge: z.number({ invalid_type_error: "Enter the doctor's charge" }).min(0, 'Cannot be negative').nullable().default(null),
+    /** Whether the picked procedure takes a doctor's charge at billing (Masters' Price List
+     * switch), kept on the row by ServiceBillingCard so the rule below can be checked. */
+    takesDoctorCharge: z.boolean().default(false),
     consultantId: z.string().default(''),
     charge: z.number().min(0).default(0),
     quantity: z.number().int().min(1).default(1),
@@ -89,6 +98,9 @@ export const serviceBillingSchema = z
     if (!isServiceEntryActive(data)) return;
     if (!data.serviceId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['serviceId'], message: 'Service is required' });
     if (!data.consultantId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['consultantId'], message: 'Consultant is required' });
+    if (data.takesDoctorCharge && data.doctorCharge === null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['doctorCharge'], message: doctorChargeRequiredMessage });
+    }
     if (data.isBedside && data.bedsideAmount < data.bedsideHospitalShare) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -379,6 +391,8 @@ export const emptyServiceRow: ServiceBillingRowFormValues = {
   isBedside: false,
   bedsideAmount: 0,
   bedsideHospitalShare: 0,
+  doctorCharge: null,
+  takesDoctorCharge: false,
   consultantId: '',
   charge: 0,
   quantity: 1,

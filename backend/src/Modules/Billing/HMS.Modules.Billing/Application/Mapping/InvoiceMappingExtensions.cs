@@ -21,6 +21,7 @@ internal static class InvoiceMappingExtensions
         BedsideDoctorCharge = item.BedsideDoctorCharge,
         UnitCost = item.UnitCost,
         UnitDoctorShare = item.UnitDoctorShare,
+        DoctorCharge = item.DoctorCharge,
         Quantity = item.Quantity,
         UnitPrice = item.UnitPrice,
         Discount = item.Discount,

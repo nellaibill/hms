@@ -106,6 +106,13 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
       <th scope="row" className="px-4 py-2.5 text-left font-medium">
         {row.name}
         {!row.isActive && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Inactive</span>}
+        {/* ADR-161: e.g. a procedure whose doctor's charge is entered at billing. */}
+        {variant === 'master' &&
+          row.tags?.map((tag) => (
+            <span key={tag} className="ml-2 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+              {tag}
+            </span>
+          ))}
       </th>
 
       {(variant === 'lab' || variant === 'packages') && (

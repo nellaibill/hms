@@ -154,8 +154,11 @@ function ServiceBillingRow({
   const rateOptionId = watch(`${basePath}.rateOptionId`);
   const isBedside = watch(`${basePath}.isBedside`);
   const bedsideAmount = watch(`${basePath}.bedsideAmount`);
+  const doctorCharge = watch(`${basePath}.doctorCharge`);
   const charge = watch(`${basePath}.charge`);
   const selectedService = services.find((s) => s.id === serviceId);
+  // ADR-161: a procedure whose Price List switch is on takes a doctor's charge, on top of its price.
+  const takesDoctorCharge = category === 'procedure' && Boolean(selectedService?.doctorChargeAtBilling);
   const rateOptions = selectedService?.rateOptions ?? [];
   const bedsidePrice = selectedService?.bedsidePrice;
   // ADR-144: the least the bedside add-on can be charged at — anything above it is the consultant's.
@@ -171,8 +174,17 @@ function ServiceBillingRow({
     setValue(`${basePath}.rateOptionId`, '');
     setValue(`${basePath}.isBedside`, false);
     setValue(`${basePath}.bedsideAmount`, 0);
+    setValue(`${basePath}.doctorCharge`, null);
+    clearErrors(`${basePath}.doctorCharge`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId, setValue]);
+
+  // ADR-161: the row knows whether its procedure takes a doctor's charge, so the form's schema
+  // can require one.
+  useEffect(() => {
+    setValue(`${basePath}.takesDoctorCharge`, takesDoctorCharge);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [takesDoctorCharge, setValue]);
 
   // ADR-144: the row keeps the service's hospital share of the bedside add-on, so the form's
   // schema can refuse an amount below it.
@@ -182,10 +194,10 @@ function ServiceBillingRow({
   }, [bedsideHospitalShare, setValue]);
 
   useEffect(() => {
-    setValue(`${basePath}.charge`, getServiceRowPrice(services, serviceId, rateOptionId, isBedside, Number(bedsideAmount) || 0), { shouldValidate: true });
-    // `services`/`basePath` are stable per row instance — only the selected service, rate and bedside choice/amount recompute the price.
+    setValue(`${basePath}.charge`, getServiceRowPrice(services, serviceId, rateOptionId, isBedside, Number(bedsideAmount) || 0, doctorCharge), { shouldValidate: true });
+    // `services`/`basePath` are stable per row instance — only the selected service, rate, bedside choice/amount and doctor's charge recompute the price.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serviceId, rateOptionId, isBedside, bedsideAmount, services, setValue]);
+  }, [serviceId, rateOptionId, isBedside, bedsideAmount, doctorCharge, services, setValue]);
 
   useEffect(() => {
     // Fills this row's Consultant with the remembered one (the visit's doctor, or the last
@@ -354,6 +366,51 @@ function ServiceBillingRow({
             />
             <p id={`${basePath}-bedside-split`} className="text-xs text-muted-foreground">
               Hospital {formatCurrency(bedsideHospitalShare ?? 0)} · Consultant {formatCurrency(bedsideConsultantShare)}
+            </p>
+          </Field>
+        )}
+        {takesDoctorCharge && (
+          <Field
+            label="Doctor's charge (₹)"
+            htmlFor={`${basePath}-doctor-charge`}
+            error={rowErrors?.doctorCharge?.message}
+            className="flex w-full flex-col gap-1 sm:w-48"
+          >
+            <Controller
+              name={`${basePath}.doctorCharge`}
+              control={control}
+              render={({ field }) => (
+                <Input
+                  id={`${basePath}-doctor-charge`}
+                  type="number"
+                  min={0}
+                  inputMode="decimal"
+                  placeholder="e.g. 500"
+                  aria-describedby={`${basePath}-doctor-charge-split`}
+                  aria-required="true"
+                  value={field.value ?? ''}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    // Same leading-zero handling as the bedside amount; blank means not entered yet.
+                    let raw = e.target.value;
+                    if (/^0+(?=\d)/.test(raw)) {
+                      raw = raw.replace(/^0+/, '');
+                      e.target.value = raw;
+                    }
+                    const amount = raw === '' ? null : Number(raw);
+                    field.onChange(amount);
+                    if (amount !== null && amount < 0) {
+                      setError(`${basePath}.doctorCharge`, { type: 'manual', message: 'Cannot be negative' });
+                    } else {
+                      clearErrors(`${basePath}.doctorCharge`);
+                    }
+                  }}
+                  onBlur={field.onBlur}
+                />
+              )}
+            />
+            <p id={`${basePath}-doctor-charge-split`} className="text-xs text-muted-foreground">
+              Procedure {formatCurrency(selectedService?.price ?? 0)} + doctor {formatCurrency(Number(doctorCharge) || 0)}
             </p>
           </Field>
         )}

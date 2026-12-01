@@ -38,6 +38,9 @@ public record CreateDiagnosticTestRequest
     /// <summary>Where it sits in the Price List — lower comes first; null when not placed yet
     /// (ADR-154).</summary>
     public int? SortOrder { get; init; }
+    /// <summary>Procedures only (ADR-161): a doctor's charge is entered when billing it, on top
+    /// of <see cref="Price"/>. Ignored (saved as false) for any other service type.</summary>
+    public bool DoctorChargeAtBilling { get; init; }
 }
 
 public record UpdateDiagnosticTestRequest
@@ -53,6 +56,8 @@ public record UpdateDiagnosticTestRequest
     /// <summary>Where it sits in the Price List — lower comes first; null when not placed yet
     /// (ADR-154).</summary>
     public int? SortOrder { get; init; }
+    /// <summary>See <see cref="CreateDiagnosticTestRequest.DoctorChargeAtBilling"/> (ADR-161).</summary>
+    public bool DoctorChargeAtBilling { get; init; }
 }
 
 public record DiagnosticTestResponse
@@ -67,6 +72,8 @@ public record DiagnosticTestResponse
     public string? ReferenceLab { get; init; }
     public bool IsActive { get; init; }
     public int? SortOrder { get; init; }
+    /// <summary>Procedures only (ADR-161): the counter enters a doctor's charge when billing it.</summary>
+    public bool DoctorChargeAtBilling { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }

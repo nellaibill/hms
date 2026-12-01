@@ -174,6 +174,8 @@ function serviceRowToBillingItem(
             : {}),
         }
       : {}),
+    // ADR-161: a procedure that takes a doctor's charge keeps it; `charge` already includes it.
+    ...(category === 'procedure' && entry.takesDoctorCharge ? { doctorCharge: entry.doctorCharge ?? 0 } : {}),
     quantity: entry.quantity,
     unitPrice: entry.charge,
     discount: entry.discount,
@@ -432,7 +434,13 @@ export function resolveItemCostPrice(item: BillingItem): number | null {
   }
 
   // Procedure/Injection/File: serviceId is a DiagnosticTest id.
-  return item.serviceId ? resolveRecordCostPrice('diagnosticTest', item.serviceId) : null;
+  const costPrice = item.serviceId ? resolveRecordCostPrice('diagnosticTest', item.serviceId) : null;
+  // ADR-161: a procedure billed with a doctor's charge — its cost price is the running cost, and
+  // the doctor's charge (added on top of the price) is the doctor's share of the cost.
+  if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') {
+    return costPrice === null ? null : costPrice + item.doctorCharge;
+  }
+  return costPrice;
 }
 
 /** "ANC - Growth Scan" -> "ANC - Growth Scan (LH, bedside)" for a radiology line billed at a rate
@@ -444,12 +452,16 @@ function withRateDetails(serviceLabel: string, item: Pick<BillingItem, 'serviceI
 }
 
 /**
- * A radiology line's per-unit cost split into the doctor's share and the hospital's running
- * cost (ADR-140) — what resolveItemCostPrice adds together. As billed when the line kept its cost
- * (ADR-153), else from today's Masters. Null for every other billing type, and for a radiology
- * line whose rate isn't costed.
+ * A line's per-unit cost split into the doctor's share and the hospital's running cost — what
+ * resolveItemCostPrice adds together — for a scan (ADR-140) or a procedure billed with a
+ * doctor's charge (ADR-161). As billed when the line kept its cost (ADR-153), else from today's
+ * Masters. Null for every other line, and when the cost isn't known.
  */
 export function resolveItemCostSplit(item: BillingItem): { doctorShare: number; runningCost: number } | null {
+  if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') {
+    const cost = resolveItemCostPrice(item);
+    return cost === null ? null : { doctorShare: item.doctorCharge, runningCost: cost - item.doctorCharge };
+  }
   if (item.billingType !== 'Radiology') return null;
   if (typeof item.unitCost === 'number') {
     const doctorShare = item.unitDoctorShare ?? 0;

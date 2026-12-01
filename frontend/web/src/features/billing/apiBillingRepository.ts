@@ -52,6 +52,7 @@ function fromItemDto(item: InvoiceResponseDto['items'][number]): BillingItem {
     bedsideDoctorCharge: item.bedsideDoctorCharge ?? undefined,
     unitCost: item.unitCost ?? undefined,
     unitDoctorShare: item.unitDoctorShare ?? undefined,
+    doctorCharge: item.doctorCharge ?? undefined,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     discount: item.discount,
@@ -105,6 +106,8 @@ function toCreateRequest(patientId: string, visitId: string, values: BillingForm
       isBedside: item.isBedside ?? false,
       // ADR-144: the server splits it into the hospital's and the consultant's share.
       bedsideAmount: item.isBedside ? (item.bedsideAmount ?? null) : null,
+      // ADR-161: already inside unitPrice; the server checks the procedure takes one.
+      doctorCharge: item.billingType === 'Procedure' ? (item.doctorCharge ?? null) : null,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       // Includes this line's share of a bill discount (ADR-109) — the server decides whether it

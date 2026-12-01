@@ -1143,6 +1143,102 @@ public class InvoiceServiceTests
         line.BedsideDoctorCharge.Should().Be(200m);
     }
 
+    // ADR-161: Pleural Tapping (price 2000, running cost 300) takes a doctor's charge at billing,
+    // added on top of its price; Dressing - Minor doesn't.
+    private CreateInvoiceRequest ProcedureRequest(Guid serviceId, decimal? doctorCharge, decimal unitPrice)
+    {
+        var request = ValidRequest() with
+        {
+            Items =
+            [
+                new CreateInvoiceLineItemRequest
+                {
+                    BillingType = BillingType.Procedure,
+                    ConsultantId = "dr-karthikeyan",
+                    ServiceId = serviceId.ToString(),
+                    DoctorCharge = doctorCharge,
+                    Quantity = 1,
+                    UnitPrice = unitPrice,
+                },
+            ],
+        };
+        _patientVisitService.GetByIdAsync(_patientId, request.VisitId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitType = VisitType.OP }));
+        return request;
+    }
+
+    private void GivenProcedure(Guid serviceId, string name, decimal costPrice, bool doctorChargeAtBilling)
+        => _diagnosticTestService.GetByIdAsync(serviceId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticTestResponse>.Success(new DiagnosticTestResponse
+            {
+                Id = serviceId,
+                Name = name,
+                ServiceType = DiagnosticTestServiceType.Procedure,
+                Price = 2000m,
+                CostPrice = costPrice,
+                DoctorChargeAtBilling = doctorChargeAtBilling,
+            }));
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(0)]
+    public async Task CreateAsync_ProcedureWithADoctorsCharge_KeepsItAsTheDoctorsShareOnTopOfTheRunningCost(decimal doctorCharge)
+    {
+        var serviceId = Guid.NewGuid();
+        GivenProcedure(serviceId, "Pleural Tapping", costPrice: 300m, doctorChargeAtBilling: true);
+
+        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge, 2000m + doctorCharge), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var line = result.Value!.Items.Single();
+        line.DoctorCharge.Should().Be(doctorCharge);
+        line.UnitPrice.Should().Be(2000m + doctorCharge);
+        line.UnitCost.Should().Be(300m + doctorCharge);
+        line.UnitDoctorShare.Should().Be(doctorCharge);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ProcedureThatTakesADoctorsChargeWithoutOne_IsRefused()
+    {
+        var serviceId = Guid.NewGuid();
+        GivenProcedure(serviceId, "Pleural Tapping", costPrice: 300m, doctorChargeAtBilling: true);
+
+        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge: null, 2000m), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.DoctorChargeRequired);
+        result.Error.Should().Contain("Pleural Tapping");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_DoctorsChargeOnAProcedureThatDoesNotTakeOne_IsRefused()
+    {
+        var serviceId = Guid.NewGuid();
+        GivenProcedure(serviceId, "Dressing - Minor", costPrice: 150m, doctorChargeAtBilling: false);
+
+        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge: 500m, 2500m), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.DoctorChargeNotTaken);
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_ProcedureWithoutADoctorsCharge_KeepsItsCostPriceAsBefore()
+    {
+        var serviceId = Guid.NewGuid();
+        GivenProcedure(serviceId, "Dressing - Minor", costPrice: 150m, doctorChargeAtBilling: false);
+
+        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge: null, 2000m), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var line = result.Value!.Items.Single();
+        line.DoctorCharge.Should().BeNull();
+        line.UnitCost.Should().Be(150m);
+        line.UnitDoctorShare.Should().BeNull();
+    }
+
     [Fact]
     public async Task CreateAsync_BedsideForAScanNotDoneAtTheBedside_IsRefused()
     {

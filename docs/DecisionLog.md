@@ -37,6 +37,49 @@ _To be documented._
 
 ## Decisions
 
+### ADR-161: Some procedures take a doctor's charge at billing, added on top of the price
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-124, ADR-141 and ADR-153)
+
+**Context**
+For seven LHS procedures, the doctor's fee varies from case to case, so the counter has to enter it on the bill:
+- USG Guided Nerve Blocks / Injections / Aspirations
+- Ascitic Fluid Tapping
+- Pleural Tapping
+- Lumbar Puncture - CSF Analysis
+- Nebulization
+- Ryle's Tube Insertion/Aspiration
+- Intubation
+
+Their Masters cost (₹200–300) is only the hospital's running cost, yet OP Report showed it as "Consultant Cost", because a procedure's whole cost is treated as the consultant's share (ADR-124). The user chose:
+- The charge is added on top of the procedure's price, and all of it goes to the doctor.
+- Which procedures take it is a switch in the Price List.
+- It is required, with ₹0 allowed.
+
+**Decision**
+- **Masters.** `DiagnosticTest.DoctorChargeAtBilling` is a switch, "Doctor's charge entered at billing", on the procedure form (Price List → Procedures → Edit).
+  - Only a procedure can have it; the API keeps it off for every other service type.
+  - The Price List tags such procedures "+ Doctor's charge at billing".
+  - `scripts/data-fixes/2026-12-01-lhs-procedure-doctor-charge.sql` turns it on for the seven LHS procedures.
+- **Billing screen.** A Procedure row for such a procedure shows a required **Doctor's charge (₹)** field, with "Procedure ₹X + doctor ₹Y" under it.
+  - The line's charge is the price plus the doctor's charge.
+  - Picking another procedure clears the field.
+- **API.** A bill line carries `DoctorCharge`, already inside its unit price.
+  - The API refuses a switched-on procedure sent without one, and a doctor's charge on any other line.
+  - It also refuses a negative charge, or a charge larger than the line's unit price.
+  - The line keeps the cost from billing time (ADR-153): unit cost = running cost + doctor's charge, with the doctor's charge as `UnitDoctorShare`. The hospital keeps price − running cost.
+  - If the Masters lookup fails, the bill is still saved, as for its cost.
+- **Reports.** On such a line, the consultant's share is the doctor's charge alone (`consultantShareOf`, `resolveLineConsultantShare`). The running cost is the hospital's, as for lab and radiology lines, and isn't shown (ADR-158).
+  - OP Report's Consultant Cost and Profit Report's Consultant share show the doctor's charge.
+  - Collection Summary gives the doctor that share of what was paid.
+  - Hospital Cost (profit) is price − running cost.
+  - Other procedures are unchanged: their whole cost is still the consultant's share.
+
+**Consequences**
+- **Migrations.** Masters `AddDiagnosticTestDoctorChargeAtBilling` and Billing `AddInvoiceLineDoctorCharge` are additive columns; the switch is off and the charge empty on existing rows. Run Migrate, then the LHS script.
+- **The doctor's charge isn't printed separately on the patient's bill.** The bill shows the procedure at its full charge (price + doctor's charge).
+- **Changing the switch later** doesn't change bills already made. A procedure switched off after billing keeps its stored doctor's charge.
+
 ### ADR-160: Day-wise Profit becomes Profit Report, with OP Report's sub-reports
 **Date:** 2026-12-01
 **Status:** Accepted (builds on ADR-142, ADR-155 and ADR-158)

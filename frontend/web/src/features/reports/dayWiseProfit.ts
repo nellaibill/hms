@@ -1,5 +1,5 @@
 import type { OpReportKey } from './accountsCategories';
-import { hasConsultantShare, roundToPaise, type ProfitReportRow } from './profitReport';
+import { consultantShareOf, roundToPaise, type ProfitReportRow } from './profitReport';
 
 /**
  * Profit Report (was Day-wise Profit, ADR-142/160): OP bill lines grouped by day, then by the
@@ -143,8 +143,11 @@ function addRow(figures: ProfitFigures, row: ProfitReportRow): void {
     figures.notCostedRevenue += row.revenue;
     return;
   }
-  if (hasConsultantShare(row.billingType)) figures.consultantShare += row.cost;
-  else figures.runningCost += row.cost;
+  // The consultant's share; the rest of the cost is the hospital's running cost (a lab test's or
+  // scan's, or a procedure's billed with a doctor's charge, ADR-161).
+  const consultantShare = consultantShareOf(row) ?? 0;
+  figures.consultantShare += consultantShare;
+  figures.runningCost += row.cost - consultantShare;
   figures.hospitalProfit += row.profit;
 }
 

@@ -610,6 +610,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("character varying(150)")
                         .HasColumnName("discount_approved_by");
 
+                    b.Property<decimal?>("DoctorCharge")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("doctor_charge");
+
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("invoice_id");

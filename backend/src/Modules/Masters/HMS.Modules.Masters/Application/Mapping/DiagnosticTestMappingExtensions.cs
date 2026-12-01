@@ -17,6 +17,7 @@ internal static class DiagnosticTestMappingExtensions
         ReferenceLab = diagnosticTest.ReferenceLab,
         IsActive = diagnosticTest.IsActive,
         SortOrder = diagnosticTest.SortOrder,
+        DoctorChargeAtBilling = diagnosticTest.DoctorChargeAtBilling,
         CreatedAt = diagnosticTest.CreatedAt,
         UpdatedAt = diagnosticTest.UpdatedAt,
     };

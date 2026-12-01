@@ -18,6 +18,10 @@ export interface CreateInvoiceLineItemRequest {
   /** A bedside scan's add-on as charged (ADR-144), part of unitPrice. Null bills the service's
    * bedside price. Never below the hospital's share in Masters; the rest is the consultant's. */
   bedsideAmount?: number | null;
+  /** Procedures only (ADR-161): the doctor's charge for a procedure that takes one at billing —
+   * required for such a procedure (0 allowed), refused on any other line. Added on top of the
+   * procedure's price, so unitPrice already includes it; all of it is the doctor's. */
+  doctorCharge?: number | null;
   quantity: number;
   unitPrice: number;
   /** The discount asked for on this line (ADR-109). The server decides whether it applies: a
@@ -93,7 +97,10 @@ export interface InvoiceLineItemResponse {
    * consultation), and for a scan the doctor's share inside it. Null when Masters had no cost
    * then, or on an older line the fill couldn't cost — reports read Masters for those. */
   unitCost?: number | null;
+  /** The doctor's share inside unitCost: a scan's, or a procedure's doctor's charge (ADR-161). */
   unitDoctorShare?: number | null;
+  /** ADR-161: a procedure's doctor's charge entered at billing, already inside unitPrice. */
+  doctorCharge?: number | null;
   quantity: number;
   unitPrice: number;
   discount: number;

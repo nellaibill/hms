@@ -35,6 +35,12 @@ public record CreateInvoiceLineItemRequest
     /// consultant's.</summary>
     public decimal? BedsideAmount { get; init; }
 
+    /// <summary>Procedures only (ADR-161): the doctor's charge for a procedure whose Masters
+    /// record has DoctorChargeAtBilling on. Required for such a procedure (0 is allowed) and
+    /// refused for any other line. It is added on top of the procedure's price, so
+    /// <see cref="UnitPrice"/> already includes it, and it is all the doctor's.</summary>
+    public decimal? DoctorCharge { get; init; }
+
     public int Quantity { get; init; } = 1;
     public decimal UnitPrice { get; init; }
 
@@ -148,6 +154,10 @@ public record InvoiceLineItemResponse
     /// no cost then, or on an older line the fill couldn't cost: reports read Masters instead.</summary>
     public decimal? UnitCost { get; init; }
     public decimal? UnitDoctorShare { get; init; }
+
+    /// <summary>ADR-161: a procedure's doctor's charge entered at billing, already inside
+    /// <see cref="UnitPrice"/>. Null on every other line.</summary>
+    public decimal? DoctorCharge { get; init; }
     public int Quantity { get; init; }
     public decimal UnitPrice { get; init; }
     public decimal Discount { get; init; }

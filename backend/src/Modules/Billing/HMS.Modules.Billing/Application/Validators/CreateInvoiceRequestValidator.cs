@@ -83,6 +83,21 @@ internal class CreateInvoiceLineItemRequestValidator : AbstractValidator<CreateI
             .When(x => x.BedsideAmount.HasValue)
             .WithMessage("The charge must include the bedside amount.");
 
+        // ADR-161: a doctor's charge entered at billing belongs to a procedure and is added on top
+        // of its price. InvoiceService checks the procedure takes one.
+        RuleFor(x => x.DoctorCharge)
+            .Null()
+            .When(x => x.BillingType != BillingType.Procedure)
+            .WithMessage("Only a procedure can have a doctor's charge.");
+        RuleFor(x => x.DoctorCharge)
+            .GreaterThanOrEqualTo(0)
+            .When(x => x.DoctorCharge.HasValue)
+            .WithMessage("The doctor's charge cannot be negative.");
+        RuleFor(x => x.UnitPrice)
+            .GreaterThanOrEqualTo(x => x.DoctorCharge!.Value)
+            .When(x => x.DoctorCharge.HasValue)
+            .WithMessage("The charge must include the doctor's charge.");
+
         // Mirrors billingValidation.ts's consultationBillingSchema/serviceBillingSchema:
         // "Discount cannot exceed the charge".
         RuleFor(x => x)
