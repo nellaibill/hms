@@ -12,7 +12,7 @@ import { useAccountsCategory } from '../useAccountsCategory';
  * (ADR-120), and a tab that shows profit only to the Super Admin (ADR-157). `end` on NavLink so the landing tab doesn't stay highlighted on the tabs below it
  * (they share its path prefix); `flex-wrap` so a long bar doesn't clip on narrow widths.
  *
- * A tab with a sub-menu (OP Report's sub-reports, ADR-155) stays highlighted on every page of
+ * A tab with a sub-menu (OP Report's and Profit Report's sub-reports, ADR-155/160) stays highlighted on every page of
  * it, and while one of them is open its sub-menu shows as a second row of pill buttons. */
 export function AccountsNavTabs() {
   const category = useAccountsCategory();

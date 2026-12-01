@@ -16,6 +16,8 @@ internal static class BillingErrorCodes
     public const string ConsultationTypeNotOffered = "BILLING.CONSULTATION_TYPE_NOT_OFFERED";
     public const string BedsideNotOffered = "BILLING.BEDSIDE_NOT_OFFERED";
     public const string BedsideAmountTooLow = "BILLING.BEDSIDE_AMOUNT_TOO_LOW";
+    public const string DoctorChargeRequired = "BILLING.DOCTOR_CHARGE_REQUIRED";
+    public const string DoctorChargeNotTaken = "BILLING.DOCTOR_CHARGE_NOT_TAKEN";
     public const string RevertRequestNotFound = "BILLING.REVERT_REQUEST_NOT_FOUND";
     public const string RevertNotEligible = "BILLING.REVERT_NOT_ELIGIBLE";
     public const string RevertAlreadyPending = "BILLING.REVERT_ALREADY_PENDING";

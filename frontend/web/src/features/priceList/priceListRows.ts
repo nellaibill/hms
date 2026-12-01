@@ -214,6 +214,8 @@ export function buildMasterTestRows(records: MasterRecord[], serviceTypes: strin
       order: typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder) ? record.sortOrder : null,
       editPath: canEdit ? `/admin/masters/diagnosticTest/${record.id}/edit` : undefined,
       breakdown: computeProfit(record.price, record.costPrice),
+      // ADR-161: the doctor's charge is entered at billing, on top of the price shown.
+      tags: record.doctorChargeAtBilling === true ? ["+ Doctor's charge at billing"] : undefined,
     }));
   return inSheetOrder(rows);
 }

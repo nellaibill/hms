@@ -61,8 +61,19 @@ export interface BillingItem {
    * a later Masters edit doesn't change days already billed. Unset when Masters had no cost then
    * (or on an older line the fill couldn't cost): reports read Masters, as before. */
   unitCost?: number;
-  /** Radiology only (ADR-153): the doctor's share inside unitCost; the rest is running cost. */
+  /** The doctor's share inside unitCost; the rest is running cost. A scan's (ADR-153), or a
+   * procedure's doctor's charge (ADR-161). */
   unitDoctorShare?: number;
+  /** Procedures only (ADR-161): the doctor's charge entered at billing for a procedure that
+   * takes one. Added on top of the procedure's price, so unitPrice already includes it, and all
+   * of it is the doctor's. */
+  doctorCharge?: number;
+  /** ADR-162: an "Others - Specify" procedure, injection or scan's name, typed at the counter —
+   * such a line has no serviceId. */
+  customServiceName?: string;
+  /** ADR-162: an "Others" line's running cost as entered — sent when the bill is saved; a saved
+   * line keeps it inside unitCost (with the doctor's charge as unitDoctorShare). */
+  runningCost?: number;
   quantity: number;
   unitPrice: number;
   discount: number;

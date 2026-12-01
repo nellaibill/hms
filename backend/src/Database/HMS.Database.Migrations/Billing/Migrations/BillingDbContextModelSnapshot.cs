@@ -584,6 +584,11 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("CustomServiceName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("custom_service_name");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
@@ -609,6 +614,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
                         .HasColumnName("discount_approved_by");
+
+                    b.Property<decimal?>("DoctorCharge")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("doctor_charge");
 
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid")

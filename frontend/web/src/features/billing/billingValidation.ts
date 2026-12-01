@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isConsultationEntryActive, isLaboratoryEntryActive, isServiceEntryActive, isSimpleServiceEntryActive } from './billingActivity';
+import { isOthersServiceId } from './billingCatalog';
 import { PAYMENT_METHODS } from './types';
 
 /**
@@ -65,6 +66,39 @@ export function bedsideAmountTooLowMessage(hospitalShare: number): string {
   return `Cannot be less than the hospital's share (₹${hospitalShare.toLocaleString('en-IN')})`;
 }
 
+/** ADR-161: the error for a procedure saved without its doctor's charge. */
+export const doctorChargeRequiredMessage = "Enter the doctor's charge (₹0 if none)";
+
+/** ADR-162: the error for an "Others" item charged at less than it costs. The schema and
+ * OthersItemFields' as-you-type check both use it. */
+export function othersChargeTooLowMessage(minimum: number): string {
+  return `Can't be less than the doctor's charge + running cost (₹${minimum.toLocaleString('en-IN')})`;
+}
+
+/** ADR-162: an "Others - Specify" row's own fields — its typed name and the hospital's running
+ * cost (the doctor's charge is `doctorCharge`, on rows that have one). */
+const othersFields = {
+  customName: z.string().max(100, 'Keep it under 100 characters').default(''),
+  runningCost: z.number({ invalid_type_error: 'Enter the running cost' }).min(0, 'Cannot be negative').nullable().default(null),
+};
+
+/** ADR-162: an "Others" row needs its name and running cost (and a doctor's charge where it has
+ * one), and can't be charged at less than the two together. */
+function refineOthersRow(
+  data: { serviceId: string; customName: string; runningCost: number | null; charge: number; doctorCharge?: number | null },
+  ctx: z.RefinementCtx,
+  withDoctorCharge: boolean,
+) {
+  if (!isOthersServiceId(data.serviceId)) return;
+  if (!data.customName.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['customName'], message: 'Type what it is' });
+  if (data.runningCost === null) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['runningCost'], message: "Enter the hospital's running cost (₹0 if none)" });
+  if (withDoctorCharge && (data.doctorCharge ?? null) === null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['doctorCharge'], message: doctorChargeRequiredMessage });
+  }
+  const minimum = (data.runningCost ?? 0) + (withDoctorCharge ? (data.doctorCharge ?? 0) : 0);
+  if (data.charge < minimum) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['charge'], message: othersChargeTooLowMessage(minimum) });
+}
+
 export const serviceBillingSchema = z
   .object({
     serviceId: z.string().default(''),
@@ -78,6 +112,13 @@ export const serviceBillingSchema = z
     /** The service's hospital share of the bedside add-on (Masters' bedside price less its
      * doctor's part), kept on the row by ServiceBillingCard so the rule above can be checked. */
     bedsideHospitalShare: z.number().min(0).default(0),
+    /** Procedures only (ADR-161): the doctor's charge entered for a procedure that takes one,
+     * added on top of its price (`charge` already includes it). Null until it's entered. */
+    doctorCharge: z.number({ invalid_type_error: "Enter the doctor's charge" }).min(0, 'Cannot be negative').nullable().default(null),
+    /** Whether the picked procedure takes a doctor's charge at billing (Masters' Price List
+     * switch), kept on the row by ServiceBillingCard so the rule below can be checked. */
+    takesDoctorCharge: z.boolean().default(false),
+    ...othersFields,
     consultantId: z.string().default(''),
     charge: z.number().min(0).default(0),
     quantity: z.number().int().min(1).default(1),
@@ -89,6 +130,11 @@ export const serviceBillingSchema = z
     if (!isServiceEntryActive(data)) return;
     if (!data.serviceId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['serviceId'], message: 'Service is required' });
     if (!data.consultantId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['consultantId'], message: 'Consultant is required' });
+    if (isOthersServiceId(data.serviceId)) {
+      refineOthersRow(data, ctx, true);
+    } else if (data.takesDoctorCharge && data.doctorCharge === null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['doctorCharge'], message: doctorChargeRequiredMessage });
+    }
     if (data.isBedside && data.bedsideAmount < data.bedsideHospitalShare) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -109,6 +155,8 @@ export const serviceBillingSchema = z
 export const simpleServiceBillingSchema = z
   .object({
     serviceId: z.string().default(''),
+    /** ADR-162: an "Others - Specify" injection's name and running cost (it has no doctor). */
+    ...othersFields,
     charge: z.number().min(0).default(0),
     quantity: z.number().int().min(1).default(1),
     discount: z.number().min(0).default(0),
@@ -118,6 +166,7 @@ export const simpleServiceBillingSchema = z
   .superRefine((data, ctx) => {
     if (!isSimpleServiceEntryActive(data)) return;
     if (!data.serviceId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['serviceId'], message: 'Service is required' });
+    refineOthersRow(data, ctx, false);
     if (data.discount > data.charge * data.quantity) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: 'Discount cannot exceed the charge' });
     }
@@ -182,7 +231,8 @@ function serviceArraySchema() {
   return z.array(serviceBillingSchema).superRefine((rows, ctx) => {
     const firstIndexById = new Map<string, number>();
     rows.forEach((row, index) => {
-      if (!row.serviceId) return;
+      // ADR-162: several "Others - Specify" rows are different items, not a repeat.
+      if (!row.serviceId || isOthersServiceId(row.serviceId)) return;
       if (!firstIndexById.has(row.serviceId)) {
         firstIndexById.set(row.serviceId, index);
         return;
@@ -202,7 +252,8 @@ function simpleServiceArraySchema() {
   return z.array(simpleServiceBillingSchema).superRefine((rows, ctx) => {
     const firstIndexById = new Map<string, number>();
     rows.forEach((row, index) => {
-      if (!row.serviceId) return;
+      // ADR-162: several "Others - Specify" rows are different items, not a repeat.
+      if (!row.serviceId || isOthersServiceId(row.serviceId)) return;
       if (!firstIndexById.has(row.serviceId)) {
         firstIndexById.set(row.serviceId, index);
         return;
@@ -379,6 +430,10 @@ export const emptyServiceRow: ServiceBillingRowFormValues = {
   isBedside: false,
   bedsideAmount: 0,
   bedsideHospitalShare: 0,
+  doctorCharge: null,
+  takesDoctorCharge: false,
+  customName: '',
+  runningCost: null,
   consultantId: '',
   charge: 0,
   quantity: 1,
@@ -400,6 +455,8 @@ export const emptyLaboratoryRow: LaboratoryBillingRowFormValues = {
 
 export const emptySimpleServiceRow: SimpleServiceBillingRowFormValues = {
   serviceId: '',
+  customName: '',
+  runningCost: null,
   charge: 0,
   quantity: 1,
   discount: 0,

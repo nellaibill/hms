@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -7,10 +7,11 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Field } from '@/features/patients/components/FormSection';
 import { isSimpleServiceEntryActive } from '../billingActivity';
 import { formatCurrency } from '../billingCalculations';
-import { getServicePrice, type BillingService } from '../billingCatalog';
+import { getServicePrice, isOthersServiceId, othersServiceOption, type BillingService } from '../billingCatalog';
 import { emptySimpleServiceRow, type BillingFormValues, type SimpleServiceBillingCategory } from '../billingValidation';
 import { ChargeDisplay } from './ChargeDisplay';
 import { CollapsibleCard } from './CollapsibleCard';
+import { OthersItemFields } from './OthersItemFields';
 
 interface SimpleServiceBillingCardProps {
   category: SimpleServiceBillingCategory;
@@ -125,14 +126,34 @@ function SimpleServiceBillingRow({
 
   const serviceId = watch(`${basePath}.serviceId`);
   const charge = watch(`${basePath}.charge`);
+  // ADR-162: an "Others - Specify" injection — named, with its running cost and charge typed in.
+  const allowsOthers = category === 'injection';
+  const isOthers = allowsOthers && isOthersServiceId(serviceId);
+
+  // Picking another item starts its "Others" fields afresh (skipped on the first render, so a
+  // row that already holds them keeps them); an "Others" row's charge starts at ₹0.
+  const previousServiceId = useRef(serviceId);
+  useEffect(() => {
+    if (previousServiceId.current === serviceId) return;
+    previousServiceId.current = serviceId;
+    setValue(`${basePath}.customName`, '');
+    setValue(`${basePath}.runningCost`, null);
+    if (isOthersServiceId(serviceId)) setValue(`${basePath}.charge`, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId, setValue]);
 
   useEffect(() => {
+    // An "Others" row's charge is the one typed.
+    if (isOthersServiceId(serviceId)) return;
     setValue(`${basePath}.charge`, getServicePrice(services, serviceId), { shouldValidate: true });
     // `services`/`basePath` are stable per row instance — only the selected service should recompute the price.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId, services, setValue]);
 
-  const serviceOptions = services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name }));
+  const serviceOptions = [
+    ...services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name })),
+    ...(allowsOthers ? [othersServiceOption] : []),
+  ];
   const rowErrors = errors[category]?.[index];
 
   return (
@@ -161,7 +182,7 @@ function SimpleServiceBillingRow({
             )}
           />
         </Field>
-        <ChargeDisplay id={`${basePath}-charge`} amount={charge} />
+        {!isOthers && <ChargeDisplay id={`${basePath}-charge`} amount={charge} />}
         {showRemove && (
           <Button
             type="button"
@@ -175,6 +196,8 @@ function SimpleServiceBillingRow({
           </Button>
         )}
       </div>
+      {/* No doctor on an injection: its whole cost is the hospital's running cost. */}
+      {isOthers && <OthersItemFields basePath={basePath} withDoctorCharge={false} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Masters.Contracts;
 
 namespace HMS.Modules.Billing.Application;
@@ -89,4 +90,34 @@ internal static class LineCostRules
 
     /// <summary>A procedure, injection or file: its test's cost price. 0 means "not yet costed".</summary>
     public static LineCost? CostPrice(decimal? costPrice) => costPrice is decimal cost && cost > 0 ? new LineCost(cost, null) : null;
+
+    /// <summary>A procedure: its cost price, as for any other procedure, unless a doctor's charge
+    /// was entered at billing (ADR-161). Then the cost price is the hospital's running cost, and
+    /// the doctor's charge, added on top of the price, is the doctor's share inside the cost, so
+    /// the hospital keeps price − running cost. Unknown when the running cost isn't set.</summary>
+    public static LineCost? Procedure(decimal? costPrice, decimal? doctorCharge)
+    {
+        if (doctorCharge is not decimal charge)
+        {
+            return CostPrice(costPrice);
+        }
+
+        return costPrice is decimal runningCost && runningCost > 0 ? new LineCost(runningCost + charge, charge) : null;
+    }
+
+    /// <summary>An "Others - Specify" item (ADR-162): the running cost entered, plus the doctor's
+    /// charge entered for a procedure or scan, which is the doctor's share inside the cost. An
+    /// injection has no doctor's charge: its whole cost is the running cost, as an injection's
+    /// cost price is. Entered amounts are real, so 0 is a cost of 0, not "not yet costed".</summary>
+    public static LineCost? Others(BillingType billingType, decimal? runningCost, decimal? doctorCharge)
+    {
+        if (runningCost is not decimal running)
+        {
+            return null;
+        }
+
+        return billingType == BillingType.Injection
+            ? new LineCost(running, null)
+            : new LineCost(running + (doctorCharge ?? 0m), doctorCharge ?? 0m);
+    }
 }
