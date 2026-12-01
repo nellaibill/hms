@@ -37,6 +37,32 @@ _To be documented._
 
 ## Decisions
 
+### ADR-160: Day-wise Profit becomes Profit Report, with OP Report's sub-reports
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-142, ADR-155 and ADR-158)
+
+**Context**
+The user asked to rename OP Accounts' "Day-wise Profit" tab to "Profit Report". They also asked for the same sub-menu as OP Report (All Services, Consultation…), using the same rules but showing the profit side of the billing.
+
+**Decision**
+- **Name.** The tab, banner and export are called "Profit Report". The dashboard card's link says "Open Profit Report". The address stays `/finance/accounts/op/reports/day-wise`, so bookmarks and the dashboard link still work.
+- **Sub-menu.** It shares OP Report's sub-menu (`OP_REPORT_SUB_TABS`): All Services, Consultation, Radiology, Procedure, Injection, Lab. Each one has its own address under the report's (`/consultation`, `/radiology`, `/procedure`, `/injection`, `/lab`), and the tab stays highlighted on all of them.
+- **Same rules as OP Report.** Each sub-report picks its lines and filters through OP Report's own sub-report settings (`OP_SUB_REPORTS`, `opSubReportFilters`):
+  - The billing type is fixed, so the Billing Type filter is dropped.
+  - Department is offered only on All Services and Consultation.
+  - Consultant is offered everywhere except Injection.
+  - Every sub-report shares the same stored filters, so the dates and search carry over.
+- **Profit figures** (`PROFIT_SUB_REPORTS`): Amount, Discount, the share, Hospital profit and Profit %, with no Revenue or Running cost (ADR-158).
+  - Consultation and Procedure show the consultant's share.
+  - Injection shows its cost price, headed "Cost".
+  - Lab and Radiology have no share column, because their cost is the running cost (and a scan's doctor's share), which isn't shown. Their hospital profit is net of it.
+- **Grouping.** All Services is unchanged: day, then consultant, then charge head. A sub-report's lines are all one charge head, so its last level is the service instead: the consultation type, test, scan, procedure or injection. Its summary table is "By service". Injection has no consultant level, because its lines have none.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- Today's Profit on the dashboard is unchanged.
+- The page has no printout of its own, as before; the exports follow the screen.
+
 ### ADR-159: OP Report's banner says "OP Accounts", and Lab is its last sub-report
 **Date:** 2026-12-01
 **Status:** Accepted (changes ADR-155's banner title and sub-menu order)

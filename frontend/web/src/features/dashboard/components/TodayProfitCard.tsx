@@ -12,7 +12,7 @@ import { getTodayRange } from '../frontDeskToday';
 /**
  * Today's OP and Emergency profit by charge head (ADR-142, ADR-146) — amount, consultant share and the
  * hospital's profit (no revenue or running cost, ADR-158) for Consultation, Laboratory, Radiology and the rest, worked out the same way
- * as the Day-wise Profit report it links to. Fetches only today's bills.
+ * as the Profit Report (was Day-wise Profit, ADR-160) it links to. Fetches only today's bills.
  */
 export function TodayProfitCard() {
   const today = useMemo(() => getTodayRange(), []);
@@ -83,7 +83,7 @@ export function TodayProfitCard() {
         )}
 
         <Link to={accountsPath('op', 'reports/day-wise')} className="inline-flex items-center gap-1 self-start text-sm font-medium text-primary hover:underline">
-          Open Day-wise Profit
+          Open Profit Report
           <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </CardContent>

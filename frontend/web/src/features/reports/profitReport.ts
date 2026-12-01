@@ -215,7 +215,7 @@ export function displayedCost(row: Pick<ProfitReportRow, 'billingType' | 'cost'>
   return labels.consultantShareOnly && !hasConsultantShare(row.billingType) ? null : row.cost;
 }
 
-/** OP Report, Day-wise Profit and Today's Profit count only bills for OP and Emergency visits
+/** OP Report, Profit Report and Today's Profit count only bills for OP and Emergency visits
  * (ADR-121, ADR-146) — IP, Day Care and Observation visits are billed through the same counter
  * but aren't outpatients. A bill whose visit type is unknown (its visit can't be found) is left
  * out too. */

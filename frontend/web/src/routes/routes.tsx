@@ -17,6 +17,7 @@ import {
   type AccountsCategoryConfig,
   type AccountsTab,
   type AccountsTabId,
+  type OpReportKey,
 } from '../features/reports/accountsCategories';
 import { PlatformProtectedRoute } from '../features/platformAuth/PlatformProtectedRoute';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
@@ -463,14 +464,21 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   ),
 };
 
-/** A tab with a sub-menu — only OP Report has one (ADR-155) — gets one route per sub-report. The
- * key gives each its own page state (the page number), since React would otherwise reuse one
- * ProfitReportPage across them. */
+/** The page of each sub-report of a tab with a sub-menu: OP Report's (ADR-155) and Profit
+ * Report's (ADR-160). */
+const accountsSubReportPages: Partial<Record<AccountsTabId, (subReport: OpReportKey) => React.ReactNode>> = {
+  opReport: (subReport) => <ProfitReportPage key={subReport} subReport={subReport} />,
+  dayWiseProfit: (subReport) => <DayWiseProfitReportPage key={subReport} subReport={subReport} />,
+};
+
+/** A tab with a sub-menu gets one route per sub-report. The key gives each its own page state
+ * (the page number, the folded rows), since React would otherwise reuse one page across them. */
 function accountsTabRoutes(category: AccountsCategoryConfig, tab: AccountsTab): RouteObject[] {
-  if (!tab.subTabs) return [{ path: accountsPath(category.key, tab.path).slice(1), element: withSuspense(accountsTabPages[tab.id]) }];
+  const subReportPage = accountsSubReportPages[tab.id];
+  if (!tab.subTabs || !subReportPage) return [{ path: accountsPath(category.key, tab.path).slice(1), element: withSuspense(accountsTabPages[tab.id]) }];
   return tab.subTabs.map((subTab) => ({
     path: accountsPath(category.key, subTabPath(tab, subTab)).slice(1),
-    element: withSuspense(<ProfitReportPage key={subTab.key} subReport={subTab.key} />),
+    element: withSuspense(subReportPage(subTab.key)),
   }));
 }
 
