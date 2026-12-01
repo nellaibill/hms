@@ -23,6 +23,8 @@ export function useDiagnosticTestServices(
           id: String(record.id),
           name: String(record.name),
           price: Number(record.price ?? 0),
+          // ADR-161: only procedures carry the switch; the API keeps it off for everything else.
+          doctorChargeAtBilling: record.doctorChargeAtBilling === true,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [data, serviceType],

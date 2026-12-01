@@ -25,7 +25,9 @@ internal sealed record InvoiceLineItemSpec(
     decimal? BedsideAmount = null,
     decimal? BedsideDoctorCharge = null,
     decimal? UnitCost = null,
-    decimal? UnitDoctorShare = null);
+    decimal? UnitDoctorShare = null,
+    decimal? DoctorCharge = null,
+    string? CustomServiceName = null);
 
 /// <summary>
 /// The bill for one visit — Reception &amp; Registration's Billing step and the standalone OPD
@@ -156,7 +158,9 @@ internal class Invoice : Entity
                 spec.BedsideAmount,
                 spec.BedsideDoctorCharge,
                 spec.UnitCost,
-                spec.UnitDoctorShare));
+                spec.UnitDoctorShare,
+                spec.DoctorCharge,
+                spec.CustomServiceName));
         }
 
         invoice.GrossAmount = invoice._items.Sum(i => i.Quantity * i.UnitPrice);

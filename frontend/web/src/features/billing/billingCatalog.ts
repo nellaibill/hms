@@ -16,12 +16,36 @@ export interface BillingService {
   bedsidePrice?: number | null;
   /** Radiology only: the doctor's part of bedsidePrice (ADR-144) — the rest is the hospital's. */
   bedsideDoctorCharge?: number | null;
+  /** Procedures only (ADR-161): the counter enters a doctor's charge when billing it, added on
+   * top of `price` (Price List switch "Doctor's charge entered at billing"). */
+  doctorChargeAtBilling?: boolean;
 }
 
 export interface ServiceConsultant {
   id: string;
   name: string;
 }
+
+/**
+ * ADR-162: the "Others - Specify" choice at the end of the Procedure, Injection and Radiology
+ * pickers — for something not in the Price List. Its row takes a typed name, the hospital's
+ * running cost, a doctor's charge (procedure or scan only) and the charge, all entered at the
+ * counter. It is a picker value only: the line is saved with no service id and its typed name.
+ */
+export const OTHERS_SERVICE_ID = '__others__';
+export const OTHERS_SERVICE_LABEL = 'Others - Specify';
+
+export function isOthersServiceId(serviceId: string | undefined): boolean {
+  return serviceId === OTHERS_SERVICE_ID;
+}
+
+/** How an "Others" line reads on bills and in reports, e.g. "Others - Wound wash". */
+export function othersServiceLabel(customServiceName: string): string {
+  return `Others - ${customServiceName}`;
+}
+
+/** The picker's "Others - Specify" option, listed after the Price List items. */
+export const othersServiceOption = { value: OTHERS_SERVICE_ID, label: OTHERS_SERVICE_LABEL, keywords: 'others specify other' };
 
 export function getServicePrice(services: BillingService[], serviceId: string): number {
   return services.find((s) => s.id === serviceId)?.price ?? 0;
@@ -32,6 +56,7 @@ export function getServicePrice(services: BillingService[], serviceId: string): 
  * price, plus the bedside add-on for a bedside scan. Rate options and bedside only exist on
  * radiology services, so for any other row this is just the service's price. The bedside add-on
  * is `bedsideAmount` when the counter changed it (ADR-144), else the service's bedside price.
+ * A procedure that takes a doctor's charge at billing adds `doctorCharge` on top (ADR-161).
  */
 export function getServiceRowPrice(
   services: BillingService[],
@@ -39,11 +64,12 @@ export function getServiceRowPrice(
   rateOptionId?: string,
   isBedside?: boolean,
   bedsideAmount?: number,
+  doctorCharge?: number | null,
 ): number {
   const service = services.find((s) => s.id === serviceId);
   if (!service) return 0;
   const option = rateOptionId ? service.rateOptions?.find((candidate) => candidate.id === rateOptionId) : undefined;
-  const base = option ? option.price : service.price;
+  const base = (option ? option.price : service.price) + (service.doctorChargeAtBilling ? (doctorCharge ?? 0) : 0);
   if (!isBedside || service.bedsidePrice == null) return base;
   return base + (bedsideAmount ?? service.bedsidePrice);
 }

@@ -4,22 +4,41 @@ import { PageBanner } from '@/components/PageBanner';
 import { formatCurrency, useInvoicesForReportQuery } from '@/features/billing';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
-import { AccountsNavTabs, filterProfitRows, getProfitRows, onlyOpAccountBillings, ReportFilterBar, useReportFilters } from '@/features/reports';
+import {
+  AccountsNavTabs,
+  filterProfitRows,
+  getProfitRows,
+  onlyOpAccountBillings,
+  opSubReportFilters,
+  OP_SUB_REPORTS,
+  ReportFilterBar,
+  useReportFilters,
+  type OpReportKey,
+} from '@/features/reports';
 import { DayWiseProfitExportButtons } from '@/features/reports/components/DayWiseProfitExportButtons';
 import { DayWiseProfitTable, FigureCells } from '@/features/reports/components/DayWiseProfitTable';
-import { groupDayWiseProfit, profitPercent } from '@/features/reports/dayWiseProfit';
-
-const REPORT_TITLE = 'Day-wise Profit';
+import { groupDayWiseProfit, profitPercent, PROFIT_SUB_REPORTS } from '@/features/reports/dayWiseProfit';
 
 /**
- * Day-wise Profit (ADR-142) — for the admin and the front desk alike: every OP and Emergency bill line (ADR-146) in the
- * range, grouped by day, then by the billed consultant, then by charge head (Consultation,
- * Laboratory, Radiology, Procedure, Injection, File…). Each level shows what was billed, the
- * consultant's share, the running cost and the profit the hospital keeps — the same rules as
- * OP Report (ADR-124/141). Uses the shared, session-remembered report filters.
+ * Profit Report (was Day-wise Profit, ADR-142/160) — the Super Admin's (ADR-157): every OP and
+ * Emergency bill line (ADR-146) in the range, grouped by day, then by the billed consultant,
+ * then by charge head (Consultation, Laboratory, Radiology, Procedure, Injection, File…). Each
+ * level shows what was billed, the consultant's share and the profit the hospital keeps — the
+ * same rules as OP Report (ADR-124/141). Uses the shared, session-remembered report filters.
+ *
+ * `subReport` picks one of the sub-reports OP Report has (ADR-155/160): All Services, or one
+ * kind of service. It picks its lines and filters the way OP Report's sub-report does
+ * (opSubReportFilters), and its last level is the service (which test, scan, procedure…)
+ * rather than the charge head. Every sub-report reads the same stored filters.
  */
-export default function DayWiseProfitReportPage() {
-  const { range, filters, appliedRange, appliedFilters, setRange, setFilters, reset } = useReportFilters('day-wise-profit');
+export default function DayWiseProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
+  const opSubReport = OP_SUB_REPORTS[subReportKey];
+  const subReport = PROFIT_SUB_REPORTS[subReportKey];
+  const { title, share } = subReport;
+  const groupLabel = subReport.grouping === 'head' ? 'Charge head' : 'Service';
+  const showConsultants = opSubReport.showConsultant;
+  const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters('day-wise-profit');
+  const appliedFilters = useMemo(() => opSubReportFilters(opSubReport, storedFilters), [opSubReport, storedFilters]);
 
   const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
 
@@ -40,21 +59,15 @@ export default function DayWiseProfitReportPage() {
   );
   const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
   const report = useMemo(
-    () => groupDayWiseProfit(filteredRows, (id) => resolveRecordLabel('consultant', id)),
+    () => groupDayWiseProfit(filteredRows, (id) => resolveRecordLabel('consultant', id), { grouping: subReport.grouping, byConsultant: showConsultants }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- consultant names come from the primed cache
-    [filteredRows, consultantOptions],
+    [filteredRows, consultantOptions, subReport, showConsultants],
   );
   const percent = profitPercent(report.total);
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageBanner
-        icon={CalendarRange}
-        title={REPORT_TITLE}
-        subtitle="Every OP and Emergency bill by day, then consultant, then charge head — what was billed, the consultant's share, the running cost and the hospital's profit."
-        backTo="/finance/accounts"
-        backLabel="Back to Accounts and Finance"
-      />
+      <PageBanner icon={CalendarRange} title={title} subtitle={subReport.subtitle} backTo="/finance/accounts" backLabel="Back to Accounts and Finance" />
 
       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-6 lg:p-8">
         <AccountsNavTabs />
@@ -65,13 +78,25 @@ export default function DayWiseProfitReportPage() {
           onRangeChange={setRange}
           onFiltersChange={setFilters}
           onReset={reset}
-          exportSlot={<DayWiseProfitExportButtons range={appliedRange} report={report} title={REPORT_TITLE} />}
+          showBillingType={!opSubReport.billingType}
+          showDepartment={opSubReport.showDepartment}
+          showConsultant={opSubReport.showConsultant}
+          exportSlot={
+            <DayWiseProfitExportButtons
+              range={appliedRange}
+              report={report}
+              title={title}
+              shareLabel={share?.label ?? null}
+              groupLabel={groupLabel}
+              showConsultants={showConsultants}
+            />
+          }
         />
 
-        {/* No Revenue or Running cost (ADR-158). */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {/* No Revenue or Running cost (ADR-158); no share where the lines pay none (ADR-160). */}
+        <div className={share ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'grid grid-cols-2 gap-3'}>
           <SummaryTile label="Amount" value={formatCurrency(report.total.charge)} hint={`${report.total.lines} bill lines`} />
-          <SummaryTile label="Consultant share" value={formatCurrency(report.total.consultantShare)} hint="Consultations, procedures, injections, files" />
+          {share && <SummaryTile label={share.label} value={formatCurrency(report.total.consultantShare)} hint={share.hint} />}
           <SummaryTile
             label="Hospital profit"
             value={formatCurrency(report.total.hospitalProfit)}
@@ -97,17 +122,17 @@ export default function DayWiseProfitReportPage() {
           <>
             <section aria-labelledby="dwp-heads" className="flex flex-col gap-2">
               <h2 id="dwp-heads" className="text-sm font-semibold text-foreground">
-                By charge head
+                By {groupLabel.toLowerCase()}
               </h2>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-muted/60 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th scope="col" className="px-4 py-2">Charge head</th>
+                      <th scope="col" className="px-4 py-2">{groupLabel}</th>
                       <th scope="col" className="px-3 py-2 text-right">Lines</th>
                       <th scope="col" className="px-3 py-2 text-right">Amount</th>
                       <th scope="col" className="px-3 py-2 text-right">Discount</th>
-                      <th scope="col" className="px-3 py-2 text-right">Consultant share</th>
+                      {share && <th scope="col" className="px-3 py-2 text-right">{share.label}</th>}
                       <th scope="col" className="px-3 py-2 text-right">Hospital profit</th>
                       <th scope="col" className="px-3 py-2 text-right">Profit %</th>
                     </tr>
@@ -118,7 +143,7 @@ export default function DayWiseProfitReportPage() {
                         <th scope="row" className="px-4 py-2 text-left font-medium">
                           {head.label}
                         </th>
-                        <FigureCells figures={head.figures} />
+                        <FigureCells figures={head.figures} showShare={Boolean(share)} />
                       </tr>
                     ))}
                   </tbody>
@@ -128,9 +153,9 @@ export default function DayWiseProfitReportPage() {
 
             <section aria-labelledby="dwp-days" className="flex flex-col gap-2">
               <h2 id="dwp-days" className="text-sm font-semibold text-foreground">
-                By day and consultant
+                {showConsultants ? 'By day and consultant' : 'By day'}
               </h2>
-              <DayWiseProfitTable report={report} />
+              <DayWiseProfitTable report={report} shareLabel={share?.label ?? null} groupLabel={groupLabel} showConsultants={showConsultants} />
             </section>
           </>
         )}

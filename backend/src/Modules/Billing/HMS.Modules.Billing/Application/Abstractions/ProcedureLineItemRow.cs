@@ -20,4 +20,6 @@ internal sealed record ProcedureLineItemRow(
     string? DepartmentId,
     DateTime CreatedAt,
     PaymentStatus PaymentStatus,
-    decimal Total);
+    decimal Total,
+    // ADR-162: the typed name of an "Others - Specify" procedure (no ServiceId).
+    string? CustomServiceName = null);

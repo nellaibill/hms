@@ -281,6 +281,81 @@ internal class InvoiceService : IInvoiceService
     }
 
     /// <summary>
+    /// ADR-161: each procedure line's doctor's charge, by position in <paramref name="items"/>
+    /// (null for every other line). A procedure whose Masters record takes a doctor's charge at
+    /// billing must come with one (0 is allowed); any other line must come without one. A line
+    /// whose ServiceId isn't a DiagnosticTest that can be found keeps what it was sent with, the
+    /// same leniency as ResolveBedsideChargesAsync.
+    /// </summary>
+    private async Task<Result<decimal?[]>> ResolveDoctorChargesAsync(
+        IReadOnlyList<CreateInvoiceLineItemRequest> items,
+        CancellationToken cancellationToken)
+    {
+        var charges = new decimal?[items.Count];
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+
+            // ADR-162: an "Others" item's doctor's charge is whatever was entered with it (the
+            // validator has checked its shape); there is no Price List switch to check.
+            if (item.CustomServiceName is not null)
+            {
+                charges[index] = item.DoctorCharge;
+                continue;
+            }
+
+            if (item.BillingType != BillingType.Procedure)
+            {
+                if (item.DoctorCharge is not null)
+                {
+                    return Result<decimal?[]>.Failure(BillingErrorCodes.DoctorChargeNotTaken, "Only a procedure can have a doctor's charge.");
+                }
+
+                continue;
+            }
+
+            charges[index] = item.DoctorCharge;
+            if (!Guid.TryParse(item.ServiceId, out var serviceId))
+            {
+                continue;
+            }
+
+            DiagnosticTestResponse? test;
+            try
+            {
+                test = await _diagnosticTestService.GetByIdAsync(serviceId, cancellationToken) is { IsSuccess: true, Value: { } found } ? found : null;
+            }
+            catch (Exception ex)
+            {
+                // Best-effort, like the line's cost: a Masters lookup that fails never fails the bill.
+                _logger.LogWarning(ex, "Billing: could not check whether procedure '{ServiceId}' takes a doctor's charge — kept as sent.", item.ServiceId);
+                continue;
+            }
+
+            if (test is null)
+            {
+                continue;
+            }
+
+            if (test.DoctorChargeAtBilling && item.DoctorCharge is null)
+            {
+                return Result<decimal?[]>.Failure(
+                    BillingErrorCodes.DoctorChargeRequired,
+                    $"Enter the doctor's charge for '{test.Name}' (₹0 if the doctor takes no fee).");
+            }
+
+            if (!test.DoctorChargeAtBilling && item.DoctorCharge is not null)
+            {
+                return Result<decimal?[]>.Failure(
+                    BillingErrorCodes.DoctorChargeNotTaken,
+                    $"'{test.Name}' doesn't take a doctor's charge at billing any more. Reload the page and bill it again.");
+            }
+        }
+
+        return Result<decimal?[]>.Success(charges);
+    }
+
+    /// <summary>
     /// ADR-153: each line's cost per unit (and a scan's doctor's share), by position in
     /// <paramref name="items"/>, from Masters as it is now, by <see cref="LineCostRules"/>. Stored
     /// on the line, so editing Masters later doesn't change the reports of bills already made. A
@@ -290,6 +365,7 @@ internal class InvoiceService : IInvoiceService
     private async Task<LineCost?[]> ResolveLineCostsAsync(
         IReadOnlyList<CreateInvoiceLineItemRequest> items,
         (decimal? Amount, decimal? DoctorCharge)[] bedsideCharges,
+        decimal?[] doctorCharges,
         CancellationToken cancellationToken)
     {
         var costs = new LineCost?[items.Count];
@@ -318,6 +394,9 @@ internal class InvoiceService : IInvoiceService
             return service;
         }
 
+        async Task<decimal?> TestCostPriceAsync(Guid id)
+            => await _diagnosticTestService.GetByIdAsync(id, cancellationToken) is { IsSuccess: true, Value: { } test } ? test.CostPrice : null;
+
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
@@ -326,6 +405,9 @@ internal class InvoiceService : IInvoiceService
                 Guid.TryParse(item.ServiceId, out var serviceId);
                 costs[index] = item.BillingType switch
                 {
+                    // ADR-162: an "Others" item costs what was entered with it.
+                    _ when item.CustomServiceName is not null
+                        => LineCostRules.Others(item.BillingType, item.RunningCost, doctorCharges[index]),
                     BillingType.Consultation when Guid.TryParse(item.ConsultantId, out var consultantId) && serviceId != Guid.Empty
                         => LineCostRules.Consultation(await ConsultantAsync(consultantId), serviceId),
                     BillingType.Radiology when serviceId != Guid.Empty
@@ -334,8 +416,10 @@ internal class InvoiceService : IInvoiceService
                         => await LabPackageCostAsync(packageId, ServiceAsync, cancellationToken),
                     BillingType.Laboratory when serviceId != Guid.Empty
                         => LineCostRules.LabTest(await ServiceAsync(serviceId)),
-                    BillingType.Procedure or BillingType.Injection or BillingType.File when serviceId != Guid.Empty
-                        => LineCostRules.CostPrice(await _diagnosticTestService.GetByIdAsync(serviceId, cancellationToken) is { IsSuccess: true, Value: { } test } ? test.CostPrice : null),
+                    BillingType.Procedure when serviceId != Guid.Empty
+                        => LineCostRules.Procedure(await TestCostPriceAsync(serviceId), doctorCharges[index]),
+                    BillingType.Injection or BillingType.File when serviceId != Guid.Empty
+                        => LineCostRules.CostPrice(await TestCostPriceAsync(serviceId)),
                     _ => null,
                 };
             }
@@ -555,6 +639,12 @@ internal class InvoiceService : IInvoiceService
             return Result<InvoiceResponse>.Failure(bedsideCharges.ErrorCode!, bedsideCharges.Error!);
         }
 
+        var doctorCharges = await ResolveDoctorChargesAsync(request.Items, cancellationToken);
+        if (!doctorCharges.IsSuccess)
+        {
+            return Result<InvoiceResponse>.Failure(doctorCharges.ErrorCode!, doctorCharges.Error!);
+        }
+
         // ADR-109: a line Discount is a discount request. Lines are always created at full price;
         // a Super Admin's discount is then applied straight away, anyone else's waits for its
         // approvers (ADR-111: the consultant for their fee, the Super Admin for the rest) — and
@@ -582,7 +672,7 @@ internal class InvoiceService : IInvoiceService
             }
         }
 
-        var lineCosts = await ResolveLineCostsAsync(request.Items, bedsideCharges.Value!, cancellationToken);
+        var lineCosts = await ResolveLineCostsAsync(request.Items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
 
         var invoiceNumber = await _numberGenerator.NextInvoiceNumberAsync(cancellationToken);
 
@@ -604,7 +694,9 @@ internal class InvoiceService : IInvoiceService
                 BedsideAmount: bedsideCharges.Value![index].Amount,
                 BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
                 UnitCost: lineCosts[index]?.UnitCost,
-                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare))
+                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
+                DoctorCharge: doctorCharges.Value![index],
+                CustomServiceName: i.CustomServiceName))
             .ToList();
 
         var invoice = Invoice.Create(
@@ -1030,7 +1122,7 @@ internal class InvoiceService : IInvoiceService
                 PatientName = r.PatientName,
                 PatientUhid = r.PatientUhid,
                 ServiceId = r.ServiceId,
-                ServiceName = await ResolveServiceNameAsync(r.ServiceId, cancellationToken),
+                ServiceName = r.CustomServiceName is { } custom ? $"Others - {custom}" : await ResolveServiceNameAsync(r.ServiceId, cancellationToken),
                 ConsultantId = r.ConsultantId,
                 ConsultantName = await ResolveConsultantNameAsync(r.ConsultantId, cancellationToken),
                 DepartmentId = r.DepartmentId,

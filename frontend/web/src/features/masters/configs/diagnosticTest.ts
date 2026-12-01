@@ -17,6 +17,11 @@ export const diagnosticTestConfig: MasterEntityConfig = {
   icon: FlaskConical,
   section: 'Hospital Reference Data',
   nameField: 'name',
+  // ADR-161: only a procedure takes a doctor's charge at billing (the API keeps it off otherwise).
+  validateForm: (values) =>
+    values.doctorChargeAtBilling === true && values.serviceType !== 'Procedure'
+      ? "Only a procedure can take a doctor's charge at billing. Untick it, or set Service Type to Procedure."
+      : undefined,
   fields: [
     // skipUniquenessCheck: the same test name can legitimately appear twice (e.g. priced
     // in-house and again for an outsourced/reference-lab variant) — the backend's real
@@ -33,6 +38,14 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       step: 1,
       defaultValue: 0,
       helpText: 'What it costs the hospital to run this test once (reagents, consumables, allocated overhead) — used to calculate profit margin. Leave 0 if not yet costed.',
+    },
+    {
+      key: 'doctorChargeAtBilling',
+      label: "Doctor's charge entered at billing",
+      type: 'boolean',
+      defaultValue: false,
+      helpText:
+        "Procedures only. The counter enters the doctor's charge when billing it; it's added on top of the price and all of it goes to the doctor. The Running Cost stays the hospital's.",
     },
     { key: 'isOutsourced', label: 'Outsourced to Reference Lab', type: 'boolean', defaultValue: false },
     { key: 'referenceLab', label: 'Reference Lab', type: 'text', placeholder: 'e.g. Q-LAB, ANDERSON', helpText: 'Only relevant when outsourced.' },

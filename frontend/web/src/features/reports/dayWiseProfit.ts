@@ -1,9 +1,11 @@
-import { hasConsultantShare, roundToPaise, type ProfitReportRow } from './profitReport';
+import type { OpReportKey } from './accountsCategories';
+import { consultantShareOf, roundToPaise, type ProfitReportRow } from './profitReport';
 
 /**
- * Day-wise Profit (ADR-142): OP bill lines grouped by day, then by the billed consultant, then
- * by charge head (Consultation, Laboratory, Radiology, Procedure, Injection, File…), with the
- * money at every level split the way OP Report splits a line (ADR-124/141):
+ * Profit Report (was Day-wise Profit, ADR-142/160): OP bill lines grouped by day, then by the
+ * billed consultant, then by charge head (Consultation, Laboratory, Radiology, Procedure,
+ * Injection, File…) — or, on a sub-report, by service — with the money at every level split
+ * the way OP Report splits a line (ADR-124/141):
  *   - Consultant share: the cost of a consultation, procedure, injection or file line.
  *   - Running cost: the cost of a lab or radiology line (a scan's includes its reporting
  *     doctor's share) — the hospital's expense, not the billed consultant's.
@@ -27,7 +29,9 @@ export interface ProfitFigures {
   notCostedRevenue: number;
 }
 
+/** One charge head, or on a sub-report one service (see ProfitGrouping). */
 export interface HeadGroup {
+  /** The charge head (billing type), or the service's name. */
   head: string;
   label: string;
   figures: ProfitFigures;
@@ -48,10 +52,75 @@ export interface DayGroup {
 
 export interface DayWiseProfit {
   days: DayGroup[];
-  /** The same lines totalled per charge head over the whole range. */
+  /** The same lines totalled per charge head (or service) over the whole range. */
   byHead: HeadGroup[];
   total: ProfitFigures;
 }
+
+/** What the tree's last level and the summary table group by: the charge head on All Services;
+ * the service itself on a sub-report, whose lines are all one charge head (ADR-160). */
+export type ProfitGrouping = 'head' | 'service';
+
+export interface DayWiseProfitOptions {
+  grouping?: ProfitGrouping;
+  /** False puts each day's lines straight under the day, with no consultant level: Injection,
+   * whose lines have no consultant (ADR-160). */
+  byConsultant?: boolean;
+}
+
+/** One of Profit Report's sub-reports (ADR-160). Each picks its lines the way the OP Report
+ * sub-report of the same key does (OP_SUB_REPORTS and opSubReportFilters), and shows profit. */
+export interface ProfitSubReport {
+  /** Banner and export title. */
+  title: string;
+  subtitle: string;
+  grouping: ProfitGrouping;
+  /** The share column's heading and the tile's hint, or null where the lines pay no share: a lab
+   * or radiology line's cost is the running cost (and a scan's doctor's share), which isn't shown
+   * (ADR-141/158). */
+  share: { label: string; hint: string } | null;
+}
+
+const CONSULTANT_SHARE = { label: 'Consultant share', hint: "The consultant's part of the fee" };
+
+export const PROFIT_SUB_REPORTS: Record<OpReportKey, ProfitSubReport> = {
+  all: {
+    title: 'Profit Report',
+    subtitle: "Every OP and Emergency bill by day, then consultant, then charge head — what was billed, the consultant's share and the hospital's profit.",
+    grouping: 'head',
+    share: { label: 'Consultant share', hint: 'Consultations, procedures, injections, files' },
+  },
+  consultation: {
+    title: 'Consultation Profit Report',
+    subtitle: "Consultation fees on OP and Emergency visits by day, then consultant, then consultation type — the consultant's share and the hospital's profit.",
+    grouping: 'service',
+    share: CONSULTANT_SHARE,
+  },
+  laboratory: {
+    title: 'Lab Profit Report',
+    subtitle: "Lab tests and packages billed on OP and Emergency visits by day, then consultant, then test — the hospital's profit after the running cost.",
+    grouping: 'service',
+    share: null,
+  },
+  radiology: {
+    title: 'Radiology Profit Report',
+    subtitle: "Scans billed on OP and Emergency visits by day, then consultant, then scan — the hospital's profit after the reporting doctor's share and the running cost.",
+    grouping: 'service',
+    share: null,
+  },
+  procedure: {
+    title: 'Procedure Profit Report',
+    subtitle: "Procedures billed on OP and Emergency visits by day, then consultant, then procedure — the consultant's share and the hospital's profit.",
+    grouping: 'service',
+    share: CONSULTANT_SHARE,
+  },
+  injection: {
+    title: 'Injection Profit Report',
+    subtitle: "Injections billed on OP and Emergency visits by day, then injection — the injection's cost and the hospital's profit.",
+    grouping: 'service',
+    share: { label: 'Cost', hint: "The injections' cost price" },
+  },
+};
 
 /** Charge heads in the order the billing screen lists them; anything else follows by name. */
 const HEAD_ORDER = ['Consultation', 'Laboratory', 'Radiology', 'Procedure', 'Injection', 'File', 'Pharmacy', 'InpatientCharge'];
@@ -74,8 +143,11 @@ function addRow(figures: ProfitFigures, row: ProfitReportRow): void {
     figures.notCostedRevenue += row.revenue;
     return;
   }
-  if (hasConsultantShare(row.billingType)) figures.consultantShare += row.cost;
-  else figures.runningCost += row.cost;
+  // The consultant's share; the rest of the cost is the hospital's running cost (a lab test's or
+  // scan's, or a procedure's billed with a doctor's charge, ADR-161).
+  const consultantShare = consultantShareOf(row) ?? 0;
+  figures.consultantShare += consultantShare;
+  figures.runningCost += row.cost - consultantShare;
   figures.hospitalProfit += row.profit;
 }
 
@@ -103,16 +175,19 @@ function headRank(head: string): number {
   return index === -1 ? HEAD_ORDER.length : index;
 }
 
-function groupHeads(rows: ProfitReportRow[]): HeadGroup[] {
+/** Charge heads in the billing screen's order; services by name. */
+function groupHeads(rows: ProfitReportRow[], grouping: ProfitGrouping): HeadGroup[] {
   const byHead = new Map<string, ProfitFigures>();
   for (const row of rows) {
-    const figures = byHead.get(row.billingType) ?? emptyFigures();
+    const key = grouping === 'head' ? row.billingType : row.serviceLabel;
+    const figures = byHead.get(key) ?? emptyFigures();
     addRow(figures, row);
-    byHead.set(row.billingType, figures);
+    byHead.set(key, figures);
   }
-  return [...byHead]
-    .map(([head, figures]) => ({ head, label: chargeHeadLabel(head), figures: rounded(figures) }))
-    .sort((a, b) => headRank(a.head) - headRank(b.head) || a.head.localeCompare(b.head));
+  const groups = [...byHead].map(([head, figures]) => ({ head, label: grouping === 'head' ? chargeHeadLabel(head) : head, figures: rounded(figures) }));
+  return grouping === 'head'
+    ? groups.sort((a, b) => headRank(a.head) - headRank(b.head) || a.head.localeCompare(b.head))
+    : groups.sort((a, b) => a.label.localeCompare(b.label));
 }
 
 function totalOf(rows: ProfitReportRow[]): ProfitFigures {
@@ -123,9 +198,14 @@ function totalOf(rows: ProfitReportRow[]): ProfitFigures {
 
 /**
  * Groups profit rows by day (oldest first), then consultant (by name, "no consultant" last),
- * then charge head. `consultantName` resolves a consultant id for sorting.
+ * then charge head or service (see DayWiseProfitOptions). `consultantName` resolves a
+ * consultant id for sorting.
  */
-export function groupDayWiseProfit(rows: ProfitReportRow[], consultantName: (id: string) => string): DayWiseProfit {
+export function groupDayWiseProfit(
+  rows: ProfitReportRow[],
+  consultantName: (id: string) => string,
+  { grouping = 'head', byConsultant = true }: DayWiseProfitOptions = {},
+): DayWiseProfit {
   const byDay = new Map<string, ProfitReportRow[]>();
   for (const row of rows) {
     const dayRows = byDay.get(row.date) ?? [];
@@ -135,15 +215,15 @@ export function groupDayWiseProfit(rows: ProfitReportRow[], consultantName: (id:
 
   const days = [...byDay.keys()].sort().map((date) => {
     const dayRows = byDay.get(date) ?? [];
-    const byConsultant = new Map<string, ProfitReportRow[]>();
+    const rowsByConsultant = new Map<string, ProfitReportRow[]>();
     for (const row of dayRows) {
-      const key = row.billedConsultantId ?? '';
-      const consultantRows = byConsultant.get(key) ?? [];
+      const key = (byConsultant && row.billedConsultantId) || '';
+      const consultantRows = rowsByConsultant.get(key) ?? [];
       consultantRows.push(row);
-      byConsultant.set(key, consultantRows);
+      rowsByConsultant.set(key, consultantRows);
     }
-    const consultants = [...byConsultant]
-      .map(([key, consultantRows]) => ({ consultantId: key || undefined, heads: groupHeads(consultantRows), figures: totalOf(consultantRows) }))
+    const consultants = [...rowsByConsultant]
+      .map(([key, consultantRows]) => ({ consultantId: key || undefined, heads: groupHeads(consultantRows, grouping), figures: totalOf(consultantRows) }))
       .sort((a, b) => {
         if (!a.consultantId) return 1;
         if (!b.consultantId) return -1;
@@ -152,5 +232,5 @@ export function groupDayWiseProfit(rows: ProfitReportRow[], consultantName: (id:
     return { date, consultants, figures: totalOf(dayRows) };
   });
 
-  return { days, byHead: groupHeads(rows), total: totalOf(rows) };
+  return { days, byHead: groupHeads(rows, grouping), total: totalOf(rows) };
 }

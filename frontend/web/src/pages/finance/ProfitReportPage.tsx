@@ -8,6 +8,7 @@ import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   filterProfitRows,
+  getAccountsCategory,
   getProfitRows,
   getProfitTotals,
   onlyOpAccountBillings,
@@ -107,7 +108,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageBanner icon={TrendingUp} title={title} subtitle={subReport.subtitle} backTo="/finance/accounts" backLabel="Back to Accounts and Finance" />
+      {/* The banner names the account (ADR-159); the sub-tab says which report, and print and export keep the report's own title. */}
+      <PageBanner icon={TrendingUp} title={getAccountsCategory('op').label} subtitle={subReport.subtitle} backTo="/finance/accounts" backLabel="Back to Accounts and Finance" />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
         <AccountsNavTabs />

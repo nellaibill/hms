@@ -35,6 +35,12 @@ internal class DiagnosticTest : Entity
     /// an item not placed yet, listed after the placed ones by name.</summary>
     public int? SortOrder { get; private set; }
 
+    /// <summary>Procedures only (ADR-161): the counter enters a doctor's charge when billing it
+    /// (e.g. a tapping or an intubation, whose doctor's fee varies). The charge is added on top
+    /// of <see cref="Price"/> and is all the doctor's; <see cref="CostPrice"/> stays the
+    /// hospital's running cost. Always false for any other service type.</summary>
+    public bool DoctorChargeAtBilling { get; private set; }
+
     // Required by EF Core materialization.
     private DiagnosticTest()
     {
@@ -138,5 +144,13 @@ internal class DiagnosticTest : Entity
         }
 
         SortOrder = sortOrder;
+    }
+
+    /// <summary>Turns ADR-161's doctor's charge at billing on or off. Only a procedure can take
+    /// one, so it is always off for any other service type, including a procedure later moved
+    /// to another type.</summary>
+    public void SetDoctorChargeAtBilling(bool doctorChargeAtBilling)
+    {
+        DoctorChargeAtBilling = doctorChargeAtBilling && ServiceType == DiagnosticTestServiceType.Procedure;
     }
 }

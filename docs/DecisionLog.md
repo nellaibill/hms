@@ -37,6 +37,125 @@ _To be documented._
 
 ## Decisions
 
+### ADR-162: "Others - Specify" procedures, injections and scans, priced at the counter
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-153 and ADR-161)
+
+**Context**
+The counter sometimes bills a procedure, injection or scan that isn't in the Price List. The user asked for an "Others - Specify" choice in Procedure, Injection and Radiology Billing, where the Doctor's charge, the Hospital's running cost and the Charge to the patient are all typed in. OP Report and Profit Report must split the money by those amounts. The user also decided:
+- An "Others" injection has no doctor's charge and no doctor named; its cost is the running cost.
+- A bill whose Charge is less than the doctor's charge plus the running cost can't be saved.
+
+**Decision**
+- **Billing screen.** The Procedure, Radiology and Injection pickers end with **Others - Specify**. Picking it shows:
+  - Specify: the name, required, up to 100 characters.
+  - Doctor's charge (₹): procedure and scan only.
+  - Hospital's running cost (₹).
+  - Charge (₹), typed in rather than looked up.
+
+  Each amount is required, and ₹0 is allowed. A line under the fields shows "Doctor ₹ · Running cost ₹ · Hospital keeps ₹", in red when the hospital would lose money. A charge below the doctor's charge plus the running cost blocks saving, both as it's typed and on Save. Several "Others" rows on one bill aren't treated as duplicates. An "Others" scan has no rate options or bedside add-on.
+- **API.** A bill line can carry `CustomServiceName` (the typed name) and, on the request, `RunningCost`. Such a line:
+  - Has no service, package, rate option or bedside add-on, and must be a procedure, injection or scan.
+  - Must come with its running cost. A procedure or scan also needs its doctor's charge; an injection must not have one.
+  - Can't be charged at less than the two together.
+  - Keeps its cost from billing time (ADR-153), from the amounts entered (`LineCostRules.Others`). For a procedure or scan, unit cost = running cost + doctor's charge, with the doctor's charge as the doctor's share. For an injection, unit cost = running cost. An entered 0 is a real cost, not "not costed".
+  - Raises no Radiology/Lab order for an "Others" scan, because it has no Price List service to attach results to.
+  - Is named "Others - {name}" in OPD's procedures list.
+- **Names.** Bills, receipts and reports show an "Others" line as **Others - {name}** (`describeBillingItem`). Profit Report's service level and OP Report's Service column group by that name.
+- **Reports, by the amounts entered** (the same rules as ADR-161):
+  - **Procedure:** OP Report Consultant Cost and Profit Report Consultant share = the doctor's charge. Hospital Cost (profit) = charge − doctor's charge − running cost.
+  - **Scan:** Radiology OP Report's Doctor's share = the doctor's charge, and Hospital Cost = charge − doctor's charge − running cost.
+  - **Injection:** Cost = the running cost, and Hospital Cost = charge − running cost. Collection Summary gives a consultant nothing for an "Others" injection; it all stays with the hospital.
+
+**Consequences**
+- **Migration.** Billing `AddInvoiceLineCustomServiceName` adds an empty column on existing lines. Run Migrate (Billing) after deploying.
+- **Anyone who can bill can set an "Others" item's price and costs**, so they decide its profit. The Activity Log keeps the bill as usual.
+- **An "Others" scan doesn't reach the Radiology work list.** Its report has to be handled outside HMS.
+
+### ADR-161: Some procedures take a doctor's charge at billing, added on top of the price
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-124, ADR-141 and ADR-153)
+
+**Context**
+For seven LHS procedures, the doctor's fee varies from case to case, so the counter has to enter it on the bill:
+- USG Guided Nerve Blocks / Injections / Aspirations
+- Ascitic Fluid Tapping
+- Pleural Tapping
+- Lumbar Puncture - CSF Analysis
+- Nebulization
+- Ryle's Tube Insertion/Aspiration
+- Intubation
+
+Their Masters cost (₹200–300) is only the hospital's running cost, yet OP Report showed it as "Consultant Cost", because a procedure's whole cost is treated as the consultant's share (ADR-124). The user chose:
+- The charge is added on top of the procedure's price, and all of it goes to the doctor.
+- Which procedures take it is a switch in the Price List.
+- It is required, with ₹0 allowed.
+
+**Decision**
+- **Masters.** `DiagnosticTest.DoctorChargeAtBilling` is a switch, "Doctor's charge entered at billing", on the procedure form (Price List → Procedures → Edit).
+  - Only a procedure can have it; the API keeps it off for every other service type.
+  - The Price List tags such procedures "+ Doctor's charge at billing".
+  - `scripts/data-fixes/2026-12-01-lhs-procedure-doctor-charge.sql` turns it on for the seven LHS procedures.
+- **Billing screen.** A Procedure row for such a procedure shows a required **Doctor's charge (₹)** field, with "Procedure ₹X + doctor ₹Y" under it.
+  - The line's charge is the price plus the doctor's charge.
+  - Picking another procedure clears the field.
+- **API.** A bill line carries `DoctorCharge`, already inside its unit price.
+  - The API refuses a switched-on procedure sent without one, and a doctor's charge on any other line.
+  - It also refuses a negative charge, or a charge larger than the line's unit price.
+  - The line keeps the cost from billing time (ADR-153): unit cost = running cost + doctor's charge, with the doctor's charge as `UnitDoctorShare`. The hospital keeps price − running cost.
+  - If the Masters lookup fails, the bill is still saved, as for its cost.
+- **Reports.** On such a line, the consultant's share is the doctor's charge alone (`consultantShareOf`, `resolveLineConsultantShare`). The running cost is the hospital's, as for lab and radiology lines, and isn't shown (ADR-158).
+  - OP Report's Consultant Cost and Profit Report's Consultant share show the doctor's charge.
+  - Collection Summary gives the doctor that share of what was paid.
+  - Hospital Cost (profit) is price − running cost.
+  - Other procedures are unchanged: their whole cost is still the consultant's share.
+
+**Consequences**
+- **Migrations.** Masters `AddDiagnosticTestDoctorChargeAtBilling` and Billing `AddInvoiceLineDoctorCharge` are additive columns; the switch is off and the charge empty on existing rows. Run Migrate, then the LHS script.
+- **The doctor's charge isn't printed separately on the patient's bill.** The bill shows the procedure at its full charge (price + doctor's charge).
+- **Changing the switch later** doesn't change bills already made. A procedure switched off after billing keeps its stored doctor's charge.
+
+### ADR-160: Day-wise Profit becomes Profit Report, with OP Report's sub-reports
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-142, ADR-155 and ADR-158)
+
+**Context**
+The user asked to rename OP Accounts' "Day-wise Profit" tab to "Profit Report". They also asked for the same sub-menu as OP Report (All Services, Consultation…), using the same rules but showing the profit side of the billing.
+
+**Decision**
+- **Name.** The tab, banner and export are called "Profit Report". The dashboard card's link says "Open Profit Report". The address stays `/finance/accounts/op/reports/day-wise`, so bookmarks and the dashboard link still work.
+- **Sub-menu.** It shares OP Report's sub-menu (`OP_REPORT_SUB_TABS`): All Services, Consultation, Radiology, Procedure, Injection, Lab. Each one has its own address under the report's (`/consultation`, `/radiology`, `/procedure`, `/injection`, `/lab`), and the tab stays highlighted on all of them.
+- **Same rules as OP Report.** Each sub-report picks its lines and filters through OP Report's own sub-report settings (`OP_SUB_REPORTS`, `opSubReportFilters`):
+  - The billing type is fixed, so the Billing Type filter is dropped.
+  - Department is offered only on All Services and Consultation.
+  - Consultant is offered everywhere except Injection.
+  - Every sub-report shares the same stored filters, so the dates and search carry over.
+- **Profit figures** (`PROFIT_SUB_REPORTS`): Amount, Discount, the share, Hospital profit and Profit %, with no Revenue or Running cost (ADR-158).
+  - Consultation and Procedure show the consultant's share.
+  - Injection shows its cost price, headed "Cost".
+  - Lab and Radiology have no share column, because their cost is the running cost (and a scan's doctor's share), which isn't shown. Their hospital profit is net of it.
+- **Grouping.** All Services is unchanged: day, then consultant, then charge head. A sub-report's lines are all one charge head, so its last level is the service instead: the consultation type, test, scan, procedure or injection. Its summary table is "By service". Injection has no consultant level, because its lines have none.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- Today's Profit on the dashboard is unchanged.
+- The page has no printout of its own, as before; the exports follow the screen.
+
+### ADR-159: OP Report's banner says "OP Accounts", and Lab is its last sub-report
+**Date:** 2026-12-01
+**Status:** Accepted (changes ADR-155's banner title and sub-menu order)
+
+**Context**
+On `/finance/accounts/op/reports/profit` the page banner showed the report's name ("OP Report", "Lab OP Report"…), while the OP Accounts tab bar sits right under it. The user asked for the banner to say "OP Accounts", and for Lab to move to the end of the OP Report sub-menu, after Injection.
+
+**Decision**
+- **Banner.** Every OP Report sub-report's banner title is the OP category's label, "OP Accounts". The subtitle still describes the sub-report.
+- **Print and export keep the report's own title** ("OP Report", "Lab OP Report"…), so a printout or file still says which report it is.
+- **Sub-menu order:** All Services, Consultation, Radiology, Procedure, Injection, Lab (`OP_REPORT_SUB_TABS`). The addresses don't change.
+
+**Consequences**
+Frontend only: no API change or migration.
+
 ### ADR-158: Reports don't show Revenue or Running cost
 **Date:** 2026-11-29
 **Status:** Accepted (changes the columns of ADR-155's OP sub-reports, ADR-142's Day-wise Profit and ADR-140's lab and radiology reports)

@@ -56,6 +56,7 @@ internal class DiagnosticTestService : IDiagnosticTestService
             request.IsActive,
             actorId);
         diagnosticTest.SetSortOrder(request.SortOrder);
+        diagnosticTest.SetDoctorChargeAtBilling(request.DoctorChargeAtBilling);
 
         await _repository.AddAsync(diagnosticTest, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -93,6 +94,7 @@ internal class DiagnosticTestService : IDiagnosticTestService
             request.IsActive,
             actorId);
         diagnosticTest.SetSortOrder(request.SortOrder);
+        diagnosticTest.SetDoctorChargeAtBilling(request.DoctorChargeAtBilling);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = diagnosticTest.ToResponse();
@@ -100,6 +102,10 @@ internal class DiagnosticTestService : IDiagnosticTestService
         var amounts = MastersActivityLog.Changes(("price", before.Price, after.Price), ("cost", before.CostPrice, after.CostPrice));
         if (amounts.Length > 0) changes.Add(amounts[3..]);
         if (before.Name != after.Name) changes.Add($"renamed from '{before.Name}'");
+        if (before.DoctorChargeAtBilling != after.DoctorChargeAtBilling)
+        {
+            changes.Add(after.DoctorChargeAtBilling ? "doctor's charge now entered at billing" : "doctor's charge no longer entered at billing");
+        }
         changes.Add(MastersActivityLog.Status(before.IsActive, after.IsActive));
         await _activityLog.LogAsync(MastersActivityLog.Request(ActivityLogActions.Update, "DiagnosticTest", after.Id, after.Name,
             $"Updated {after.ServiceType.ToString().ToLowerInvariant()} '{after.Name}'" + MastersActivityLog.Join(changes), before, after, actorId), cancellationToken);

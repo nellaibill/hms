@@ -48,22 +48,24 @@ export interface AccountsTab {
   report?: AccountsReport;
   /** Shows the pending approvals count on the tab. */
   pendingCount?: 'revert' | 'discount';
-  /** A second row of tabs under this one, each its own page (OP Report's sub-reports, ADR-155). */
+  /** A second row of tabs under this one, each its own page (OP Report's and Profit Report's
+   * sub-reports, ADR-155/160). */
   subTabs?: readonly AccountsSubTab[];
   /** Shows profit (a profit or hospital share, a margin, a net): offered to the Super Admin's
    * sign-in only (ADR-157), on top of any Reports Visibility switch. */
   showsProfit?: boolean;
 }
 
-/** OP Report's sub-menu (ADR-155): All Services keeps the report's old address; each kind of
- * service has its own sub-report below it. */
+/** OP Report's sub-menu (ADR-155), which Profit Report shares (ADR-160): All Services keeps the
+ * report's old address; each kind of service has its own sub-report below it. Lab comes last
+ * (ADR-159). */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
   { key: 'all', path: '', label: 'All Services' },
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
-  { key: 'laboratory', path: 'lab', label: 'Lab' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
   { key: 'procedure', path: 'procedure', label: 'Procedure' },
   { key: 'injection', path: 'injection', label: 'Injection' },
+  { key: 'laboratory', path: 'lab', label: 'Lab' },
 ];
 
 /** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */
@@ -96,8 +98,8 @@ export const ACCOUNTS_HUB_PATH = '/finance/accounts';
  * HMS.Modules.Billing.Domain.AccountCategoryRules. */
 export const IP_ENCOUNTER_TYPES = ['IP', 'DayCare', 'Observation'] as const;
 
-/** The encounter types OP Accounts' reports count — OP Report, Collection Summary, Day-wise
- * Profit and the dashboard's Today's Profit (ADR-146: casualty patients are seen and billed at
+/** The encounter types OP Accounts' reports count — OP Report, Collection Summary, Profit
+ * Report and the dashboard's Today's Profit (ADR-146: casualty patients are seen and billed at
  * the OP counter, so their money belongs with OP's). Mirrors AccountCategoryRules' Op rule,
  * except that a bill whose visit type is unknown is left out of the reports. */
 export const OP_ENCOUNTER_TYPES = ['OP', 'Emergency'] as const;
@@ -122,7 +124,8 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       // Profit reports are the Super Admin's alone (ADR-157).
       { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense', showsProfit: true },
       { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
-      { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Day-wise Profit', showsProfit: true },
+      // Was "Day-wise Profit"; same address, with OP Report's sub-reports (ADR-160).
+      { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Profit Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
       // Money received by payment date (ADR-125) — always shows, like OP Report.
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary' },
       { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },

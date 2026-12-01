@@ -113,7 +113,7 @@ export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', 
 
 /** One of OP Report's sub-reports (ADR-155) — see OP_SUB_REPORTS. */
 export interface OpSubReport {
-  /** Banner, print and export title. */
+  /** Print and export title. The page banner says "OP Accounts" on every sub-report (ADR-159). */
   title: string;
   subtitle: string;
   /** The one kind of service it lists; unset for All Services. */
@@ -209,13 +209,35 @@ export function hasConsultantShare(billingType: string): boolean {
   return billingType !== 'Laboratory' && billingType !== 'Radiology';
 }
 
-/** The cost a profit table shows for a row: the consultant's share in OP Report ("—" for a lab
- * or radiology line), the full cost in every other report. */
-export function displayedCost(row: Pick<ProfitReportRow, 'billingType' | 'cost'>, labels: ProfitLabels): number | null {
-  return labels.consultantShareOnly && !hasConsultantShare(row.billingType) ? null : row.cost;
+/** The consultant's share of a row's cost: the whole cost of a consultation, procedure, injection
+ * or file line — except a procedure billed with a doctor's charge (ADR-161), whose share is that
+ * charge alone, the rest of its cost being the hospital's running cost. 0 for a lab or radiology
+ * line (ADR-141); null when the cost isn't known. */
+export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
+  if (row.cost === null) return null;
+  if (!hasConsultantShare(row.billingType)) return 0;
+  return row.billingType === 'Procedure' && row.doctorShare != null ? row.doctorShare : row.cost;
 }
 
-/** OP Report, Day-wise Profit and Today's Profit count only bills for OP and Emergency visits
+/** The consultant's share of a bill line, as consultantShareOf works it out for a report row:
+ * the doctor's charge on a procedure billed with one (ADR-161), else the line's cost after its
+ * discount (resolveLineCost). 0 for a lab or radiology line; null when the cost isn't known. */
+export function resolveLineConsultantShare(item: BillingItem): number | null {
+  if (!hasConsultantShare(item.billingType)) return 0;
+  // ADR-162: an "Others" injection has no doctor; its cost is the hospital's running cost.
+  if (item.customServiceName && item.billingType === 'Injection') return 0;
+  if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') return item.doctorCharge * item.quantity;
+  return resolveLineCost(item).cost;
+}
+
+/** The cost a profit table shows for a row: the consultant's share in OP Report ("—" for a lab
+ * or radiology line), the full cost in every other report. */
+export function displayedCost(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>, labels: ProfitLabels): number | null {
+  if (!labels.consultantShareOnly) return row.cost;
+  return hasConsultantShare(row.billingType) ? consultantShareOf(row) : null;
+}
+
+/** OP Report, Profit Report and Today's Profit count only bills for OP and Emergency visits
  * (ADR-121, ADR-146) — IP, Day Care and Observation visits are billed through the same counter
  * but aren't outpatients. A bill whose visit type is unknown (its visit can't be found) is left
  * out too. */
@@ -295,7 +317,7 @@ export interface ProfitTotals {
    * figures don't yet cover, rather than that gap silently vanishing into a rounding error. */
   revenueWithUnknownCost: number;
   totalCost: number;
-  /** totalCost over lines that pay a consultant's share only (ADR-141) — OP Report's "Total
+  /** The consultants' shares (consultantShareOf; ADR-141, ADR-161) — OP Report's "Total
    * Consultant Cost". */
   totalConsultantCost: number;
   /** Radiology's cost split (ADR-140), over rows that have one — a printout's totals row. */
@@ -317,7 +339,7 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
   const knownCostRows = rows.filter((row) => row.cost !== null);
   const revenueWithKnownCost = knownCostRows.reduce((sum, row) => sum + row.revenue, 0);
   const totalCost = knownCostRows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
-  const totalConsultantCost = knownCostRows.filter((row) => hasConsultantShare(row.billingType)).reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  const totalConsultantCost = knownCostRows.reduce((sum, row) => sum + (consultantShareOf(row) ?? 0), 0);
   const totalDoctorShare = rows.reduce((sum, row) => sum + (row.doctorShare ?? 0), 0);
   const totalRunningCost = rows.reduce((sum, row) => sum + (row.runningCost ?? 0), 0);
   const totalProfit = knownCostRows.reduce((sum, row) => sum + (row.profit ?? 0), 0);
