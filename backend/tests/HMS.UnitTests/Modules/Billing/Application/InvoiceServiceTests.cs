@@ -1239,6 +1239,56 @@ public class InvoiceServiceTests
         line.UnitDoctorShare.Should().BeNull();
     }
 
+    // ADR-162: an "Others - Specify" item is saved with its name and the cost entered with it, and
+    // an "Others" scan raises no lab order (it has no Price List service to attach results to).
+    [Fact]
+    public async Task CreateAsync_OthersProcedure_KeepsItsNameAndTheEnteredCost()
+    {
+        var result = await _sut.CreateAsync(
+            SingleLineRequest(new CreateInvoiceLineItemRequest
+            {
+                BillingType = BillingType.Procedure,
+                ConsultantId = "dr-karthikeyan",
+                CustomServiceName = "Wound wash with dressing",
+                RunningCost = 400m,
+                DoctorCharge = 1500m,
+                Quantity = 1,
+                UnitPrice = 2000m,
+            }),
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var line = result.Value!.Items.Single();
+        line.CustomServiceName.Should().Be("Wound wash with dressing");
+        line.ServiceId.Should().BeNull();
+        (line.UnitCost, line.UnitDoctorShare, line.DoctorCharge).Should().Be((1900m, 1500m, 1500m));
+        await _diagnosticTestService.DidNotReceive().GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_OthersScan_KeepsTheDoctorsShareAndRaisesNoLabOrder()
+    {
+        var result = await _sut.CreateAsync(
+            SingleLineRequest(new CreateInvoiceLineItemRequest
+            {
+                BillingType = BillingType.Radiology,
+                ConsultantId = "dr-karthikeyan",
+                CustomServiceName = "Doppler - Knee",
+                RunningCost = 300m,
+                DoctorCharge = 800m,
+                Quantity = 1,
+                UnitPrice = 2500m,
+            }),
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var line = result.Value!.Items.Single();
+        (line.UnitCost, line.UnitDoctorShare, line.DoctorCharge).Should().Be((1100m, 800m, 800m));
+        await _labOrderService.DidNotReceive().CreateFromInvoiceAsync(Arg.Any<CreateLabOrderFromInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task CreateAsync_BedsideForAScanNotDoneAtTheBedside_IsRefused()
     {

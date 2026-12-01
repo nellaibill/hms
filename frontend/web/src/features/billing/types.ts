@@ -68,6 +68,12 @@ export interface BillingItem {
    * takes one. Added on top of the procedure's price, so unitPrice already includes it, and all
    * of it is the doctor's. */
   doctorCharge?: number;
+  /** ADR-162: an "Others - Specify" procedure, injection or scan's name, typed at the counter —
+   * such a line has no serviceId. */
+  customServiceName?: string;
+  /** ADR-162: an "Others" line's running cost as entered — sent when the bill is saved; a saved
+   * line keeps it inside unitCost (with the doctor's charge as unitDoctorShare). */
+  runningCost?: number;
   quantity: number;
   unitPrice: number;
   discount: number;

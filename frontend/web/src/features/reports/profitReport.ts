@@ -224,6 +224,8 @@ export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'co
  * discount (resolveLineCost). 0 for a lab or radiology line; null when the cost isn't known. */
 export function resolveLineConsultantShare(item: BillingItem): number | null {
   if (!hasConsultantShare(item.billingType)) return 0;
+  // ADR-162: an "Others" injection has no doctor; its cost is the hospital's running cost.
+  if (item.customServiceName && item.billingType === 'Injection') return 0;
   if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') return item.doctorCharge * item.quantity;
   return resolveLineCost(item).cost;
 }

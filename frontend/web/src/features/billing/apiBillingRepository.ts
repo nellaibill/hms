@@ -53,6 +53,7 @@ function fromItemDto(item: InvoiceResponseDto['items'][number]): BillingItem {
     unitCost: item.unitCost ?? undefined,
     unitDoctorShare: item.unitDoctorShare ?? undefined,
     doctorCharge: item.doctorCharge ?? undefined,
+    customServiceName: item.customServiceName ?? undefined,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     discount: item.discount,
@@ -106,8 +107,12 @@ function toCreateRequest(patientId: string, visitId: string, values: BillingForm
       isBedside: item.isBedside ?? false,
       // ADR-144: the server splits it into the hospital's and the consultant's share.
       bedsideAmount: item.isBedside ? (item.bedsideAmount ?? null) : null,
-      // ADR-161: already inside unitPrice; the server checks the procedure takes one.
-      doctorCharge: item.billingType === 'Procedure' ? (item.doctorCharge ?? null) : null,
+      // ADR-161: already inside unitPrice; the server checks the procedure takes one. An "Others"
+      // scan has one too (ADR-162).
+      doctorCharge: item.billingType === 'Procedure' || (item.billingType === 'Radiology' && item.customServiceName) ? (item.doctorCharge ?? null) : null,
+      // ADR-162: an "Others - Specify" line's typed name and running cost.
+      customServiceName: item.customServiceName ?? null,
+      runningCost: item.customServiceName ? (item.runningCost ?? 0) : null,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       // Includes this line's share of a bill discount (ADR-109) — the server decides whether it

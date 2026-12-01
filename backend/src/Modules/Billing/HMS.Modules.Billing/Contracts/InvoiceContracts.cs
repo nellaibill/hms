@@ -41,6 +41,16 @@ public record CreateInvoiceLineItemRequest
     /// <see cref="UnitPrice"/> already includes it, and it is all the doctor's.</summary>
     public decimal? DoctorCharge { get; init; }
 
+    /// <summary>ADR-162: an "Others - Specify" procedure, injection or scan that isn't in the
+    /// Price List — the name typed at the counter. Such a line has no ServiceId or PackageId and
+    /// comes with <see cref="RunningCost"/>; a procedure or scan also with
+    /// <see cref="DoctorCharge"/> (an injection never has one). <see cref="UnitPrice"/> is the
+    /// charge entered, and can't be less than the running cost plus the doctor's charge.</summary>
+    public string? CustomServiceName { get; init; }
+
+    /// <summary>ADR-162: an "Others - Specify" line's running cost per unit — the hospital's.</summary>
+    public decimal? RunningCost { get; init; }
+
     public int Quantity { get; init; } = 1;
     public decimal UnitPrice { get; init; }
 
@@ -155,9 +165,13 @@ public record InvoiceLineItemResponse
     public decimal? UnitCost { get; init; }
     public decimal? UnitDoctorShare { get; init; }
 
-    /// <summary>ADR-161: a procedure's doctor's charge entered at billing, already inside
-    /// <see cref="UnitPrice"/>. Null on every other line.</summary>
+    /// <summary>The doctor's charge entered at billing, already inside <see cref="UnitPrice"/>:
+    /// a procedure's (ADR-161) or an "Others" scan's (ADR-162). Null on every other line.</summary>
     public decimal? DoctorCharge { get; init; }
+
+    /// <summary>ADR-162: the name typed for an "Others - Specify" procedure, injection or scan
+    /// (which has no <see cref="ServiceId"/>). Null on every other line.</summary>
+    public string? CustomServiceName { get; init; }
     public int Quantity { get; init; }
     public decimal UnitPrice { get; init; }
     public decimal Discount { get; init; }

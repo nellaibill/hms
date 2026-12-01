@@ -295,6 +295,15 @@ internal class InvoiceService : IInvoiceService
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
+
+            // ADR-162: an "Others" item's doctor's charge is whatever was entered with it (the
+            // validator has checked its shape); there is no Price List switch to check.
+            if (item.CustomServiceName is not null)
+            {
+                charges[index] = item.DoctorCharge;
+                continue;
+            }
+
             if (item.BillingType != BillingType.Procedure)
             {
                 if (item.DoctorCharge is not null)
@@ -396,6 +405,9 @@ internal class InvoiceService : IInvoiceService
                 Guid.TryParse(item.ServiceId, out var serviceId);
                 costs[index] = item.BillingType switch
                 {
+                    // ADR-162: an "Others" item costs what was entered with it.
+                    _ when item.CustomServiceName is not null
+                        => LineCostRules.Others(item.BillingType, item.RunningCost, doctorCharges[index]),
                     BillingType.Consultation when Guid.TryParse(item.ConsultantId, out var consultantId) && serviceId != Guid.Empty
                         => LineCostRules.Consultation(await ConsultantAsync(consultantId), serviceId),
                     BillingType.Radiology when serviceId != Guid.Empty
@@ -683,7 +695,8 @@ internal class InvoiceService : IInvoiceService
                 BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
                 UnitCost: lineCosts[index]?.UnitCost,
                 UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
-                DoctorCharge: doctorCharges.Value![index]))
+                DoctorCharge: doctorCharges.Value![index],
+                CustomServiceName: i.CustomServiceName))
             .ToList();
 
         var invoice = Invoice.Create(
@@ -1109,7 +1122,7 @@ internal class InvoiceService : IInvoiceService
                 PatientName = r.PatientName,
                 PatientUhid = r.PatientUhid,
                 ServiceId = r.ServiceId,
-                ServiceName = await ResolveServiceNameAsync(r.ServiceId, cancellationToken),
+                ServiceName = r.CustomServiceName is { } custom ? $"Others - {custom}" : await ResolveServiceNameAsync(r.ServiceId, cancellationToken),
                 ConsultantId = r.ConsultantId,
                 ConsultantName = await ResolveConsultantNameAsync(r.ConsultantId, cancellationToken),
                 DepartmentId = r.DepartmentId,

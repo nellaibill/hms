@@ -159,6 +159,22 @@ public class LineCostRulesTests
         LineCostRules.Procedure(null, null).Should().BeNull();
     }
 
+    // ADR-162: an "Others - Specify" item costs what was entered with it; 0 is a real cost.
+    [Fact]
+    public void Others_ProcedureOrScan_IsRunningCostPlusDoctorsCharge_TheChargeBeingTheDoctorsShare()
+    {
+        LineCostRules.Others(BillingType.Procedure, 400m, 1500m).Should().Be(new LineCost(1900m, 1500m));
+        LineCostRules.Others(BillingType.Radiology, 0m, 600m).Should().Be(new LineCost(600m, 600m));
+        LineCostRules.Others(BillingType.Procedure, 0m, 0m).Should().Be(new LineCost(0m, 0m));
+    }
+
+    [Fact]
+    public void Others_Injection_IsItsRunningCostAlone_AndUnknownWithoutOne()
+    {
+        LineCostRules.Others(BillingType.Injection, 250m, null).Should().Be(new LineCost(250m, null));
+        LineCostRules.Others(BillingType.Procedure, null, 500m).Should().BeNull();
+    }
+
     [Fact]
     public void InvoiceLine_KeepsADoctorsChargeOnlyOnAProcedure()
     {
@@ -175,5 +191,25 @@ public class LineCostRulesTests
             createdBy: null);
 
         invoice.Items.Select(i => (i.UnitCost, i.UnitDoctorShare, i.DoctorCharge)).Should().Equal((1300m, 1000m, 1000m), (1100m, null, null));
+    }
+
+    [Fact]
+    public void InvoiceLine_OthersScan_KeepsItsNameAndDoctorsCharge()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-000003",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Murugan Pandian",
+            "P-2026-040001",
+            [
+                new InvoiceLineItemSpec(BillingType.Radiology, null, null, null, null, 1, 2500m, 0m, false, null, UnitCost: 1100m, UnitDoctorShare: 800m, DoctorCharge: 800m, CustomServiceName: "  Doppler - Knee  "),
+            ],
+            createdBy: null);
+
+        var line = invoice.Items.Single();
+        line.CustomServiceName.Should().Be("Doppler - Knee");
+        line.ServiceId.Should().BeNull();
+        (line.UnitCost, line.UnitDoctorShare, line.DoctorCharge).Should().Be((1100m, 800m, 800m));
     }
 }

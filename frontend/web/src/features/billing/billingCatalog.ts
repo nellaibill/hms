@@ -26,6 +26,27 @@ export interface ServiceConsultant {
   name: string;
 }
 
+/**
+ * ADR-162: the "Others - Specify" choice at the end of the Procedure, Injection and Radiology
+ * pickers — for something not in the Price List. Its row takes a typed name, the hospital's
+ * running cost, a doctor's charge (procedure or scan only) and the charge, all entered at the
+ * counter. It is a picker value only: the line is saved with no service id and its typed name.
+ */
+export const OTHERS_SERVICE_ID = '__others__';
+export const OTHERS_SERVICE_LABEL = 'Others - Specify';
+
+export function isOthersServiceId(serviceId: string | undefined): boolean {
+  return serviceId === OTHERS_SERVICE_ID;
+}
+
+/** How an "Others" line reads on bills and in reports, e.g. "Others - Wound wash". */
+export function othersServiceLabel(customServiceName: string): string {
+  return `Others - ${customServiceName}`;
+}
+
+/** The picker's "Others - Specify" option, listed after the Price List items. */
+export const othersServiceOption = { value: OTHERS_SERVICE_ID, label: OTHERS_SERVICE_LABEL, keywords: 'others specify other' };
+
 export function getServicePrice(services: BillingService[], serviceId: string): number {
   return services.find((s) => s.id === serviceId)?.price ?? 0;
 }

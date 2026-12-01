@@ -78,11 +78,17 @@ internal class InvoiceLineItem : Entity
     /// line, and whenever <see cref="UnitCost"/> is null.</summary>
     public decimal? UnitDoctorShare { get; private set; }
 
-    /// <summary>Procedures only (ADR-161): the doctor's charge entered at the counter for a
-    /// procedure that takes one (Masters' DiagnosticTest.DoctorChargeAtBilling). It is added on
-    /// top of the procedure's price, so it is already inside <see cref="UnitPrice"/>, and it is
-    /// all the doctor's. Null on every other line.</summary>
+    /// <summary>The doctor's charge entered at the counter: for a procedure that takes one
+    /// (Masters' DiagnosticTest.DoctorChargeAtBilling, ADR-161), or an "Others - Specify"
+    /// procedure or scan (ADR-162). It is already inside <see cref="UnitPrice"/>, and it is all
+    /// the doctor's. Null on every other line.</summary>
     public decimal? DoctorCharge { get; private set; }
+
+    /// <summary>ADR-162: an "Others - Specify" line — a procedure, injection or scan that isn't in
+    /// the Price List, named at the counter. It has no <see cref="ServiceId"/>, and its cost is
+    /// what was entered with it (running cost, plus the doctor's charge for a procedure or scan),
+    /// kept in <see cref="UnitCost"/>/<see cref="UnitDoctorShare"/>. Null on every other line.</summary>
+    public string? CustomServiceName { get; private set; }
 
     public int Quantity { get; private set; }
     public decimal UnitPrice { get; private set; }
@@ -156,7 +162,8 @@ internal class InvoiceLineItem : Entity
         decimal? bedsideDoctorCharge = null,
         decimal? unitCost = null,
         decimal? unitDoctorShare = null,
-        decimal? doctorCharge = null)
+        decimal? doctorCharge = null,
+        string? customServiceName = null)
     {
         var item = new InvoiceLineItem(
             Guid.CreateVersion7(),
@@ -179,7 +186,9 @@ internal class InvoiceLineItem : Entity
         item.BedsideDoctorCharge = isBedside ? bedsideDoctorCharge : null;
         item.UnitCost = unitCost;
         item.UnitDoctorShare = unitCost is null || billingType is not (BillingType.Radiology or BillingType.Procedure) ? null : unitDoctorShare;
-        item.DoctorCharge = billingType == BillingType.Procedure ? doctorCharge : null;
+        // A procedure's (ADR-161), or an "Others" scan's (ADR-162).
+        item.DoctorCharge = billingType is BillingType.Procedure or BillingType.Radiology ? doctorCharge : null;
+        item.CustomServiceName = string.IsNullOrWhiteSpace(customServiceName) ? null : customServiceName.Trim();
         return item;
     }
 

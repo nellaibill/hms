@@ -84,11 +84,12 @@ internal class CreateInvoiceLineItemRequestValidator : AbstractValidator<CreateI
             .WithMessage("The charge must include the bedside amount.");
 
         // ADR-161: a doctor's charge entered at billing belongs to a procedure and is added on top
-        // of its price. InvoiceService checks the procedure takes one.
+        // of its price — or to an "Others" scan (ADR-162). InvoiceService checks a Price List
+        // procedure takes one.
         RuleFor(x => x.DoctorCharge)
             .Null()
-            .When(x => x.BillingType != BillingType.Procedure)
-            .WithMessage("Only a procedure can have a doctor's charge.");
+            .When(x => x.BillingType != BillingType.Procedure && !(x.BillingType == BillingType.Radiology && IsOthersLine(x)))
+            .WithMessage("Only a procedure, or an \"Others\" scan, can have a doctor's charge.");
         RuleFor(x => x.DoctorCharge)
             .GreaterThanOrEqualTo(0)
             .When(x => x.DoctorCharge.HasValue)
@@ -98,6 +99,47 @@ internal class CreateInvoiceLineItemRequestValidator : AbstractValidator<CreateI
             .When(x => x.DoctorCharge.HasValue)
             .WithMessage("The charge must include the doctor's charge.");
 
+        // ADR-162: an "Others - Specify" procedure, injection or scan — named at the counter, with
+        // its running cost (and a procedure's or scan's doctor's charge) entered, never linked to
+        // the Price List, and never charged at less than what it costs.
+        RuleFor(x => x.CustomServiceName)
+            .Must(name => !string.IsNullOrWhiteSpace(name))
+            .When(x => x.CustomServiceName is not null)
+            .WithMessage("Type what the \"Others\" item is.")
+            .MaximumLength(100);
+        RuleFor(x => x.BillingType)
+            .Must(type => type is BillingType.Procedure or BillingType.Injection or BillingType.Radiology)
+            .When(IsOthersLine)
+            .WithMessage("Only a procedure, injection or scan can be an \"Others\" item.");
+        RuleFor(x => x)
+            .Must(x => string.IsNullOrWhiteSpace(x.ServiceId) && x.PackageId is null && x.RateOptionId is null && !x.IsBedside)
+            .When(IsOthersLine)
+            .WithMessage("An \"Others\" item isn't a Price List item, so it has no service, package, rate option or bedside add-on.")
+            .WithName("CustomServiceName");
+        RuleFor(x => x.RunningCost)
+            .NotNull()
+            .WithMessage("Enter the hospital's running cost for the \"Others\" item.")
+            .GreaterThanOrEqualTo(0)
+            .WithMessage("The running cost cannot be negative.")
+            .When(IsOthersLine);
+        RuleFor(x => x.RunningCost)
+            .Null()
+            .When(x => !IsOthersLine(x))
+            .WithMessage("Only an \"Others\" item has a running cost entered at billing.");
+        RuleFor(x => x.DoctorCharge)
+            .NotNull()
+            .When(x => IsOthersLine(x) && x.BillingType is BillingType.Procedure or BillingType.Radiology)
+            .WithMessage("Enter the doctor's charge for the \"Others\" item (₹0 if none).");
+        RuleFor(x => x.DoctorCharge)
+            .Null()
+            .When(x => IsOthersLine(x) && x.BillingType == BillingType.Injection)
+            .WithMessage("An \"Others\" injection has no doctor's charge; put it in the running cost.");
+        RuleFor(x => x)
+            .Must(x => x.UnitPrice >= (x.RunningCost ?? 0m) + (x.DoctorCharge ?? 0m))
+            .When(IsOthersLine)
+            .WithMessage("The charge can't be less than the doctor's charge plus the running cost.")
+            .WithName("UnitPrice");
+
         // Mirrors billingValidation.ts's consultationBillingSchema/serviceBillingSchema:
         // "Discount cannot exceed the charge".
         RuleFor(x => x)
@@ -105,6 +147,9 @@ internal class CreateInvoiceLineItemRequestValidator : AbstractValidator<CreateI
             .WithMessage("Discount cannot exceed the charge.")
             .WithName("Discount");
     }
+
+    /// <summary>ADR-162: an "Others - Specify" line is one sent with a typed name.</summary>
+    private static bool IsOthersLine(CreateInvoiceLineItemRequest item) => item.CustomServiceName is not null;
 }
 
 internal class VoidInvoiceRequestValidator : AbstractValidator<VoidInvoiceRequest>

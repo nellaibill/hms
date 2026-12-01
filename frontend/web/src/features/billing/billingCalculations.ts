@@ -8,6 +8,7 @@ import {
 } from '@/features/diagnostics';
 import { resolveConsultantCharge, resolveRecordCostPrice, resolveRecordLabel, resolveRecordShortLabel } from '@/features/masters';
 import { isConsultationEntryActive, isLaboratoryEntryActive, isServiceEntryActive, isSimpleServiceEntryActive } from './billingActivity';
+import { isOthersServiceId, othersServiceLabel } from './billingCatalog';
 import { linesSignature, type DiscountableLine } from './billingDiscount';
 import type {
   BillingFormValues,
@@ -176,6 +177,10 @@ function serviceRowToBillingItem(
       : {}),
     // ADR-161: a procedure that takes a doctor's charge keeps it; `charge` already includes it.
     ...(category === 'procedure' && entry.takesDoctorCharge ? { doctorCharge: entry.doctorCharge ?? 0 } : {}),
+    // ADR-162: an "Others - Specify" procedure or scan — its typed name, and the amounts entered.
+    ...(isOthersServiceId(entry.serviceId)
+      ? { serviceId: undefined, customServiceName: entry.customName.trim(), runningCost: entry.runningCost ?? 0, doctorCharge: entry.doctorCharge ?? 0 }
+      : {}),
     quantity: entry.quantity,
     unitPrice: entry.charge,
     discount: entry.discount,
@@ -196,6 +201,8 @@ function simpleServiceRowToBillingItem(
     id: `${category}-${index}`,
     billingType: SIMPLE_SERVICE_BILLING_TYPES[category],
     serviceId: entry.serviceId,
+    // ADR-162: an "Others - Specify" injection — its typed name and running cost (no doctor).
+    ...(isOthersServiceId(entry.serviceId) ? { serviceId: undefined, customServiceName: entry.customName.trim(), runningCost: entry.runningCost ?? 0 } : {}),
     quantity: entry.quantity,
     unitPrice: entry.charge,
     discount: entry.discount,
@@ -334,6 +341,11 @@ export function describeBillingItem(item: BillingItem): BillingItemDescription {
   const consultantId = item.consultantId ?? item.billedConsultantId;
   const consultantName = consultantId ? resolveRecordLabel('consultant', consultantId) : '—';
 
+  // ADR-162: an "Others - Specify" procedure, injection or scan, named at the counter.
+  if (item.customServiceName) {
+    return { serviceLabel: othersServiceLabel(item.customServiceName), consultantName };
+  }
+
   if (item.billingType === 'Consultation') {
     const departmentLabel = item.departmentId ? resolveRecordLabel('department', item.departmentId) : undefined;
     const typeLabel = item.serviceId ? resolveRecordLabel('consultationType', item.serviceId) : undefined;
@@ -416,6 +428,11 @@ export function describeReportService(item: BillingItem): string {
 export function resolveItemCostPrice(item: BillingItem): number | null {
   if (item.billingType === 'Pharmacy' || item.billingType === 'InpatientCharge') return null;
   if (typeof item.unitCost === 'number') return item.unitCost;
+
+  // ADR-162: an "Others" item costs what was entered with it (a saved one keeps it in unitCost).
+  if (item.customServiceName) {
+    return typeof item.runningCost === 'number' ? item.runningCost + (item.billingType === 'Injection' ? 0 : (item.doctorCharge ?? 0)) : null;
+  }
 
   if (item.billingType === 'Consultation') {
     return resolveConsultantCharge(item.billedConsultantId, item.serviceId);

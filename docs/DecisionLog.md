@@ -37,6 +37,41 @@ _To be documented._
 
 ## Decisions
 
+### ADR-162: "Others - Specify" procedures, injections and scans, priced at the counter
+**Date:** 2026-12-01
+**Status:** Accepted (builds on ADR-153 and ADR-161)
+
+**Context**
+The counter sometimes bills a procedure, injection or scan that isn't in the Price List. The user asked for an "Others - Specify" choice in Procedure, Injection and Radiology Billing, where the Doctor's charge, the Hospital's running cost and the Charge to the patient are all typed in. OP Report and Profit Report must split the money by those amounts. The user also decided:
+- An "Others" injection has no doctor's charge and no doctor named; its cost is the running cost.
+- A bill whose Charge is less than the doctor's charge plus the running cost can't be saved.
+
+**Decision**
+- **Billing screen.** The Procedure, Radiology and Injection pickers end with **Others - Specify**. Picking it shows:
+  - Specify: the name, required, up to 100 characters.
+  - Doctor's charge (₹): procedure and scan only.
+  - Hospital's running cost (₹).
+  - Charge (₹), typed in rather than looked up.
+
+  Each amount is required, and ₹0 is allowed. A line under the fields shows "Doctor ₹ · Running cost ₹ · Hospital keeps ₹", in red when the hospital would lose money. A charge below the doctor's charge plus the running cost blocks saving, both as it's typed and on Save. Several "Others" rows on one bill aren't treated as duplicates. An "Others" scan has no rate options or bedside add-on.
+- **API.** A bill line can carry `CustomServiceName` (the typed name) and, on the request, `RunningCost`. Such a line:
+  - Has no service, package, rate option or bedside add-on, and must be a procedure, injection or scan.
+  - Must come with its running cost. A procedure or scan also needs its doctor's charge; an injection must not have one.
+  - Can't be charged at less than the two together.
+  - Keeps its cost from billing time (ADR-153), from the amounts entered (`LineCostRules.Others`). For a procedure or scan, unit cost = running cost + doctor's charge, with the doctor's charge as the doctor's share. For an injection, unit cost = running cost. An entered 0 is a real cost, not "not costed".
+  - Raises no Radiology/Lab order for an "Others" scan, because it has no Price List service to attach results to.
+  - Is named "Others - {name}" in OPD's procedures list.
+- **Names.** Bills, receipts and reports show an "Others" line as **Others - {name}** (`describeBillingItem`). Profit Report's service level and OP Report's Service column group by that name.
+- **Reports, by the amounts entered** (the same rules as ADR-161):
+  - **Procedure:** OP Report Consultant Cost and Profit Report Consultant share = the doctor's charge. Hospital Cost (profit) = charge − doctor's charge − running cost.
+  - **Scan:** Radiology OP Report's Doctor's share = the doctor's charge, and Hospital Cost = charge − doctor's charge − running cost.
+  - **Injection:** Cost = the running cost, and Hospital Cost = charge − running cost. Collection Summary gives a consultant nothing for an "Others" injection; it all stays with the hospital.
+
+**Consequences**
+- **Migration.** Billing `AddInvoiceLineCustomServiceName` adds an empty column on existing lines. Run Migrate (Billing) after deploying.
+- **Anyone who can bill can set an "Others" item's price and costs**, so they decide its profit. The Activity Log keeps the bill as usual.
+- **An "Others" scan doesn't reach the Radiology work list.** Its report has to be handled outside HMS.
+
 ### ADR-161: Some procedures take a doctor's charge at billing, added on top of the price
 **Date:** 2026-12-01
 **Status:** Accepted (builds on ADR-124, ADR-141 and ADR-153)

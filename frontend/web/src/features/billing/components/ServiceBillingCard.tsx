@@ -9,10 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Field } from '@/features/patients/components/FormSection';
 import { isServiceEntryActive } from '../billingActivity';
 import { formatCurrency } from '../billingCalculations';
-import { getBedsideHospitalShare, getServiceRowPrice, type BillingService, type ServiceConsultant } from '../billingCatalog';
+import { getBedsideHospitalShare, getServiceRowPrice, isOthersServiceId, othersServiceOption, type BillingService, type ServiceConsultant } from '../billingCatalog';
 import { bedsideAmountTooLowMessage, emptyServiceRow, type BillingFormValues, type ServiceBillingCategory } from '../billingValidation';
 import { ChargeDisplay } from './ChargeDisplay';
 import { CollapsibleCard } from './CollapsibleCard';
+import { OthersItemFields } from './OthersItemFields';
 
 /** The Rate dropdown's value for the service's standard rate (a Select item can't be ''). */
 const STANDARD_RATE = '__standard__';
@@ -157,8 +158,11 @@ function ServiceBillingRow({
   const doctorCharge = watch(`${basePath}.doctorCharge`);
   const charge = watch(`${basePath}.charge`);
   const selectedService = services.find((s) => s.id === serviceId);
-  // ADR-161: a procedure whose Price List switch is on takes a doctor's charge, on top of its price.
-  const takesDoctorCharge = category === 'procedure' && Boolean(selectedService?.doctorChargeAtBilling);
+  // ADR-162: "Others - Specify" — something not in the Price List, priced at the counter.
+  const isOthers = isOthersServiceId(serviceId);
+  // ADR-161: a procedure whose Price List switch is on takes a doctor's charge, on top of its
+  // price; an "Others" procedure or scan always has one.
+  const takesDoctorCharge = (category === 'procedure' && Boolean(selectedService?.doctorChargeAtBilling)) || isOthers;
   const rateOptions = selectedService?.rateOptions ?? [];
   const bedsidePrice = selectedService?.bedsidePrice;
   // ADR-144: the least the bedside add-on can be charged at — anything above it is the consultant's.
@@ -176,6 +180,10 @@ function ServiceBillingRow({
     setValue(`${basePath}.bedsideAmount`, 0);
     setValue(`${basePath}.doctorCharge`, null);
     clearErrors(`${basePath}.doctorCharge`);
+    // ADR-162: an "Others" row starts blank; its charge is typed, not looked up.
+    setValue(`${basePath}.customName`, '');
+    setValue(`${basePath}.runningCost`, null);
+    if (isOthersServiceId(serviceId)) setValue(`${basePath}.charge`, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId, setValue]);
 
@@ -194,6 +202,8 @@ function ServiceBillingRow({
   }, [bedsideHospitalShare, setValue]);
 
   useEffect(() => {
+    // ADR-162: an "Others" row's charge is the one typed.
+    if (isOthersServiceId(serviceId)) return;
     setValue(`${basePath}.charge`, getServiceRowPrice(services, serviceId, rateOptionId, isBedside, Number(bedsideAmount) || 0, doctorCharge), { shouldValidate: true });
     // `services`/`basePath` are stable per row instance — only the selected service, rate, bedside choice/amount and doctor's charge recompute the price.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,7 +221,7 @@ function ServiceBillingRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId]);
 
-  const serviceOptions = services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name }));
+  const serviceOptions = [...services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name })), othersServiceOption];
   const rowErrors = errors[category]?.[index];
 
   return (
@@ -369,7 +379,7 @@ function ServiceBillingRow({
             </p>
           </Field>
         )}
-        {takesDoctorCharge && (
+        {takesDoctorCharge && !isOthers && (
           <Field
             label="Doctor's charge (₹)"
             htmlFor={`${basePath}-doctor-charge`}
@@ -414,7 +424,7 @@ function ServiceBillingRow({
             </p>
           </Field>
         )}
-        <ChargeDisplay id={`${basePath}-charge`} amount={charge} />
+        {!isOthers && <ChargeDisplay id={`${basePath}-charge`} amount={charge} />}
         {showRemove && (
           <Button
             type="button"
@@ -428,6 +438,7 @@ function ServiceBillingRow({
           </Button>
         )}
       </div>
+      {isOthers && <OthersItemFields basePath={basePath} withDoctorCharge />}
     </div>
   );
 }
