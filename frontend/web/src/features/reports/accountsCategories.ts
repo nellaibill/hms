@@ -56,14 +56,14 @@ export interface AccountsTab {
 }
 
 /** OP Report's sub-menu (ADR-155): All Services keeps the report's old address; each kind of
- * service has its own sub-report below it. */
+ * service has its own sub-report below it. Lab comes last (ADR-159). */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
   { key: 'all', path: '', label: 'All Services' },
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
-  { key: 'laboratory', path: 'lab', label: 'Lab' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
   { key: 'procedure', path: 'procedure', label: 'Procedure' },
   { key: 'injection', path: 'injection', label: 'Injection' },
+  { key: 'laboratory', path: 'lab', label: 'Lab' },
 ];
 
 /** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */

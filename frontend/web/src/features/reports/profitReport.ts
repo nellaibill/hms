@@ -113,7 +113,7 @@ export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', 
 
 /** One of OP Report's sub-reports (ADR-155) — see OP_SUB_REPORTS. */
 export interface OpSubReport {
-  /** Banner, print and export title. */
+  /** Print and export title. The page banner says "OP Accounts" on every sub-report (ADR-159). */
   title: string;
   subtitle: string;
   /** The one kind of service it lists; unset for All Services. */

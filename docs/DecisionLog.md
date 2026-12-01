@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-159: OP Report's banner says "OP Accounts", and Lab is its last sub-report
+**Date:** 2026-12-01
+**Status:** Accepted (changes ADR-155's banner title and sub-menu order)
+
+**Context**
+On `/finance/accounts/op/reports/profit` the page banner showed the report's name ("OP Report", "Lab OP Report"…), while the OP Accounts tab bar sits right under it. The user asked for the banner to say "OP Accounts", and for Lab to move to the end of the OP Report sub-menu, after Injection.
+
+**Decision**
+- **Banner.** Every OP Report sub-report's banner title is the OP category's label, "OP Accounts". The subtitle still describes the sub-report.
+- **Print and export keep the report's own title** ("OP Report", "Lab OP Report"…), so a printout or file still says which report it is.
+- **Sub-menu order:** All Services, Consultation, Radiology, Procedure, Injection, Lab (`OP_REPORT_SUB_TABS`). The addresses don't change.
+
+**Consequences**
+Frontend only: no API change or migration.
+
 ### ADR-158: Reports don't show Revenue or Running cost
 **Date:** 2026-11-29
 **Status:** Accepted (changes the columns of ADR-155's OP sub-reports, ADR-142's Day-wise Profit and ADR-140's lab and radiology reports)
