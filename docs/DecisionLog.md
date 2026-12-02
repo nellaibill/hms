@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-170: A patient's first and last name start with a capital, the rest small
+**Date:** 2026-12-02
+**Status:** Accepted
+
+**Context**
+Front-desk staff type names in any case ("kalaiselvi", "KALAISELVI"), so the same patient list, bills and printouts mixed all-caps, lower-case and proper names. The user asked that whatever is typed, the first letter becomes a capital and the rest small, on Patient Registration and Edit Patient, as a UI fix.
+
+**Decision**
+- **As it's typed.** `withNameCase(register(...))` (`features/patients/nameCase.ts`) reformats the First name and Last name inputs on every change and when the field is left: "kALAISELVI" → "Kalaiselvi".
+- **Each word.** A new word starts after a space, a dot, a hyphen or an apostrophe, so initials and two-part names read right: "s.KARTHIKEYAN" → "S.Karthikeyan", "mary ann" → "Mary Ann".
+- **The caret stays put.** The length never changes, so a letter fixed mid-word doesn't throw the cursor to the end. While an IME or a phone keyboard is still composing a word the text is left alone; leaving the field catches it. Tamil script has no case and passes through unchanged.
+
+**Consequences**
+- Frontend only: no API change, migration or data fix. Names already saved keep their case until someone edits that field on Edit Patient.
+- A name that needs a capital inside a word (McDonald) can't be typed that way.
+
 ### ADR-169: A procedure has a doctor's share, as a scan has
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-124 and ADR-140 for procedures; builds on ADR-153 and ADR-161)
