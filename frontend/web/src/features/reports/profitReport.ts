@@ -26,6 +26,8 @@ export interface ProfitReportRow {
   invoiceId: string;
   invoiceNumber?: string;
   date: string;
+  /** When the bill was made — the reports list the latest bill first (ADR-165). */
+  createdAt: string;
   patientId: string;
   patientName: string;
   billingType: BillingType;
@@ -97,19 +99,23 @@ export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitRep
 export interface ProfitLabels {
   cost: string;
   profit: string;
-  /** OP Report (ADR-141): the cost column is the consultant's share only, so a Laboratory or
-   * Radiology line — which has none — shows "—" there and isn't counted in its total. */
+  /** OP Report (ADR-141): the cost column is the consultant's share only, so a Laboratory,
+   * Radiology, Injection or File line — which has none — shows "—" there and isn't counted in its
+   * total. */
   consultantShareOnly?: boolean;
+  /** OP Report (ADR-166): the profit column is the hospital's share — what was billed less the
+   * doctor's part (hospitalShareOf) — with no running cost taken off. Profit is Profit Report's. */
+  hospitalShare?: boolean;
 }
 
 export const DEFAULT_PROFIT_LABELS: ProfitLabels = { cost: 'Cost', profit: 'Profit' };
 
 /** OP Report names the two figures by whose share they are (ADR-124): the cost on a
  * consultation line is the consultant's share of the fee, and what's left is the hospital's.
- * Laboratory and Radiology lines have no consultant's share (ADR-141) — their Consultant Cost
- * is "—", and their Hospital Cost is what the hospital keeps after the running cost (and a
- * scan's doctor's share). Procedure, injection and file lines are unchanged. */
-export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', profit: 'Hospital Cost', consultantShareOnly: true };
+ * Laboratory, Radiology, Injection and File lines have no consultant's share (ADR-141/166) — their
+ * Consultant Cost is "—". Hospital Cost is what was billed less the doctor's part (a scan's
+ * reporting doctor's share included), with no running cost taken off (ADR-166). */
+export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', profit: 'Hospital Cost', consultantShareOnly: true, hospitalShare: true };
 
 /** One of OP Report's sub-reports (ADR-155) — see OP_SUB_REPORTS. */
 export interface OpSubReport {
@@ -121,8 +127,8 @@ export interface OpSubReport {
   labels: ProfitLabels;
   /** Doctor's share column (radiology); its running cost column stays out (ADR-158). */
   showCostSplit?: boolean;
-  /** Leaves the cost column out: Lab, whose cost is only the running cost, and Radiology,
-   * which shows the doctor's share on its own (ADR-158). */
+  /** Leaves the cost column out: Lab and Injection, whose cost is only the running cost, and
+   * Radiology, which shows the doctor's share on its own (ADR-158/166). */
   hideCost?: boolean;
   /** Only consultation lines carry a department. */
   showDepartment: boolean;
@@ -133,10 +139,11 @@ export interface OpSubReport {
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
  * other one lists one kind of service and names its cost by whose it is:
  * - Consultation and Procedure: the consultant's share (ADR-124);
- * - Lab: none; its only cost is the running cost, which OP Report doesn't show (ADR-158);
- * - Radiology: the reporting doctor's share (ADR-140), without the running cost (ADR-158);
- * - Injection: the injection's cost price; no consultant is billed for it.
- * What's left is the hospital's ("Hospital Cost") in every one. No sub-report shows Revenue. */
+ * - Lab and Injection: none; their only cost is the running cost, which OP Report doesn't show
+ *   (ADR-158/166);
+ * - Radiology: the reporting doctor's share (ADR-140), without the running cost (ADR-158).
+ * What's left after the doctor's part is the hospital's ("Hospital Cost", ADR-166) in every one.
+ * No sub-report shows Revenue. */
 export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
   all: {
     title: 'OP Report',
@@ -157,7 +164,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     title: 'Lab OP Report',
     subtitle: "Lab tests and packages billed on OP and Emergency visits — the hospital's share for the selected period.",
     billingType: 'Laboratory',
-    labels: { cost: 'Running Cost', profit: 'Hospital Cost' },
+    labels: { cost: 'Running Cost', profit: 'Hospital Cost', hospitalShare: true },
     hideCost: true,
     showDepartment: false,
     showConsultant: true,
@@ -166,7 +173,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     title: 'Radiology OP Report',
     subtitle: "Scans billed on OP and Emergency visits — the reporting doctor's share and the hospital's share for the selected period.",
     billingType: 'Radiology',
-    labels: { cost: 'Cost', profit: 'Hospital Cost' },
+    labels: { cost: 'Cost', profit: 'Hospital Cost', hospitalShare: true },
     showCostSplit: true,
     hideCost: true,
     showDepartment: false,
@@ -182,9 +189,10 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
   },
   injection: {
     title: 'Injection OP Report',
-    subtitle: "Injections billed on OP and Emergency visits — the cost and the hospital's share for the selected period.",
+    subtitle: "Injections billed on OP and Emergency visits — the hospital's share for the selected period.",
     billingType: 'Injection',
-    labels: { cost: 'Cost', profit: 'Hospital Cost' },
+    labels: { cost: 'Cost', profit: 'Hospital Cost', hospitalShare: true },
+    hideCost: true,
     showDepartment: false,
     showConsultant: false,
   },
@@ -202,17 +210,20 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
   };
 }
 
-/** Laboratory and Radiology lines pay no share to the billed consultant (ADR-141): their cost is
- * the hospital's running cost (and, for a scan, the reporting doctor's share), not the
- * consultant's. Every other billing type keeps its cost as the consultant's share. */
+/** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
+ * cost is the hospital's running cost (and, for a scan, the reporting doctor's share), and
+ * Injection and File (ADR-166), which are billed without a consultant and whose cost is the
+ * hospital's running cost. Every other billing type keeps its cost as the consultant's share. */
+const NO_CONSULTANT_SHARE: readonly string[] = ['Laboratory', 'Radiology', 'Injection', 'File'];
+
 export function hasConsultantShare(billingType: string): boolean {
-  return billingType !== 'Laboratory' && billingType !== 'Radiology';
+  return !NO_CONSULTANT_SHARE.includes(billingType);
 }
 
-/** The consultant's share of a row's cost: the whole cost of a consultation, procedure, injection
- * or file line — except a procedure billed with a doctor's charge (ADR-161), whose share is that
- * charge alone, the rest of its cost being the hospital's running cost. 0 for a lab or radiology
- * line (ADR-141); null when the cost isn't known. */
+/** The consultant's share of a row's cost: the whole cost of a consultation or procedure line —
+ * except a procedure billed with a doctor's charge (ADR-161), whose share is that charge alone,
+ * the rest of its cost being the hospital's running cost. 0 for a lab, radiology, injection or
+ * file line (ADR-141/166); null when the cost isn't known. */
 export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
   if (row.cost === null) return null;
   if (!hasConsultantShare(row.billingType)) return 0;
@@ -221,17 +232,39 @@ export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'co
 
 /** The consultant's share of a bill line, as consultantShareOf works it out for a report row:
  * the doctor's charge on a procedure billed with one (ADR-161), else the line's cost after its
- * discount (resolveLineCost). 0 for a lab or radiology line; null when the cost isn't known. */
+ * discount (resolveLineCost). 0 for a lab, radiology, injection or file line (an "Others"
+ * injection's too, ADR-162/166); null when the cost isn't known. */
 export function resolveLineConsultantShare(item: BillingItem): number | null {
   if (!hasConsultantShare(item.billingType)) return 0;
-  // ADR-162: an "Others" injection has no doctor; its cost is the hospital's running cost.
-  if (item.customServiceName && item.billingType === 'Injection') return 0;
   if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') return item.doctorCharge * item.quantity;
   return resolveLineCost(item).cost;
 }
 
-/** The cost a profit table shows for a row: the consultant's share in OP Report ("—" for a lab
- * or radiology line), the full cost in every other report. */
+/** The doctor's part of a line (ADR-166): the consultant's share (consultantShareOf), or for a scan
+ * its reporting doctor's share (ADR-140). 0 for a lab, injection or file line, whose cost doesn't
+ * matter here; null when the doctor's part isn't known (a consultation, procedure or scan not
+ * costed yet). */
+export function doctorShareOfLine(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
+  if (row.billingType === 'Radiology') return row.doctorShare ?? (row.cost === null ? null : 0);
+  if (!hasConsultantShare(row.billingType)) return 0;
+  return consultantShareOf(row);
+}
+
+/** What the hospital keeps of a line before its running cost (ADR-166): what was billed less the
+ * doctor's part. OP Report's Hospital Cost; null when the doctor's part isn't known. */
+export function hospitalShareOf(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare' | 'revenue'>): number | null {
+  const doctorShare = doctorShareOfLine(row);
+  return doctorShare === null ? null : roundToPaise(row.revenue - doctorShare);
+}
+
+/** The profit column a table shows for a row: the hospital's share in OP Report (ADR-166), the
+ * profit everywhere else. */
+export function displayedProfit(row: ProfitReportRow, labels: ProfitLabels): number | null {
+  return labels.hospitalShare ? hospitalShareOf(row) : row.profit;
+}
+
+/** The cost a profit table shows for a row: the consultant's share in OP Report ("—" for a lab,
+ * radiology, injection or file line), the full cost in every other report. */
 export function displayedCost(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>, labels: ProfitLabels): number | null {
   if (!labels.consultantShareOnly) return row.cost;
   return hasConsultantShare(row.billingType) ? consultantShareOf(row) : null;
@@ -281,6 +314,7 @@ export function getProfitRows(billings: Billing[], range: ReportDateRange): Prof
         invoiceId: billing.id,
         invoiceNumber: billing.invoiceNumber,
         date,
+        createdAt: billing.createdAt,
         patientId: billing.patientId,
         patientName: billing.patientName,
         billingType: item.billingType as BillingType,
@@ -301,7 +335,8 @@ export function getProfitRows(billings: Billing[], range: ReportDateRange): Prof
       });
     }
   }
-  return rows.sort((a, b) => b.date.localeCompare(a.date));
+  // Latest bill first, to the minute (ADR-165); a bill's own lines keep their order (stable sort).
+  return rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 export interface ProfitTotals {
@@ -324,7 +359,21 @@ export interface ProfitTotals {
   totalDoctorShare: number;
   totalRunningCost: number;
   totalProfit: number;
+  /** OP Report's Hospital Cost total (hospitalShareOf, ADR-166), over rows whose doctor's part is known. */
+  totalHospitalShare: number;
+  /** Revenue of rows whose doctor's part isn't known — left out of totalHospitalShare. */
+  revenueWithUnknownShare: number;
   overallMarginPercent: number | null;
+}
+
+/** The profit total a report shows — see displayedProfit. */
+export function displayedTotalProfit(totals: Pick<ProfitTotals, 'totalProfit' | 'totalHospitalShare'>, labels: ProfitLabels): number {
+  return labels.hospitalShare ? totals.totalHospitalShare : totals.totalProfit;
+}
+
+/** Revenue the shown figures don't cover: unknown share in OP Report, unknown cost elsewhere. */
+export function displayedUnknownRevenue(totals: Pick<ProfitTotals, 'revenueWithUnknownCost' | 'revenueWithUnknownShare'>, labels: ProfitLabels): number {
+  return labels.hospitalShare ? totals.revenueWithUnknownShare : totals.revenueWithUnknownCost;
 }
 
 /** The cost total a report shows — see displayedCost. */
@@ -343,6 +392,13 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
   const totalDoctorShare = rows.reduce((sum, row) => sum + (row.doctorShare ?? 0), 0);
   const totalRunningCost = rows.reduce((sum, row) => sum + (row.runningCost ?? 0), 0);
   const totalProfit = knownCostRows.reduce((sum, row) => sum + (row.profit ?? 0), 0);
+  let totalHospitalShare = 0;
+  let revenueWithUnknownShare = 0;
+  for (const row of rows) {
+    const share = hospitalShareOf(row);
+    if (share === null) revenueWithUnknownShare += row.revenue;
+    else totalHospitalShare += share;
+  }
   const revenueWithUnknownCost = totalRevenue - revenueWithKnownCost;
   const overallMarginPercent = revenueWithKnownCost > 0 ? Math.round((totalProfit / revenueWithKnownCost) * 100) : null;
 
@@ -357,6 +413,8 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
     totalDoctorShare,
     totalRunningCost,
     totalProfit,
+    totalHospitalShare: roundToPaise(totalHospitalShare),
+    revenueWithUnknownShare: roundToPaise(revenueWithUnknownShare),
     overallMarginPercent,
   };
 }

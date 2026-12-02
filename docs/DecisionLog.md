@@ -37,6 +37,100 @@ _To be documented._
 
 ## Decisions
 
+### ADR-167: The Collection Summary pays a scan's doctor's share to a "Scan doctor" row
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-125/141 for scans; builds on ADR-166)
+
+**Context**
+Since ADR-166, OP Report gives the hospital a scan's charge less its doctor's share, but the Collection Summary still gave the hospital the whole payment for a scan (ADR-141), so the two reports disagreed for every scan with a doctor's share (a ₹1,500 ultrasound with a ₹500 share: ₹1,000 on OP Report, ₹1,500 on the Collection Summary). The share can't go to the billed consultant, who is usually the doctor who referred the patient, and a bill line doesn't record who did or reported the scan.
+
+**Decision**
+- **A scan payment is split in two** (`getCollectionRows`): the doctor's part, in proportion to how much of the line was paid, is a row of its own marked `scanDoctor`, all of it Consultant Amount; the rest stays the hospital's under the billed consultant. A part-payment takes the same share of each, so the two still add up to what was collected.
+- **"Scan doctor" row.** The consultant summary and the head-wise summary group those parts on one "Scan doctor" row (`SCAN_DOCTOR_LABEL`), after the consultants and before "No consultant". Screen, print and export all show it.
+- **A scan not costed yet** has an unknown split, as on OP Report: it counts in Total but not in the consultant's or the hospital's amount.
+- **Filters are unchanged**: the doctor's part keeps the billed consultant, so filtering by a consultant still finds the scans they referred.
+
+**Consequences**
+- Frontend only: no API change or migration. OP Report and the Collection Summary now agree for scans too.
+- **The scan doctor isn't named.** That needs a "done by" doctor on the scan's bill line, which waits on the hospital saying who does ultrasound and echo.
+- The payment count stays one per payment; the doctor's part isn't counted as a second payment.
+
+### ADR-166: OP Report shows who gets the money; injections pay no doctor's share
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-124/141's Hospital Cost and ADR-158's Injection sub-report; builds on ADR-163)
+
+**Context**
+The voice notes say OP Report is for who gets the money: what was billed, the doctor's part and the hospital's part, with profit kept for Profit Report. But OP Report's Hospital Cost took the running cost off lab, scan and injection lines, so it was really profit, and it disagreed with the Collection Summary (a ₹300 X-ray: ₹200 on OP Report, ₹300 on the Collection Summary). The notes also say most injections pay the doctor nothing, yet an injection's cost price showed as "Consultant Cost" on OP Report and as "Consultant Amount" under "No consultant" on the Collection Summary. Now that Profit Report shows the running cost and profit (ADR-163), the user chose to fix both.
+
+**Decision**
+- **No consultant's share on injections and files** (`hasConsultantShare`): like lab and radiology lines (ADR-141), their cost is the hospital's running cost. OP Report's Consultant Cost shows "—" for them, and the Collection Summary gives their whole payment to the hospital. ADR-162's special case for an "Others" injection is now the general rule.
+- **OP Report's Hospital Cost = what was billed − the doctor's part** (`hospitalShareOf`, `ProfitLabels.hospitalShare`), on every sub-report, on screen, in print, in the export and in the totals. The doctor's part is the consultant's share of a consultation or procedure, or a scan's reporting doctor's share. No running cost is taken off. So on every line, Charge = Consultant Cost + Hospital Cost + Discount, except that a scan's doctor's share sits under its Hospital Cost as "after ₹X doctor's share" on All Services, because the scan's reporting doctor isn't the billed consultant. The Radiology sub-report keeps its Doctor's share column.
+- **The Injection sub-report** no longer shows its cost price (running cost isn't shown on OP Report, ADR-158): Charge, Hospital Cost, Discount.
+- **The "no cost yet" note** on OP Report counts only lines whose doctor's part is unknown, so a lab test or injection with no running cost set no longer appears in it.
+- Profit Report, Lab Accounts' reports and the Consultant report are unchanged.
+
+**Consequences**
+- Frontend only: no API change or migration. OP Report and the Collection Summary now give the same consultant and hospital totals.
+- **OP Report no longer shows profit anywhere.** Lab and scan profit is on Profit Report only.
+- **Special-site injections:** if the hospital confirms a doctor's share on them (the voice note suggests about ₹500), they need a doctor's charge at billing like ADR-161's procedures. Until then, all of an injection is the hospital's.
+
+### ADR-165: OP reports list the latest bill first; OP Report's Discount column comes last
+**Date:** 2026-12-02
+**Status:** Accepted (changes the line order of ADR-124's OP Report and the column order of ADR-155/158's OP Report)
+
+**Context**
+The hospital's voice notes of 1 Dec asked for the report lines from latest to oldest, and for OP Report's Discount column at the end, after the consultant's and the hospital's shares, so the discount given is easy to see. They also couldn't read the note under a discounted consultation's Consultant Cost ("₹300 share − ₹30").
+
+**Decision**
+- **Latest first.** `getProfitRows` sorts by the bill's time (`ProfitReportRow.createdAt`), latest first; a bill's own lines keep their order. OP Report and Profit Report say "latest first" in the Billed Services heading.
+- **Discount last on OP Report.** OP Report and all its sub-reports show Charge, the consultant's share, the hospital's share, then Discount, on screen, in print (totals row too) and in the export (`discountLast` on `ProfitTable`, `ProfitReportPrint`, `ProfitExportButtons`). Charge = the two shares + the discount. Other reports that use these components keep their order.
+- **Total Charge card.** The notes ask for the total amount to be clear at all times, so OP Report's cards (screen and print) start with Total Charge and end with Total Discount: Total Charge = Consultant Cost + Hospital Cost + Discount (`ProfitSummaryCards.chargeFirstDiscountLast`).
+- **The discount note** reads "₹300 − ₹30 of the ₹40 discount", and its tooltip names the hospital's part too ("₹10 from the hospital"). The split is unchanged (ADR-113).
+
+**Consequences**
+- Frontend only: no API change or migration.
+
+### ADR-164: OP Collection Summary gets OP Report's sub-reports
+**Date:** 2026-12-02
+**Status:** Accepted (builds on ADR-125, ADR-155 and ADR-160)
+
+**Context**
+The voice notes asked for the Collection Summary to be split the same way as OP Report and Profit Report: All Services, plus Consultation, Radiology, Procedure, Injection and Lab on their own, and for its heads in the same order.
+
+**Decision**
+- **Sub-menu.** OP Accounts' Collection Summary has `OP_REPORT_SUB_TABS`, each its own address under `reports/collection` (`/consultation`, `/radiology`, `/procedure`, `/injection`, `/lab`). IP Accounts' Collection Summary has none.
+- **Same rules as OP Report's sub-reports** (`OP_SUB_REPORTS`, `opSubReportFilters`): the billing type is fixed, Department shows only on All Services and Consultation, Consultant everywhere but Injection, and every sub-report shares the stored filters.
+- **A sub-report** drops the day-wise head columns and the head-wise summary, which would repeat its one head. Injection, whose lines have no consultant, also drops the consultant summary. Its title is "{Sub-report} Collection Summary" in print and export, and its file name starts with it.
+- **Heads in sub-menu order**, Lab last (ADR-159): Consultation, Radiology, Procedure, Injection, Lab, Other. Injection becomes its own day-wise column instead of falling under Other.
+- **The banner names the account** ("OP Accounts", "IP Accounts"), as on OP Report (ADR-159); the subtitle names the report.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- How a payment is split between consultant and hospital is unchanged (ADR-125/141/161).
+
+### ADR-163: Profit Report is laid out like OP Report, with running cost and Profit %
+**Date:** 2026-12-02
+**Status:** Accepted (replaces ADR-160's day → consultant grouping and its share column; ADR-158 no longer applies to Profit Report)
+
+**Context**
+The hospital's voice notes asked for Profit Report to look like OP Report: no day-wise grouping (the date range already picks the days), no doctor's share ("what's left went to the doctor" is understood), and, like Settings → Price List, the running cost, what the hospital gets, the profit, the Profit % and a bar. ADR-158 had hidden the running cost from every report; the user chose to show it on Profit Report, which only the Super Admin sees (ADR-157). OP Report and the other reports still hide it.
+
+**Decision**
+- **Each line's split** (`profitView.ts`, `lineProfitSplit`):
+  - Hospital share = what was billed − the doctor's part. The doctor's part is the billed consultant's share of a consultation or procedure (ADR-113/124/161), or a scan's reporting doctor's share (ADR-140). A lab test, injection or file has none.
+  - Running cost = the line's cost − the doctor's part: a test's or scan's running cost, an injection's cost price, a procedure's running cost when it takes a doctor's charge (ADR-161), an "Others" item's typed cost (ADR-162).
+  - Profit = hospital share − running cost (the line's profit, unchanged); Profit % of what was billed.
+  - A line with no cost yet counts in Amount only, with "—" for the rest, and a note under the tiles.
+- **Page.** Tiles: Amount (with the discount), Hospital share, Running cost, Hospital profit with its %. Then "By charge head" (or "By service" on a sub-report) with Lines, Charge, Discount, Hospital share, Running cost, Profit and Profit % as a green bar like the Price List's, and a total. Then Billed Services: every line, latest first (ADR-165), paged like OP Report, with the same columns.
+- **Print and export**, as OP Report has: the summary, the grouped table and every line with a totals row. The banner says "OP Accounts" (ADR-159); print and export keep "Profit Report" or "{Sub-report} Profit Report".
+- **Same filters and sub-reports** as before (ADR-160). The address stays `/finance/accounts/op/reports/day-wise`.
+- **Today's Profit on the dashboard** uses the same split: Amount, Doctors' share (a scan's reporting doctor included) and Hospital profit by charge head, in sub-menu order. It still shows no running cost.
+
+**Consequences**
+- Frontend only: no API change or migration. `dayWiseProfit.ts`, `DayWiseProfitTable` and `DayWiseProfitExportButtons` are gone; `profitView.ts`, `ProfitViewTables`, `ProfitViewExportButtons` and `ProfitPercentBar` replace them.
+- **An injection's cost is now running cost on Profit Report**, not a consultant's share; OP Report still shows it under "Cost" on its Injection sub-report.
+- **A procedure without a doctor's charge** still counts its whole cost as the consultant's share (ADR-124), so it shows no running cost.
+
 ### ADR-162: "Others - Specify" procedures, injections and scans, priced at the counter
 **Date:** 2026-12-01
 **Status:** Accepted (builds on ADR-153 and ADR-161)

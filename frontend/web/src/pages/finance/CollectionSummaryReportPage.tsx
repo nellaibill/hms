@@ -24,13 +24,18 @@ import {
   getDailyCollections,
   getHeadCollections,
   OP_ENCOUNTER_TYPES,
+  OP_REPORT_SUB_TABS,
+  OP_SUB_REPORTS,
+  opSubReportFilters,
   paymentsForEncounterTypes,
   ReportFilterBar,
+  SCAN_DOCTOR_LABEL,
   sumCollections,
   sumDailyCollections,
   useReportFilters,
   type CollectionSummaryData,
   type ExportFormatOption,
+  type OpReportKey,
   type ReportSection,
   useAccountsCategory,
 } from '@/features/reports';
@@ -41,15 +46,17 @@ function methodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method as PaymentMethod] ?? method;
 }
 
-function consultantName(consultantId: string | undefined): string {
-  return consultantId ? resolveRecordLabel('consultant', consultantId) : 'No consultant';
+function consultantName(row: { consultantId?: string; scanDoctor?: boolean }): string {
+  if (row.scanDoctor) return SCAN_DOCTOR_LABEL;
+  return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
 }
 
-/** Every section as plain rows, for CSV / Excel / PDF — the same figures the page shows. */
-function buildExportSections(data: CollectionSummaryData): ReportSection[] {
-  const heads = [...COLLECTION_HEADS, 'Other'] as const;
+/** Every section as plain rows, for CSV / Excel / PDF — the same figures and sections the page
+ * shows (a sub-report has no head columns or head-wise section, ADR-164). */
+function buildExportSections(data: CollectionSummaryData, { singleHead, showConsultants }: { singleHead: boolean; showConsultants: boolean }): ReportSection[] {
+  const heads = singleHead ? [] : ([...COLLECTION_HEADS, 'Other'] as const);
   const amounts = (t: { consultantAmount: number; hospitalAmount: number; collected: number }) => [t.consultantAmount, t.hospitalAmount, t.collected];
-  return [
+  const [dayWise, consultantSummary, headWise]: ReportSection[] = [
     {
       heading: 'Day-wise collection',
       headers: ['Date', ...heads, 'Consultant Amount', 'Hospital Amount', 'Total'],
@@ -67,22 +74,23 @@ function buildExportSections(data: CollectionSummaryData): ReportSection[] {
       ],
     },
     {
-      heading: 'Consultant summary (all heads)',
+      heading: singleHead ? 'Consultant summary' : 'Consultant summary (all heads)',
       headers: ['Consultant', 'Consultant Amount', 'Hospital Amount', 'Total'],
-      rows: [...data.consultants.map((row) => [consultantName(row.consultantId), ...amounts(row)]), ['All consultants', ...amounts(data.grandTotal)]],
+      rows: [...data.consultants.map((row) => [consultantName(row), ...amounts(row)]), ['All consultants', ...amounts(data.grandTotal)]],
     },
     {
       heading: 'Head-wise summary',
       headers: ['Head', 'Consultant', 'Consultant Amount', 'Hospital Amount', 'Total'],
       rows: [
         ...data.heads.flatMap((head) => [
-          ...head.consultants.map((row) => [head.billingType, consultantName(row.consultantId), ...amounts(row)]),
+          ...head.consultants.map((row) => [head.billingType, consultantName(row), ...amounts(row)]),
           [head.billingType, 'Subtotal', ...amounts(head.subtotal)],
         ]),
         ['Grand total (all heads)', '', ...amounts(data.grandTotal)],
       ],
     },
   ];
+  return [dayWise, ...(showConsultants ? [consultantSummary] : []), ...(singleHead ? [] : [headWise])];
 }
 
 /**
@@ -93,15 +101,24 @@ function buildExportSections(data: CollectionSummaryData): ReportSection[] {
  * by head, per consultant, and per head with its consultants, ending in a grand total. The
  * filter bar (consultant, department, billing type, search) narrows all three, and a column or
  * section the filters make repetitive is left out (ADR-126).
+ *
+ * OP's has OP Report's sub-reports (ADR-164): All Services, or one kind of service, picked and
+ * filtered the way OP Report's sub-report is (opSubReportFilters). A sub-report drops the head
+ * columns and the head-wise summary, which would repeat its one head; Injection, whose lines have
+ * no consultant, also drops the consultant summary. Every sub-report shares the stored filters.
  */
-export default function CollectionSummaryReportPage() {
+export default function CollectionSummaryReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
   const category = useAccountsCategory();
   const isOp = category.key === 'op';
+  const subReport = OP_SUB_REPORTS[subReportKey];
+  const singleHead = Boolean(subReport.billingType);
+  const subReportLabel = singleHead ? OP_REPORT_SUB_TABS.find((tab) => tab.key === subReportKey)?.label : undefined;
   // OP keeps the report's original title and remembered filters, so its printouts don't change.
-  const reportTitle = isOp ? 'Collection Summary' : `${category.shortLabel} Collection Summary`;
+  const reportTitle = subReportLabel ? `${subReportLabel} Collection Summary` : isOp ? 'Collection Summary' : `${category.shortLabel} Collection Summary`;
   const visitsLabel = isOp ? 'OP and Emergency visits' : 'IP, day care and observation visits';
   const encounterTypes = category.collectionEncounterTypes ?? OP_ENCOUNTER_TYPES;
-  const { range, filters, appliedRange, appliedFilters, setRange, setFilters, reset } = useReportFilters(isOp ? 'collection' : `collection-${category.key}`);
+  const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters(isOp ? 'collection' : `collection-${category.key}`);
+  const appliedFilters = useMemo(() => opSubReportFilters(subReport, storedFilters), [subReport, storedFilters]);
   const { data: payments, isPending, isError } = useCollectionsQuery(appliedRange);
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
@@ -138,7 +155,8 @@ export default function CollectionSummaryReportPage() {
   const singleDay = appliedRange.from === appliedRange.to;
   const singleConsultant = Boolean(appliedFilters.consultantId);
   const filterSummary = [
-    appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    // A sub-report's own type is in its title.
+    !singleHead && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
     appliedFilters.departmentId && `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
@@ -146,8 +164,9 @@ export default function CollectionSummaryReportPage() {
   const periodLine = [formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ');
 
   async function handleExport(format: ExportFormatOption) {
-    const filenameBase = `${isOp ? '' : `${category.key}-`}collection-summary_${appliedRange.from}_to_${appliedRange.to}`;
-    const sections = buildExportSections(data);
+    const fileStem = subReportLabel ? `${subReportLabel.toLowerCase()}-collection-summary` : 'collection-summary';
+    const filenameBase = `${isOp ? '' : `${category.key}-`}${fileStem}_${appliedRange.from}_to_${appliedRange.to}`;
+    const sections = buildExportSections(data, { singleHead, showConsultants: subReport.showConsultant });
     if (format === 'csv') exportReportToCsv(`${filenameBase}.csv`, sections);
     else if (format === 'excel') await exportReportToExcel(`${filenameBase}.xlsx`, sections);
     else exportReportToPdf(`${filenameBase}.pdf`, `${reportTitle} (${periodLine})`, sections);
@@ -162,10 +181,15 @@ export default function CollectionSummaryReportPage() {
 
   return (
     <div className="flex flex-1 flex-col">
+      {/* The banner names the account, as on OP Report (ADR-159/164); print and export keep the report's own title. */}
       <PageBanner
         icon={Banknote}
-        title={reportTitle}
-        subtitle={`Money received on ${visitsLabel} — by day, consultant and head, with the consultant's and the hospital's amount.`}
+        title={category.label}
+        subtitle={
+          singleHead
+            ? `${reportTitle}: money received for ${subReportLabel?.toLowerCase()} on ${visitsLabel}, by day${subReport.showConsultant ? ' and consultant' : ''}, with the consultant's and the hospital's amount.`
+            : `${reportTitle}: money received on ${visitsLabel}, by day, consultant and head, with the consultant's and the hospital's amount.`
+        }
         backTo="/finance/accounts"
         backLabel="Back to Accounts and Finance"
       />
@@ -180,6 +204,9 @@ export default function CollectionSummaryReportPage() {
             onRangeChange={setRange}
             onFiltersChange={setFilters}
             onReset={reset}
+            showBillingType={!singleHead}
+            showDepartment={subReport.showDepartment}
+            showConsultant={subReport.showConsultant}
             exportSlot={
               <>
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()} disabled={filteredRows.length === 0}>
@@ -215,7 +242,14 @@ export default function CollectionSummaryReportPage() {
           ) : filteredRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No money was received on {visitsLabel} for the current filters.</p>
           ) : (
-            <CollectionSummarySections data={data} variant="screen" singleDay={singleDay} singleConsultant={singleConsultant} />
+            <CollectionSummarySections
+              data={data}
+              variant="screen"
+              singleDay={singleDay}
+              singleConsultant={singleConsultant}
+              singleHead={singleHead}
+              showConsultants={subReport.showConsultant}
+            />
           )}
         </div>
       </div>
@@ -240,7 +274,14 @@ export default function CollectionSummaryReportPage() {
             </div>
           ))}
         </div>
-        <CollectionSummarySections data={data} variant="print" singleDay={singleDay} singleConsultant={singleConsultant} />
+        <CollectionSummarySections
+          data={data}
+          variant="print"
+          singleDay={singleDay}
+          singleConsultant={singleConsultant}
+          singleHead={singleHead}
+          showConsultants={subReport.showConsultant}
+        />
       </div>
     </div>
   );

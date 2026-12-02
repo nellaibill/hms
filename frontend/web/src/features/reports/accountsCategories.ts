@@ -48,8 +48,8 @@ export interface AccountsTab {
   report?: AccountsReport;
   /** Shows the pending approvals count on the tab. */
   pendingCount?: 'revert' | 'discount';
-  /** A second row of tabs under this one, each its own page (OP Report's and Profit Report's
-   * sub-reports, ADR-155/160). */
+  /** A second row of tabs under this one, each its own page (OP Report's, Profit Report's and OP
+   * Collection Summary's sub-reports, ADR-155/160/164). */
   subTabs?: readonly AccountsSubTab[];
   /** Shows profit (a profit or hospital share, a margin, a net): offered to the Super Admin's
    * sign-in only (ADR-157), on top of any Reports Visibility switch. */
@@ -124,10 +124,10 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       // Profit reports are the Super Admin's alone (ADR-157).
       { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense', showsProfit: true },
       { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
-      // Was "Day-wise Profit"; same address, with OP Report's sub-reports (ADR-160).
+      // Was "Day-wise Profit"; same address, with OP Report's sub-reports (ADR-160), laid out like OP Report (ADR-163).
       { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Profit Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
-      // Money received by payment date (ADR-125) — always shows, like OP Report.
-      { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary' },
+      // Money received by payment date (ADR-125) — always shows, like OP Report, with its sub-reports (ADR-164).
+      { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary', subTabs: OP_REPORT_SUB_TABS },
       { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },
     ],
   },
