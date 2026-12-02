@@ -52,6 +52,7 @@ import { tabErrorMessages } from '../formErrorSummary';
 import { offlineAdChannelLabel, onlineAdChannelLabel } from '../arrivalChannelLabel';
 import { humanize } from '../humanize';
 import { maritalStatusLabel } from '../maritalStatusLabel';
+import { withNameCase } from '../nameCase';
 import { titleLabel } from '../titleLabel';
 import { isCompletePhone, samePhonePatientsQueryOptions } from '../samePhonePatients';
 
@@ -614,7 +615,7 @@ export function PatientRegistrationForm({
               error={errors.firstName?.message}
               className="flex min-w-[160px] flex-1 flex-col gap-1"
             >
-              <Input id="firstName" {...register('firstName')} />
+              <Input id="firstName" {...withNameCase(register('firstName'))} />
             </Field>
             <Field
               label={labelFor('Last name', 'lastName')}
@@ -622,7 +623,7 @@ export function PatientRegistrationForm({
               error={errors.lastName?.message}
               className="flex min-w-[160px] flex-1 flex-col gap-1"
             >
-              <Input id="lastName" {...register('lastName')} />
+              <Input id="lastName" {...withNameCase(register('lastName'))} />
             </Field>
             <Field label="Date of birth" htmlFor="dateOfBirth" error={errors.dateOfBirth?.message} className="flex w-full flex-col gap-1 sm:w-48">
               <Input id="dateOfBirth" type="date" {...dateOfBirthInputBounds()} {...register('dateOfBirth')} />

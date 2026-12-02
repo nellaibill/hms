@@ -37,6 +37,40 @@ _To be documented._
 
 ## Decisions
 
+### ADR-171: OP Report lists its services head by head, with subtotals and a totals bar
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-165's order for OP Report's All Services)
+
+**Context**
+OP Report's All Services listed every billed line latest first (ADR-165), so a visit's consultation, scans, procedures, injections and lab tests were mixed together. The user asked for the doctors to read it head by head in a fixed order (Consultation, Radiology, Procedure, Injection, Lab), with a subtotal for each head and a final total. They also asked for the total to stay easy to see while moving through the pages.
+
+**Decision**
+- **Head order.** With more than one kind of service in view (All Services, no Billing Type picked), the lines are grouped by their Type in `OP_REPORT_HEAD_ORDER`: Consultation, Radiology, Procedure, Injection, Lab (`groupProfitRowsByHead`). Any other head (File) comes after them. Each head keeps the lines latest first.
+- **On screen.** Each head starts with a heading row (name and line count, "continued from the previous page" when it runs over a page break) and ends with a subtotal row: Charge, Consultant Cost, Hospital Cost and Discount, under the same columns as the lines. Consultant Cost reads "—" for Radiology, Injection and Lab, whose lines pay no consultant's share, as their lines do. The last page ends with a Grand total row. Paging stays at 10 lines.
+- **Totals bar.** `ProfitTotalsBar` stays at the foot of the screen while the table is scrolled or paged. It shows each head's charge and the grand total with its Consultant Cost, Hospital Cost and Discount. A head's button goes to the page where that head starts. A sub-report, or All Services with one Billing Type picked, shows only the grand total.
+- **Print and export.** The printout and the CSV, Excel and PDF files follow the same order, with a subtotal line after each head and a Grand total line at the end. A single-type report's export gains a Total line.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- OP Report's sub-reports keep their latest-first list, now with the totals bar and a total row.
+- Profit Report, Day-wise Profit and Lab Accounts' reports share the table, print and export components but don't pass the new options, so they are unchanged.
+
+### ADR-170: A patient's first and last name start with a capital, the rest small
+**Date:** 2026-12-02
+**Status:** Accepted
+
+**Context**
+Front-desk staff type names in any case ("kalaiselvi", "KALAISELVI"), so the same patient list, bills and printouts mixed all-caps, lower-case and proper names. The user asked that whatever is typed, the first letter becomes a capital and the rest small, on Patient Registration and Edit Patient, as a UI fix.
+
+**Decision**
+- **As it's typed.** `withNameCase(register(...))` (`features/patients/nameCase.ts`) reformats the First name and Last name inputs on every change and when the field is left: "kALAISELVI" → "Kalaiselvi".
+- **Each word.** A new word starts after a space, a dot, a hyphen or an apostrophe, so initials and two-part names read right: "s.KARTHIKEYAN" → "S.Karthikeyan", "mary ann" → "Mary Ann".
+- **The caret stays put.** The length never changes, so a letter fixed mid-word doesn't throw the cursor to the end. While an IME or a phone keyboard is still composing a word the text is left alone; leaving the field catches it. Tamil script has no case and passes through unchanged.
+
+**Consequences**
+- Frontend only: no API change, migration or data fix. Names already saved keep their case until someone edits that field on Edit Patient.
+- A name that needs a capital inside a word (McDonald) can't be typed that way.
+
 ### ADR-169: A procedure has a doctor's share, as a scan has
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-124 and ADR-140 for procedures; builds on ADR-153 and ADR-161)
