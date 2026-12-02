@@ -92,7 +92,7 @@ const TABS: TabSpec[] = [
   {
     key: 'injections',
     label: 'Injections & files',
-    rule: 'Profit = Price − Cost, as the Diagnostic Test master holds it.',
+    rule: 'Profit = Price − Doctor’s share − Running cost. Only an injection can have a doctor’s share; most have none.',
     variant: 'master',
     grouped: true,
     add: { label: 'Add injection or file', path: '/admin/masters/diagnosticTest/new', permission: 'identity-administration.create' },

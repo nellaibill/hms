@@ -56,11 +56,21 @@ public class DiagnosticTestDoctorChargeTests
         dressing.DoctorCharge.Should().Be(100m);
     }
 
+    // ADR-172: an injection keeps a doctor's share too (Intra-articular: ₹1,000).
+    [Fact]
+    public void SetDoctorCharge_OnAnInjection_KeepsTheShare()
+    {
+        var injection = DiagnosticTest.Create("Injections - Intra-articular / Specific Sites", DiagnosticTestServiceType.Injection, "Injection Charges", 1500m, 100m, false, null, true, null);
+
+        injection.SetDoctorCharge(1000m);
+
+        injection.DoctorCharge.Should().Be(1000m);
+    }
+
     [Theory]
-    [InlineData(DiagnosticTestServiceType.Injection)]
     [InlineData(DiagnosticTestServiceType.Laboratory)]
     [InlineData(DiagnosticTestServiceType.File)]
-    public void SetDoctorCharge_OnAnythingButAProcedure_IsZero(DiagnosticTestServiceType serviceType)
+    public void SetDoctorCharge_OnALabTestOrFile_IsZero(DiagnosticTestServiceType serviceType)
     {
         var test = DiagnosticTest.Create("Injections - Direct IV", serviceType, null, 500m, 200m, false, null, true, null);
 

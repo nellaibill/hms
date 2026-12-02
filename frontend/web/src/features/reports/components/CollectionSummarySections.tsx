@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import {
   COLLECTION_HEADS,
-  SCAN_DOCTOR_LABEL,
+  PERFORMING_DOCTOR_LABELS,
   type CollectionHead,
   type CollectionTotals,
   type ConsultantCollectionRow,
@@ -70,13 +70,13 @@ const STYLES = {
   },
 } as const;
 
-function consultantName(row: Pick<ConsultantCollectionRow, 'consultantId' | 'scanDoctor'>): string {
-  if (row.scanDoctor) return SCAN_DOCTOR_LABEL;
+function consultantName(row: Pick<ConsultantCollectionRow, 'consultantId' | 'performingDoctor'>): string {
+  if (row.performingDoctor) return PERFORMING_DOCTOR_LABELS[row.performingDoctor];
   return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
 }
 
-function consultantKey(row: Pick<ConsultantCollectionRow, 'consultantId' | 'scanDoctor'>): string {
-  return row.scanDoctor ? 'scan-doctor' : (row.consultantId ?? 'none');
+function consultantKey(row: Pick<ConsultantCollectionRow, 'consultantId' | 'performingDoctor'>): string {
+  return row.performingDoctor ? `${row.performingDoctor}-doctor` : (row.consultantId ?? 'none');
 }
 
 /**

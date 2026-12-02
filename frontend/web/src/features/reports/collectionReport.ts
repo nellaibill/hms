@@ -24,14 +24,18 @@ export interface CollectionReportRow {
   consultantAmount: number | null;
   /** amount − consultantAmount; null whenever consultantAmount is. */
   hospitalAmount: number | null;
-  /** The scan doctor's part of a scan payment (ADR-167): all of `amount` is the doctor's, shown
-   * on the "Scan doctor" row rather than under the billed (usually referring) consultant. */
-  scanDoctor?: boolean;
+  /** The doctor's part of a scan (ADR-167) or injection (ADR-172) payment: all of `amount` is the
+   * doctor's, shown on the "Scan doctor" or "Injection doctor" row rather than under the billed
+   * consultant (for a scan usually the referring one; an injection has none). */
+  performingDoctor?: PerformingDoctor;
 }
 
-/** The Collection Summary's name for whoever does or reports a scan (ADR-167). A bill line doesn't
- * record who that is, and it is usually not the billed consultant, who referred the patient. */
-export const SCAN_DOCTOR_LABEL = 'Scan doctor';
+/** Whose doctor's share a Collection Summary row holds when the bill line doesn't name that
+ * doctor: whoever does or reports a scan (ADR-167), or gives an injection (ADR-172). */
+export type PerformingDoctor = 'scan' | 'injection';
+
+/** The Collection Summary's name for each such doctor. */
+export const PERFORMING_DOCTOR_LABELS: Record<PerformingDoctor, string> = { scan: 'Scan doctor', injection: 'Injection doctor' };
 
 /** The Collection Summary's day-wise columns, in OP Report's sub-menu order with Lab last
  * (ADR-159/164); every other billing type falls under "Other". */
@@ -54,8 +58,9 @@ export function paymentsForEncounterTypes(payments: CollectionPayment[], encount
  * the line's cost is the consultant's — on a procedure billed with a doctor's charge, just that
  * charge (ADR-161) — and the rest the hospital's. A part-payment takes the same share of
  * each, so the consultant's and hospital's amounts always add up to what was collected. A
- * Laboratory, Radiology, Injection or File line pays the consultant nothing (ADR-141/166): all
- * of it is the hospital's. */
+ * Laboratory, Radiology, Injection or File line pays the billed consultant nothing
+ * (ADR-141/166): all of it is the hospital's, except a scan's or an injection's doctor's share,
+ * which is its own row (ADR-167/172). */
 export function getCollectionRows(payments: CollectionPayment[]): CollectionReportRow[] {
   return payments.flatMap((payment): CollectionReportRow[] => {
     const { item } = payment;
@@ -80,17 +85,24 @@ export function getCollectionRows(payments: CollectionPayment[]): CollectionRepo
     // collected there is nothing to split, so the doctor's part is 0, not a division by 0.
     const partOfPayment = (lineShare: number) => (item.total > 0 ? roundToPaise((payment.amount * lineShare) / item.total) : 0);
 
-    if (item.billingType === 'Radiology') {
-      // ADR-167: the scan's doctor's share is the doctor's, as on OP Report (ADR-166), but not the
-      // billed consultant's (ADR-141) — so it becomes its own row, on the "Scan doctor" line, and
-      // the rest stays the hospital's under the billed consultant. Unknown until the scan is costed.
-      const split = resolveItemCostSplit(item);
-      if (!split) return [row];
+    const performingDoctor: PerformingDoctor | undefined =
+      item.billingType === 'Radiology' ? 'scan' : item.billingType === 'Injection' ? 'injection' : undefined;
+    // ADR-167/172: a scan's or an injection's doctor's share is the doctor's, as on OP Report
+    // (ADR-166), but not the billed consultant's (ADR-141; an injection has none) — so it becomes
+    // its own row, on the "Scan doctor" or "Injection doctor" line, and the rest stays the
+    // hospital's under the billed consultant. A scan's split is unknown until it is costed; an
+    // injection with no cost set is all the hospital's (ADR-166), as below.
+    const split = performingDoctor ? resolveItemCostSplit(item) : null;
+    if (performingDoctor === 'scan' && !split) return [row];
+    if (performingDoctor && split) {
       const doctorPart = partOfPayment(split.doctorShare * item.quantity);
       const hospitalPart = roundToPaise(payment.amount - doctorPart);
       const hospitalRow = { ...row, amount: hospitalPart, consultantAmount: 0, hospitalAmount: hospitalPart };
       if (doctorPart === 0) return [hospitalRow];
-      return [hospitalRow, { ...row, id: `${row.id}-scan-doctor`, amount: doctorPart, consultantAmount: doctorPart, hospitalAmount: 0, scanDoctor: true }];
+      return [
+        hospitalRow,
+        { ...row, id: `${row.id}-${performingDoctor}-doctor`, amount: doctorPart, consultantAmount: doctorPart, hospitalAmount: 0, performingDoctor },
+      ];
     }
 
     // The consultant's share: the line's cost, or a procedure's doctor's charge (ADR-161).
@@ -114,8 +126,8 @@ export interface CollectionTotals {
 }
 
 export function sumCollections(rows: CollectionReportRow[]): CollectionTotals {
-  // A scan payment's doctor's part is a second row (ADR-167), not a second payment.
-  const payments = rows.filter((row) => !row.scanDoctor).length;
+  // A scan's or injection's doctor's part is a second row (ADR-167/172), not a second payment.
+  const payments = rows.filter((row) => !row.performingDoctor).length;
   const totals: CollectionTotals = { collected: 0, consultantAmount: 0, hospitalAmount: 0, collectedWithUnknownCost: 0, payments, bills: new Set(rows.map((row) => row.invoiceId)).size };
   for (const row of rows) {
     totals.collected += row.amount;
@@ -197,24 +209,32 @@ export function sumDailyCollections(days: DailyCollectionRow[]): Omit<DailyColle
  * for lines billed without one (Injection, File). */
 export interface ConsultantCollectionRow extends CollectionTotals {
   consultantId?: string;
-  /** The "Scan doctor" row: scan doctors' shares (ADR-167). */
-  scanDoctor?: boolean;
+  /** The "Scan doctor" or "Injection doctor" row: those doctors' shares (ADR-167/172). */
+  performingDoctor?: PerformingDoctor;
 }
 
-const SCAN_DOCTOR_KEY = '#scan-doctor';
+const performingDoctorKey = (doctor: PerformingDoctor) => `#${doctor}-doctor`;
+const PERFORMING_DOCTOR_BY_KEY = new Map<string, PerformingDoctor>(
+  (Object.keys(PERFORMING_DOCTOR_LABELS) as PerformingDoctor[]).map((doctor) => [performingDoctorKey(doctor), doctor]),
+);
 
 /** Rows grouped by billed consultant, largest collection first; a scan's doctor's part on its own
- * "Scan doctor" row (ADR-167); the no-consultant row last. */
+ * "Scan doctor" row (ADR-167) and an injection's on an "Injection doctor" row (ADR-172); the
+ * no-consultant row last. */
 export function getConsultantCollections(rows: CollectionReportRow[]): ConsultantCollectionRow[] {
   const byConsultant = new Map<string, CollectionReportRow[]>();
   for (const row of rows) {
-    const key = row.scanDoctor ? SCAN_DOCTOR_KEY : (row.billedConsultantId ?? '');
+    const key = row.performingDoctor ? performingDoctorKey(row.performingDoctor) : (row.billedConsultantId ?? '');
     byConsultant.set(key, [...(byConsultant.get(key) ?? []), row]);
   }
-  // Consultants first, then the Scan doctor row (ADR-167), then lines with no consultant.
-  const rank = (row: ConsultantCollectionRow) => (row.scanDoctor ? 1 : row.consultantId ? 0 : 2);
+  // Consultants first, then the Scan doctor and Injection doctor rows (ADR-167/172), then lines
+  // with no consultant.
+  const rank = (row: ConsultantCollectionRow) => (row.performingDoctor ? 1 : row.consultantId ? 0 : 2);
   return [...byConsultant]
-    .map(([key, group]): ConsultantCollectionRow => (key === SCAN_DOCTOR_KEY ? { scanDoctor: true, ...sumCollections(group) } : { consultantId: key || undefined, ...sumCollections(group) }))
+    .map(([key, group]): ConsultantCollectionRow => {
+      const performingDoctor = PERFORMING_DOCTOR_BY_KEY.get(key);
+      return performingDoctor ? { performingDoctor, ...sumCollections(group) } : { consultantId: key || undefined, ...sumCollections(group) };
+    })
     .sort((a, b) => rank(a) - rank(b) || b.collected - a.collected);
 }
 

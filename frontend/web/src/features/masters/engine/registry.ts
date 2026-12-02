@@ -135,11 +135,11 @@ export function resolveRecordCostPrice(entityKey: string, id: string | undefined
 }
 
 /**
- * A procedure's cost from the Diagnostic Test master (ADR-169): its doctor's share and the
- * hospital's running cost, as LineCostRules.Procedure splits them. Null when the record hasn't
- * been resolved yet, or when neither part is set ("not yet costed").
+ * A procedure's (ADR-169) or an injection's (ADR-172) cost from the Diagnostic Test master: its
+ * doctor's share and the hospital's running cost, as LineCostRules.Procedure/Injection split them.
+ * Null when the record hasn't been resolved yet, or when neither part is set ("not yet costed").
  */
-export function resolveProcedureCost(id: string | undefined | null): { doctorShare: number; runningCost: number } | null {
+export function resolveDiagnosticTestCost(id: string | undefined | null): { doctorShare: number; runningCost: number } | null {
   if (!id) return null;
   const record = referenceCache.get('diagnosticTest')?.get(id);
   if (!record) return null;

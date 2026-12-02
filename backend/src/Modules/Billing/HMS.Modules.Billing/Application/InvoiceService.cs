@@ -418,7 +418,9 @@ internal class InvoiceService : IInvoiceService
                         => LineCostRules.LabTest(await ServiceAsync(serviceId)),
                     BillingType.Procedure when serviceId != Guid.Empty
                         => LineCostRules.Procedure(await TestAsync(serviceId), doctorCharges[index]),
-                    BillingType.Injection or BillingType.File when serviceId != Guid.Empty
+                    BillingType.Injection when serviceId != Guid.Empty
+                        => LineCostRules.Injection(await TestAsync(serviceId)),
+                    BillingType.File when serviceId != Guid.Empty
                         => LineCostRules.CostPrice((await TestAsync(serviceId))?.CostPrice),
                     _ => null,
                 };

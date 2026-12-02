@@ -114,6 +114,22 @@ internal static class LineCostRules
         return doctorShare <= 0 && runningCost <= 0 ? null : new LineCost(doctorShare + runningCost, doctorShare);
     }
 
+    /// <summary>An injection (ADR-172): its doctor's share plus its running cost, the share being
+    /// the doctor's part, as a procedure's is (ADR-169). Most injections have no share, so their
+    /// whole cost is the hospital's running cost (ADR-166). Unknown when the injection can't be
+    /// found or neither part is costed.</summary>
+    public static LineCost? Injection(DiagnosticTestResponse? injection)
+    {
+        if (injection is null)
+        {
+            return null;
+        }
+
+        var doctorShare = injection.DoctorCharge;
+        var runningCost = injection.CostPrice;
+        return doctorShare <= 0 && runningCost <= 0 ? null : new LineCost(doctorShare + runningCost, doctorShare);
+    }
+
     /// <summary>An "Others - Specify" item (ADR-162): the running cost entered, plus the doctor's
     /// charge entered for a procedure or scan, which is the doctor's share inside the cost. An
     /// injection has no doctor's charge: its whole cost is the running cost, as an injection's

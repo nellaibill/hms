@@ -74,7 +74,8 @@ internal class InvoiceLineItem : Entity
 
     /// <summary>The doctor's share inside <see cref="UnitCost"/>; the rest of
     /// <see cref="UnitCost"/> is the hospital's running cost. A scan's (ADR-153), bedside doctor's
-    /// share included, or a procedure's <see cref="DoctorCharge"/> (ADR-161). Null on every other
+    /// share included, a procedure's <see cref="DoctorCharge"/> (ADR-161) or doctor's share (ADR-169),
+    /// or an injection's doctor's share (ADR-172). Null on every other
     /// line, and whenever <see cref="UnitCost"/> is null.</summary>
     public decimal? UnitDoctorShare { get; private set; }
 
@@ -185,7 +186,7 @@ internal class InvoiceLineItem : Entity
         item.BedsideAmount = isBedside ? bedsideAmount : null;
         item.BedsideDoctorCharge = isBedside ? bedsideDoctorCharge : null;
         item.UnitCost = unitCost;
-        item.UnitDoctorShare = unitCost is null || billingType is not (BillingType.Radiology or BillingType.Procedure) ? null : unitDoctorShare;
+        item.UnitDoctorShare = unitCost is null || billingType is not (BillingType.Radiology or BillingType.Procedure or BillingType.Injection) ? null : unitDoctorShare;
         // A procedure's (ADR-161), or an "Others" scan's (ADR-162).
         item.DoctorCharge = billingType is BillingType.Procedure or BillingType.Radiology ? doctorCharge : null;
         item.CustomServiceName = string.IsNullOrWhiteSpace(customServiceName) ? null : customServiceName.Trim();
