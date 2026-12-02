@@ -31,6 +31,17 @@ export const diagnosticTestConfig: MasterEntityConfig = {
     { key: 'category', label: 'Category', type: 'text', placeholder: 'e.g. Haematology, Cardiology, Package', helpText: 'Informational grouping only (Haematology, Biochemistry, Package, etc.).' },
     { key: 'price', label: 'Price (₹)', type: 'decimal', required: true, min: 0, step: 1 },
     {
+      key: 'doctorCharge',
+      label: "Doctor's share (₹)",
+      type: 'decimal',
+      min: 0,
+      step: 1,
+      defaultValue: 0,
+      showInTable: false,
+      helpText:
+        "Procedures only (ADR-169): the doctor's part of the price; the Running Cost is then the hospital's. Not used when the doctor's charge is entered at billing.",
+    },
+    {
       key: 'costPrice',
       label: 'Running Cost (₹)',
       type: 'decimal',
@@ -70,7 +81,8 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       // actively misleading, so those render as "Not costed" instead of a number.
       render: (record) => {
         const price = Number(record.price ?? 0);
-        const costPrice = Number(record.costPrice ?? 0);
+        // ADR-169: a procedure's doctor's share is part of its cost too.
+        const costPrice = Number(record.costPrice ?? 0) + Number(record.doctorCharge ?? 0);
         if (costPrice <= 0) return 'Not costed';
         const margin = price - costPrice;
         const marginPercent = price > 0 ? (margin / price) * 100 : 0;

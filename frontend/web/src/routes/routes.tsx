@@ -163,6 +163,7 @@ const DiagnosticServiceEditPage = lazy(() => import('../pages/diagnostics/Diagno
 const DiagnosticPackageCreatePage = lazy(() => import('../pages/diagnostics/DiagnosticPackageCreatePage'));
 const LabPackageDetailPage = lazy(() => import('../pages/diagnostics/LabPackageDetailPage'));
 const PriceListPage = lazy(() => import('../pages/diagnostics/PriceListPage'));
+const ProcedureFormPage = lazy(() => import('../pages/diagnostics/ProcedureFormPage'));
 const LabDashboardPage = lazy(() => import('../pages/diagnostics/LabDashboardPage'));
 const LabWorklistPage = lazy(() => import('../pages/diagnostics/LabWorklistPage'));
 const LabOrderDetailPage = lazy(() => import('../pages/diagnostics/LabOrderDetailPage'));
@@ -684,6 +685,10 @@ const diagnosticsRoutes = [
           { path: 'diagnostics/lab/packages', element: <Navigate to="/diagnostics/price-list?tab=packages" replace /> },
           { path: 'diagnostics/lab/packages/new', element: withSuspense(<DiagnosticPackageCreatePage />) },
           { path: 'diagnostics/lab/packages/:id', element: withSuspense(<LabPackageDetailPage />) },
+          // ADR-169: a procedure's own screen (doctor's share, running cost, profit), from the
+          // Price List's Procedures tab.
+          { path: 'diagnostics/procedures/new', element: withSuspense(<ProcedureFormPage mode="create" />) },
+          { path: 'diagnostics/procedures/:id/edit', element: withSuspense(<ProcedureFormPage mode="edit" />) },
           // ADR-140: every billable service's price and profit, in one place — the Super Admin's
           // alone, like every other profit figure (ADR-157).
           { element: <RequireSuperAdminRoute />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },

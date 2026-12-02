@@ -20,6 +20,7 @@ export * from './components/AccountsNavTabs';
 export * from './components/ReportSummaryCards';
 export * from './components/RequireAccountsReportRoute';
 export * from './useAccountsReportVisibility';
+export * from './chargeStyle';
 export * from './collectionReport';
 export * from './exportUtils';
 export * from './incomeExpenseReport';

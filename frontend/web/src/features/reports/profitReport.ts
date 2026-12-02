@@ -134,6 +134,9 @@ export interface OpSubReport {
   showDepartment: boolean;
   /** Injection lines have no consultant. */
   showConsultant: boolean;
+  /** Collection Summary leaves its Consultant Amount out: Lab pays no consultant anything
+   * (ADR-168), so the column would only ever read ₹0. */
+  hideConsultantAmount?: boolean;
 }
 
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
@@ -168,6 +171,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     hideCost: true,
     showDepartment: false,
     showConsultant: true,
+    hideConsultantAmount: true,
   },
   radiology: {
     title: 'Radiology OP Report',
@@ -220,10 +224,11 @@ export function hasConsultantShare(billingType: string): boolean {
   return !NO_CONSULTANT_SHARE.includes(billingType);
 }
 
-/** The consultant's share of a row's cost: the whole cost of a consultation or procedure line —
- * except a procedure billed with a doctor's charge (ADR-161), whose share is that charge alone,
- * the rest of its cost being the hospital's running cost. 0 for a lab, radiology, injection or
- * file line (ADR-141/166); null when the cost isn't known. */
+/** The consultant's share of a row's cost: the whole cost of a consultation line, and of a
+ * procedure line billed before ADR-169 — except a procedure billed with a doctor's charge
+ * (ADR-161) or with a doctor's share (ADR-169), whose share is that amount alone, the rest of its
+ * cost being the hospital's running cost. 0 for a lab, radiology, injection or file line
+ * (ADR-141/166); null when the cost isn't known. */
 export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
   if (row.cost === null) return null;
   if (!hasConsultantShare(row.billingType)) return 0;
@@ -231,12 +236,16 @@ export function consultantShareOf(row: Pick<ProfitReportRow, 'billingType' | 'co
 }
 
 /** The consultant's share of a bill line, as consultantShareOf works it out for a report row:
- * the doctor's charge on a procedure billed with one (ADR-161), else the line's cost after its
- * discount (resolveLineCost). 0 for a lab, radiology, injection or file line (an "Others"
- * injection's too, ADR-162/166); null when the cost isn't known. */
+ * the doctor's charge or doctor's share on a procedure (ADR-161, ADR-169; resolveItemCostSplit),
+ * else the line's cost after its discount (resolveLineCost). 0 for a lab, radiology, injection or
+ * file line (an "Others" injection's too, ADR-162/166); null when the cost isn't known. */
 export function resolveLineConsultantShare(item: BillingItem): number | null {
   if (!hasConsultantShare(item.billingType)) return 0;
   if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') return item.doctorCharge * item.quantity;
+  if (item.billingType === 'Procedure') {
+    const split = resolveItemCostSplit(item);
+    if (split) return split.doctorShare * item.quantity;
+  }
   return resolveLineCost(item).cost;
 }
 

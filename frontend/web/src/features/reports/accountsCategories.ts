@@ -123,7 +123,9 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'discountRequests', path: 'discount-requests', label: 'Discount Requests', pendingCount: 'discount', report: 'discountRequests' },
       // Profit reports are the Super Admin's alone (ADR-157).
       { id: 'incomeExpense', path: 'reports', label: 'Income & Expense', report: 'incomeExpense', showsProfit: true },
-      { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
+      // OP Report shows no profit since ADR-166 (Hospital Cost = billed − doctor's part, the same
+      // split as Collection Summary), so the front desk sees it too (ADR-168).
+      { id: 'opReport', path: 'reports/profit', label: 'OP Report', subTabs: OP_REPORT_SUB_TABS },
       // Was "Day-wise Profit"; same address, with OP Report's sub-reports (ADR-160), laid out like OP Report (ADR-163).
       { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Profit Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
       // Money received by payment date (ADR-125) — always shows, like OP Report, with its sub-reports (ADR-164).

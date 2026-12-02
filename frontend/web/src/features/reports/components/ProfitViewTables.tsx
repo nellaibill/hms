@@ -4,6 +4,7 @@ import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
+import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import type { ProfitReportRow } from '../profitReport';
 import {
   lineProfitSplit,
@@ -84,7 +85,7 @@ function FigureCells({
   const costed = !(figures.notCostedRevenue > 0 && figures.notCostedRevenue >= figures.revenue);
   return (
     <>
-      <td className={cn(s.td, RIGHT, className)}>{formatCurrency(figures.charge)}</td>
+      <td className={cn(s.td, RIGHT, className, variant === 'screen' && CHARGE_TEXT_CLASS)}>{formatCurrency(figures.charge)}</td>
       <td className={cn(s.td, RIGHT, className)}>{discountText(figures.discount)}</td>
       <td className={cn(s.td, RIGHT, className)}>
         {costed ? formatCurrency(figures.hospitalShare) : '—'}
@@ -262,7 +263,7 @@ export function ProfitLinesTable({ rows, hidden, variant, total }: ProfitLinesTa
                   </td>
                 )}
                 <td className={cn(s.td, RIGHT, s.muted)}>{row.quantity}</td>
-                <td className={cn(s.td, RIGHT, s.muted)}>{formatCurrency(row.charge)}</td>
+                <td className={cn(s.td, RIGHT, screen && CHARGE_TEXT_CLASS)}>{formatCurrency(row.charge)}</td>
                 <td
                   className={cn(
                     s.td,

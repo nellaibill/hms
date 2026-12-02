@@ -37,6 +37,57 @@ _To be documented._
 
 ## Decisions
 
+### ADR-169: A procedure has a doctor's share, as a scan has
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-124 and ADR-140 for procedures; builds on ADR-153 and ADR-161)
+
+**Context**
+The tariff sheet gives every procedure a doctor's charge and a hospital running cost (Dressing - Minor: price ₹200, doctor ₹100, running ₹50, profit ₹50). The app kept the two added together in one "Running Cost" field (₹150). The reports counted that whole figure as the consultant's share (ADR-124), but the Price List showed it as running cost, so the profit it showed was wrong. The user asked for the procedure screen (Price List → Procedures → Edit) to have a Doctor's share like Radiology's.
+
+**Decision**
+- **Masters.** `DiagnosticTest.DoctorCharge` is the doctor's share of a procedure's price, so profit = price − doctor's share − running cost (`CostPrice`).
+  - It is kept only on a procedure. Any other type gets 0.
+  - A procedure whose doctor's charge is entered at billing (ADR-161) also gets 0. The two are either/or.
+  - The request's `DoctorCharge` is optional. On an update, leaving it out keeps the saved share.
+- **Its own screen.** Procedures are added and edited at `/diagnostics/procedures/new` and `/diagnostics/procedures/{id}/edit`, laid out like a radiology service:
+  - On the left, the details (name, section, status, list order) and the "Doctor's charge entered at billing" switch.
+  - On the right, "Standard rate and profit": Price, Doctor's share and Running cost, with the worked-out profit (Super Admin only, ADR-157).
+  - Turning on "at billing" hides the Doctor's share.
+  - It saves through the Masters API with the same permissions as before (`identity-administration.create/edit`).
+  - Injections and files still open the Masters form, which also has the Doctor's share field.
+- **Price List.** The Procedures tab shows Doctor's share and Running cost columns, as Radiology does. A procedure charged at billing shows "At billing" in place of a share.
+- **Bills.** A procedure line stores its cost at billing time (ADR-153, `LineCostRules.Procedure`): unit cost = doctor's share + running cost, and `UnitDoctorShare` = the doctor's share. Neither part costed means "not yet costed". A charge entered at billing works as before.
+- **Reports.** A procedure's consultant share is its doctor's share (`resolveItemCostSplit`, `consultantShareOf`, `resolveLineConsultantShare`), and the running cost is the hospital's. This applies to OP Report, Profit Report and the Collection Summary.
+  - A procedure line billed before this change kept its cost with no doctor's share. Its whole cost stays the consultant's share, as it was reported then.
+
+**Consequences**
+- **Migration.** Masters `AddDiagnosticTestDoctorCharge` adds `doctor_charge`.
+  - It moves each existing procedure's cost into its doctor's share, and the running cost starts at 0. That is how the reports already counted the cost, so no report changes until a hospital splits it.
+  - Procedures charged at billing are left alone.
+  - Down adds the share back into the cost.
+- **LHS.** `scripts/data-fixes/2026-12-02-lhs-procedure-doctor-share.sql` splits the sheet's 46 procedures into doctor's share and running cost.
+  - It only touches a procedure whose price and combined cost still match the sheet. Prices don't change.
+  - A dry run on local hms_lhs, rolled back, matched all 46 with none left over.
+- **Profit is unchanged; the consultant's share is smaller.** After the split, a procedure's consultant share in OP Report and the Collection Summary drops to the sheet's doctor's charge (Dressing - Minor: ₹150 → ₹100). The hospital keeps the running cost. Profit Report shows the running cost on procedures.
+- Run Migrate (Masters) after deploying, then the LHS script.
+
+### ADR-168: OP Report for the front desk, charges in blue, no Consultant Amount on Lab collections
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-157 for OP Report; builds on ADR-164/166)
+
+**Context**
+The user asked for three things while reviewing OP Accounts. First, the receptionist should see OP Report too. ADR-157 kept it for the Super Admin because its Hospital Cost used to take the running cost off, which made it profit. Since ADR-166 it no longer does: Hospital Cost is what was billed less the doctor's part. That is the same split the Collection Summary shows, and the Collection Summary was already open to everyone. Second, the charge should be shown in blue in every report. Third, the Lab Collection Summary showed a Consultant Amount column, cards and summaries that only ever read ₹0, because lab pays no consultant (ADR-141).
+
+**Decision**
+- **OP Report is no longer a profit tab.** Its `showsProfit` flag is dropped, so anyone who can open OP Accounts is offered it, with every sub-report. Its Reports Visibility rules are unchanged (it never had a switch). Income & Expense, Profit Report, Consultant, and Lab Accounts' Laboratory and Radiology stay Super Admin only (ADR-157).
+- **What was charged is blue** (`CHARGE_TEXT_CLASS`, a fixed `text-blue-600` / `dark:text-blue-400` rather than a theme token). This covers the Charge column of OP Report, its sub-reports and Lab Accounts' reports; OP Report's Total Charge card; Profit Report's Charge columns and its Amount tile; and the Collection Summary's Total column and Total Collected card. It applies on screen only. Printouts stay black, as their profit colours already do.
+- **Lab's Collection Summary has no Consultant Amount** (`OpSubReport.hideConsultantAmount`). The column is dropped from every section, along with its card (three cards instead of four), the page subtitle wording and the CSV/Excel/PDF export. The consultant summary stays, showing Hospital Amount and Total per referring consultant.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- OP Report and its export show the consultant's and the hospital's share to the front desk. That is the same information as the Collection Summary, and no profit or running cost.
+- Injection's Collection Summary still shows a Consultant Amount column (always ₹0 since ADR-166). The user asked about Lab only.
+
 ### ADR-167: The Collection Summary pays a scan's doctor's share to a "Scan doctor" row
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-125/141 for scans; builds on ADR-166)

@@ -18,6 +18,7 @@ internal static class DiagnosticTestMappingExtensions
         IsActive = diagnosticTest.IsActive,
         SortOrder = diagnosticTest.SortOrder,
         DoctorChargeAtBilling = diagnosticTest.DoctorChargeAtBilling,
+        DoctorCharge = diagnosticTest.DoctorCharge,
         CreatedAt = diagnosticTest.CreatedAt,
         UpdatedAt = diagnosticTest.UpdatedAt,
     };

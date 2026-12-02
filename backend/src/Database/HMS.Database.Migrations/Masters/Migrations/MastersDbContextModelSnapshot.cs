@@ -1380,6 +1380,12 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("deleted_by");
 
+                    b.Property<decimal>("DoctorCharge")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(10,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("doctor_charge");
+
                     b.Property<bool>("DoctorChargeAtBilling")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

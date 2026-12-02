@@ -143,20 +143,33 @@ public class LineCostRulesTests
         invoice.Items.Select(i => (i.UnitCost, i.UnitDoctorShare)).Should().Equal((400m, null), (450m, 300m), (null, null));
     }
 
+    private static DiagnosticTestResponse Procedure(decimal doctorShare, decimal runningCost)
+        => new() { ServiceType = DiagnosticTestServiceType.Procedure, DoctorCharge = doctorShare, CostPrice = runningCost };
+
     // ADR-161: Pleural Tapping (price 2000, running cost 300) with a doctor's charge of 1000 on top.
     [Fact]
     public void Procedure_WithADoctorsCharge_IsTheRunningCostPlusTheCharge_TheChargeBeingTheDoctorsShare()
     {
-        LineCostRules.Procedure(300m, 1000m).Should().Be(new LineCost(1300m, 1000m));
-        LineCostRules.Procedure(300m, 0m).Should().Be(new LineCost(300m, 0m));
+        LineCostRules.Procedure(Procedure(0m, 300m), 1000m).Should().Be(new LineCost(1300m, 1000m));
+        LineCostRules.Procedure(Procedure(0m, 300m), 0m).Should().Be(new LineCost(300m, 0m));
+        LineCostRules.Procedure(Procedure(0m, 0m), 1000m).Should().BeNull();
+    }
+
+    // ADR-169: Dressing - Minor (price 200): doctor's share 100, running cost 50, as in the tariff sheet.
+    [Fact]
+    public void Procedure_IsItsDoctorsSharePlusRunningCost_TheShareBeingTheDoctorsPart()
+    {
+        LineCostRules.Procedure(Procedure(100m, 50m), null).Should().Be(new LineCost(150m, 100m));
+        LineCostRules.Procedure(Procedure(150m, 0m), null).Should().Be(new LineCost(150m, 150m));
+        LineCostRules.Procedure(Procedure(0m, 100m), null).Should().Be(new LineCost(100m, 0m));
     }
 
     [Fact]
-    public void Procedure_WithoutADoctorsCharge_IsItsCostPrice_AndUnknownWithoutARunningCost()
+    public void Procedure_NotCostedOrNotFound_IsUnknown()
     {
-        LineCostRules.Procedure(350m, null).Should().Be(new LineCost(350m, null));
-        LineCostRules.Procedure(0m, 1000m).Should().BeNull();
+        LineCostRules.Procedure(Procedure(0m, 0m), null).Should().BeNull();
         LineCostRules.Procedure(null, null).Should().BeNull();
+        LineCostRules.Procedure(null, 500m).Should().BeNull();
     }
 
     // ADR-162: an "Others - Specify" item costs what was entered with it; 0 is a real cost.

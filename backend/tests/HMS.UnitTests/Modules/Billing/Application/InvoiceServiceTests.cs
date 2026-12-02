@@ -1167,7 +1167,7 @@ public class InvoiceServiceTests
         return request;
     }
 
-    private void GivenProcedure(Guid serviceId, string name, decimal costPrice, bool doctorChargeAtBilling)
+    private void GivenProcedure(Guid serviceId, string name, decimal costPrice, bool doctorChargeAtBilling, decimal doctorShare = 0m)
         => _diagnosticTestService.GetByIdAsync(serviceId, Arg.Any<CancellationToken>())
             .Returns(Result<DiagnosticTestResponse>.Success(new DiagnosticTestResponse
             {
@@ -1177,6 +1177,7 @@ public class InvoiceServiceTests
                 Price = 2000m,
                 CostPrice = costPrice,
                 DoctorChargeAtBilling = doctorChargeAtBilling,
+                DoctorCharge = doctorShare,
             }));
 
     [Theory]
@@ -1224,19 +1225,22 @@ public class InvoiceServiceTests
         await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task CreateAsync_ProcedureWithoutADoctorsCharge_KeepsItsCostPriceAsBefore()
+    // ADR-169: the procedure's doctor's share (Masters) is kept as the line's doctor's share.
+    [Theory]
+    [InlineData(100, 50)]
+    [InlineData(0, 150)]
+    public async Task CreateAsync_ProcedureWithoutADoctorsCharge_KeepsItsDoctorsShareAndRunningCost(decimal doctorShare, decimal runningCost)
     {
         var serviceId = Guid.NewGuid();
-        GivenProcedure(serviceId, "Dressing - Minor", costPrice: 150m, doctorChargeAtBilling: false);
+        GivenProcedure(serviceId, "Dressing - Minor", costPrice: runningCost, doctorChargeAtBilling: false, doctorShare: doctorShare);
 
-        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge: null, 2000m), actorId: null, CancellationToken.None);
+        var result = await _sut.CreateAsync(ProcedureRequest(serviceId, doctorCharge: null, 200m), actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         var line = result.Value!.Items.Single();
         line.DoctorCharge.Should().BeNull();
-        line.UnitCost.Should().Be(150m);
-        line.UnitDoctorShare.Should().BeNull();
+        line.UnitCost.Should().Be(doctorShare + runningCost);
+        line.UnitDoctorShare.Should().Be(doctorShare);
     }
 
     // ADR-162: an "Others - Specify" item is saved with its name and the cost entered with it, and

@@ -10,6 +10,7 @@ import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/feature
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import {
   AccountsNavTabs,
+  CHARGE_TEXT_CLASS,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -132,10 +133,11 @@ export default function DayWiseProfitReportPage({
     ...filterSummary,
   ].join(' · ');
 
-  const tiles: { label: string; value: string; hint: string; tone?: 'success' }[] = [
+  const tiles: { label: string; value: string; hint: string; tone?: 'success' | 'charge' }[] = [
     {
       label: 'Amount',
       value: formatCurrency(total.charge),
+      tone: 'charge',
       hint: `${total.lines} bill line${total.lines === 1 ? '' : 's'}${total.discount > 0 ? ` · −${formatCurrency(total.discount)} discount` : ''}`,
     },
     {
@@ -220,7 +222,9 @@ export default function DayWiseProfitReportPage({
                 className={
                   tile.tone === 'success'
                     ? 'text-lg font-semibold text-success'
-                    : 'text-lg font-semibold text-foreground'
+                    : tile.tone === 'charge'
+                      ? `text-lg font-semibold ${CHARGE_TEXT_CLASS}`
+                      : 'text-lg font-semibold text-foreground'
                 }
               >
                 {tile.value}

@@ -11,6 +11,7 @@ import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/feature
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import {
   AccountsNavTabs,
+  CHARGE_TEXT_CLASS,
   CollectionSummarySections,
   COLLECTION_HEADS,
   exportReportToCsv,
@@ -52,14 +53,23 @@ function consultantName(row: { consultantId?: string; scanDoctor?: boolean }): s
 }
 
 /** Every section as plain rows, for CSV / Excel / PDF — the same figures and sections the page
- * shows (a sub-report has no head columns or head-wise section, ADR-164). */
-function buildExportSections(data: CollectionSummaryData, { singleHead, showConsultants }: { singleHead: boolean; showConsultants: boolean }): ReportSection[] {
+ * shows (a sub-report has no head columns or head-wise section, ADR-164; Lab has no Consultant
+ * Amount, ADR-168). */
+function buildExportSections(
+  data: CollectionSummaryData,
+  { singleHead, showConsultants, showConsultantAmount }: { singleHead: boolean; showConsultants: boolean; showConsultantAmount: boolean },
+): ReportSection[] {
   const heads = singleHead ? [] : ([...COLLECTION_HEADS, 'Other'] as const);
-  const amounts = (t: { consultantAmount: number; hospitalAmount: number; collected: number }) => [t.consultantAmount, t.hospitalAmount, t.collected];
+  const amountHeaders = [...(showConsultantAmount ? ['Consultant Amount'] : []), 'Hospital Amount', 'Total'];
+  const amounts = (t: { consultantAmount: number; hospitalAmount: number; collected: number }) => [
+    ...(showConsultantAmount ? [t.consultantAmount] : []),
+    t.hospitalAmount,
+    t.collected,
+  ];
   const [dayWise, consultantSummary, headWise]: ReportSection[] = [
     {
       heading: 'Day-wise collection',
-      headers: ['Date', ...heads, 'Consultant Amount', 'Hospital Amount', 'Total'],
+      headers: ['Date', ...heads, ...amountHeaders],
       rows: [
         ...data.days.map((day) => [
           formatReportDate(day.date),
@@ -75,12 +85,12 @@ function buildExportSections(data: CollectionSummaryData, { singleHead, showCons
     },
     {
       heading: singleHead ? 'Consultant summary' : 'Consultant summary (all heads)',
-      headers: ['Consultant', 'Consultant Amount', 'Hospital Amount', 'Total'],
+      headers: ['Consultant', ...amountHeaders],
       rows: [...data.consultants.map((row) => [consultantName(row), ...amounts(row)]), ['All consultants', ...amounts(data.grandTotal)]],
     },
     {
       heading: 'Head-wise summary',
-      headers: ['Head', 'Consultant', 'Consultant Amount', 'Hospital Amount', 'Total'],
+      headers: ['Head', 'Consultant', ...amountHeaders],
       rows: [
         ...data.heads.flatMap((head) => [
           ...head.consultants.map((row) => [head.billingType, consultantName(row), ...amounts(row)]),
@@ -112,6 +122,9 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
   const isOp = category.key === 'op';
   const subReport = OP_SUB_REPORTS[subReportKey];
   const singleHead = Boolean(subReport.billingType);
+  // Lab pays no consultant, so its Collection Summary has no Consultant Amount (ADR-168).
+  const showConsultantAmount = !subReport.hideConsultantAmount;
+  const amountsLabel = showConsultantAmount ? "the consultant's and the hospital's amount" : "the hospital's amount";
   const subReportLabel = singleHead ? OP_REPORT_SUB_TABS.find((tab) => tab.key === subReportKey)?.label : undefined;
   // OP keeps the report's original title and remembered filters, so its printouts don't change.
   const reportTitle = subReportLabel ? `${subReportLabel} Collection Summary` : isOp ? 'Collection Summary' : `${category.shortLabel} Collection Summary`;
@@ -166,7 +179,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
   async function handleExport(format: ExportFormatOption) {
     const fileStem = subReportLabel ? `${subReportLabel.toLowerCase()}-collection-summary` : 'collection-summary';
     const filenameBase = `${isOp ? '' : `${category.key}-`}${fileStem}_${appliedRange.from}_to_${appliedRange.to}`;
-    const sections = buildExportSections(data, { singleHead, showConsultants: subReport.showConsultant });
+    const sections = buildExportSections(data, { singleHead, showConsultants: subReport.showConsultant, showConsultantAmount });
     if (format === 'csv') exportReportToCsv(`${filenameBase}.csv`, sections);
     else if (format === 'excel') await exportReportToExcel(`${filenameBase}.xlsx`, sections);
     else exportReportToPdf(`${filenameBase}.pdf`, `${reportTitle} (${periodLine})`, sections);
@@ -174,10 +187,13 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
 
   const summaryCards: [string, string, string?][] = [
     ['Total Collected', formatCurrency(data.grandTotal.collected), `from ${data.grandTotal.bills} bill${data.grandTotal.bills === 1 ? '' : 's'}`],
-    ['Consultant Amount', formatCurrency(data.grandTotal.consultantAmount)],
+    ...(showConsultantAmount ? [['Consultant Amount', formatCurrency(data.grandTotal.consultantAmount)] as [string, string]] : []),
     ['Hospital Amount', formatCurrency(data.grandTotal.hospitalAmount)],
     ['By payment method', byMethod.length === 0 ? '—' : byMethod.map((m) => `${methodLabel(m.method)} ${formatCurrency(m.amount)}`).join(' · ')],
   ];
+  // Tailwind needs the class names written out.
+  const cardColumns = summaryCards.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3';
+  const printCardColumns = summaryCards.length === 4 ? 'grid-cols-4' : 'grid-cols-3';
 
   return (
     <div className="flex flex-1 flex-col">
@@ -187,8 +203,8 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
         title={category.label}
         subtitle={
           singleHead
-            ? `${reportTitle}: money received for ${subReportLabel?.toLowerCase()} on ${visitsLabel}, by day${subReport.showConsultant ? ' and consultant' : ''}, with the consultant's and the hospital's amount.`
-            : `${reportTitle}: money received on ${visitsLabel}, by day, consultant and head, with the consultant's and the hospital's amount.`
+            ? `${reportTitle}: money received for ${subReportLabel?.toLowerCase()} on ${visitsLabel}, by day${subReport.showConsultant ? ' and consultant' : ''}, with ${amountsLabel}.`
+            : `${reportTitle}: money received on ${visitsLabel}, by day, consultant and head, with ${amountsLabel}.`
         }
         backTo="/finance/accounts"
         backLabel="Back to Accounts and Finance"
@@ -218,12 +234,22 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
             }
           />
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${cardColumns}`}>
             {summaryCards.map(([label, value, note]) => (
               <Card key={label}>
                 <CardContent className="flex flex-col gap-0.5 py-4">
                   <span className="text-xs text-muted-foreground">{label}</span>
-                  <span className={label === 'By payment method' ? 'text-sm font-semibold text-foreground' : 'text-lg font-semibold text-foreground'}>{value}</span>
+                  <span
+                    className={
+                      label === 'By payment method'
+                        ? 'text-sm font-semibold text-foreground'
+                        : label === 'Total Collected'
+                          ? `text-lg font-semibold ${CHARGE_TEXT_CLASS}`
+                          : 'text-lg font-semibold text-foreground'
+                    }
+                  >
+                    {value}
+                  </span>
                   {note && <span className="text-xs text-muted-foreground">{note}</span>}
                 </CardContent>
               </Card>
@@ -249,6 +275,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
               singleConsultant={singleConsultant}
               singleHead={singleHead}
               showConsultants={subReport.showConsultant}
+              showConsultantAmount={showConsultantAmount}
             />
           )}
         </div>
@@ -266,7 +293,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
           <span>{periodLine}</span>
           <span className="whitespace-nowrap text-gray-600">Printed {serverNow().toLocaleString('en-IN')}</span>
         </div>
-        <div className="mt-3 grid grid-cols-4 border border-black text-sm">
+        <div className={`mt-3 grid ${printCardColumns} border border-black text-sm`}>
           {summaryCards.map(([label, value]) => (
             <div key={label} className="flex flex-col gap-0.5 border-r border-black px-2 py-1.5 last:border-r-0">
               <span className="text-xs text-gray-600">{label}</span>
@@ -281,6 +308,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
           singleConsultant={singleConsultant}
           singleHead={singleHead}
           showConsultants={subReport.showConsultant}
+              showConsultantAmount={showConsultantAmount}
         />
       </div>
     </div>
