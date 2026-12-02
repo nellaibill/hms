@@ -1,5 +1,5 @@
 import { Loader2, Printer, TrendingUp } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { useInvoicesForReportQuery } from '@/features/billing';
@@ -11,6 +11,7 @@ import {
   getAccountsCategory,
   getProfitRows,
   getProfitTotals,
+  groupProfitRowsByHead,
   onlyOpAccountBillings,
   opReportHiddenColumns,
   opSubReportFilters,
@@ -21,10 +22,12 @@ import {
   ProfitReportPrint,
   ProfitSummaryCards,
   ProfitTable,
+  ProfitTotalsBar,
   ReportFilterBar,
   AccountsNavTabs,
   useReportFilters,
   type OpReportKey,
+  type ProfitHeadGroup,
 } from '@/features/reports';
 
 const ROWS_PER_PAGE = 10;
@@ -46,6 +49,10 @@ const ROWS_PER_PAGE = 10;
  * `subReport` picks one of OP Report's sub-reports (ADR-155): All Services, or one kind of
  * service with its own columns (see OP_SUB_REPORTS). Every sub-report reads the same stored
  * filters ('profit'), so the dates and search stay put when switching between them.
+ *
+ * With more than one kind of service in view (All Services, no Billing Type picked), the lines
+ * go head by head — Consultation, Radiology, Procedure, Injection, Lab — each with its subtotal,
+ * and a totals bar stays at the foot of the screen through scrolling and paging (ADR-171).
  */
 export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
   const subReport = OP_SUB_REPORTS[subReportKey];
@@ -88,8 +95,22 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   );
   const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
   const totals = useMemo(() => getProfitTotals(filteredRows), [filteredRows]);
+  // Head by head only when the list can hold more than one kind of service (ADR-171).
+  const groupByHead = !appliedFilters.billingType;
+  const headGroups = useMemo(() => (groupByHead ? groupProfitRowsByHead(filteredRows) : undefined), [groupByHead, filteredRows]);
+  const orderedRows = useMemo(() => (headGroups ? headGroups.flatMap((group) => group.rows) : filteredRows), [headGroups, filteredRows]);
 
-  const pagedRows = paginate(filteredRows, page, ROWS_PER_PAGE);
+  const pagedRows = paginate(orderedRows, page, ROWS_PER_PAGE);
+  const isLastPage = pagedRows.meta.page >= pagedRows.meta.totalPages;
+
+  // A head's chip in the totals bar goes to the page its first line is on.
+  const tableTopRef = useRef<HTMLDivElement>(null);
+  function goToHead(group: ProfitHeadGroup) {
+    const firstIndex = orderedRows.indexOf(group.rows[0]);
+    if (firstIndex < 0) return;
+    setPage(Math.floor(firstIndex / ROWS_PER_PAGE) + 1);
+    tableTopRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+  }
 
   // A column whose value the filters already fix is left out (ADR-126); the value is named in
   // the heading (and the printout's header line) instead.
@@ -139,6 +160,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                   hidden={hidden}
                   showCostSplit={subReport.showCostSplit}
                   discountLast
+                  headGroups={headGroups}
+                  totals={totals}
                 />
               </>
             }
@@ -147,9 +170,12 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
           <ProfitSummaryCards totals={totals} labels={labels} hideMargin hidden={hidden} showCostSplit={subReport.showCostSplit} chargeFirstDiscountLast />
 
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-0.5">
+            <div ref={tableTopRef} className="flex scroll-mt-20 flex-col gap-0.5">
               <h2 className="text-sm font-semibold text-foreground">
-                Billed Services <span className="font-normal text-muted-foreground">({filteredRows.length} line items, latest first)</span>
+                Billed Services{' '}
+                <span className="font-normal text-muted-foreground">
+                  ({filteredRows.length} line items, {headGroups ? 'head by head, latest first in each' : 'latest first'})
+                </span>
               </h2>
               <p className="text-xs text-muted-foreground">{[formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ')}</p>
             </div>
@@ -162,8 +188,25 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
               <p className="text-sm text-muted-foreground">No billed services match the current filters.</p>
             ) : (
               <>
-                <ProfitTable rows={pagedRows.items} labels={labels} hidden={hidden} showCostSplit={subReport.showCostSplit} discountLast />
+                <ProfitTable
+                  rows={pagedRows.items}
+                  labels={labels}
+                  hidden={hidden}
+                  showCostSplit={subReport.showCostSplit}
+                  discountLast
+                  headGroups={headGroups}
+                  grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
+                />
                 <Pagination meta={pagedRows.meta} onPageChange={setPage} />
+                <ProfitTotalsBar
+                  totals={totals}
+                  lineCount={filteredRows.length}
+                  labels={labels}
+                  hidden={hidden}
+                  showCostSplit={subReport.showCostSplit}
+                  headGroups={headGroups}
+                  onSelectHead={goToHead}
+                />
               </>
             )}
           </div>
@@ -174,12 +217,13 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
         title={title}
         range={appliedRange}
         filterSummary={filterSummary}
-        rows={filteredRows}
+        rows={orderedRows}
         totals={totals}
         labels={labels}
         hidden={hidden}
         showCostSplit={subReport.showCostSplit}
         discountLast
+        headGroups={headGroups}
       />
     </div>
   );

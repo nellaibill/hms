@@ -10,8 +10,11 @@ import {
   displayedProfit,
   displayedTotalProfit,
   displayedUnknownRevenue,
+  displayedGroupCost,
   DEFAULT_PROFIT_LABELS,
+  profitTableColumnCounts,
   type HiddenProfitColumns,
+  type ProfitHeadGroup,
   type ProfitLabels,
   type ProfitReportRow,
   type ProfitTotals,
@@ -34,6 +37,9 @@ interface ProfitReportPrintProps {
   showCostSplit?: boolean;
   /** Discount after the shares, as on screen (OP Report, ADR-165). */
   discountLast?: boolean;
+  /** OP Report's All Services (ADR-171): the lines head by head, each with a heading and a
+   * subtotal, in place of `rows`' own order. */
+  headGroups?: ProfitHeadGroup[];
 }
 
 function money(value: number | null): string {
@@ -58,11 +64,26 @@ export function ProfitReportPrint({
   hidden = {},
   showCostSplit = false,
   discountLast = false,
+  headGroups,
 }: ProfitReportPrintProps) {
   const discountHeader = <th className="py-1 pr-2 text-right font-semibold">Discount</th>;
-  const totalDiscountCell = (
-    <td className="py-1.5 pr-2 text-right whitespace-nowrap">{totals.totalDiscount > 0 ? `−${formatCurrency(totals.totalDiscount)}` : '—'}</td>
-  );
+  // The money cells of a head's subtotal or the grand total, under the same columns as a line.
+  function totalsCells(sums: ProfitTotals, cost: number | null) {
+    const discountCell = <td className="py-1.5 pr-2 text-right whitespace-nowrap">{sums.totalDiscount > 0 ? `−${formatCurrency(sums.totalDiscount)}` : '—'}</td>;
+    return (
+      <>
+        <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(sums.totalCharge)}</td>
+        {!discountLast && discountCell}
+        {!hidden.revenue && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(sums.totalRevenue)}</td>}
+        {showCostSplit && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(sums.totalDoctorShare)}</td>}
+        {showCostSplit && !hidden.runningCost && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(sums.totalRunningCost)}</td>}
+        {!hidden.cost && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{money(cost)}</td>}
+        <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(displayedTotalProfit(sums, labels))}</td>
+        {discountLast && discountCell}
+        {!hidden.margin && <td className="py-1.5 text-right">{sums.overallMarginPercent === null ? '—' : `${sums.overallMarginPercent}%`}</td>}
+      </>
+    );
+  }
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
   // The same cards as ProfitSummaryCards, less the hidden ones (ADR-126/158).
@@ -81,7 +102,38 @@ export function ProfitReportPrint({
   ).filter(([, , shown]) => shown);
   // Columns before Charge that the totals row spans: Date, Invoice, Patient, Type, Service,
   // Department, Consultant, Qty — less whichever are hidden.
-  const leadingColumns = 8 - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
+  const { leading: leadingColumns, total: allColumns } = profitTableColumnCounts(hidden, showCostSplit);
+
+  function renderRow(row: ProfitReportRow) {
+    const discountCell = <td className="py-1 pr-2 text-right whitespace-nowrap">{row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}</td>;
+    return (
+      <tr key={row.id} className="break-inside-avoid border-b border-gray-300 align-top">
+        {!hidden.date && <td className="py-1 pr-2 whitespace-nowrap">{formatReportDate(row.date)}</td>}
+        <td className="py-1 pr-2 whitespace-nowrap">{row.invoiceNumber ? formatShortInvoiceNumber(row.invoiceNumber) : row.invoiceId}</td>
+        <td className="py-1 pr-2">{row.patientName}</td>
+        {!hidden.type && <td className="py-1 pr-2">{row.billingType}</td>}
+        <td className="py-1 pr-2">{row.serviceLabel}</td>
+        {!hidden.department && <td className="py-1 pr-2">{resolveRecordLabel('department', row.departmentId)}</td>}
+        {!hidden.consultant && <td className="py-1 pr-2">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+        <td className="py-1 pr-2 text-right">{row.quantity}</td>
+        <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.charge)}</td>
+        {!discountLast && discountCell}
+        {!hidden.revenue && <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.revenue)}</td>}
+        {showCostSplit && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.doctorShare ?? null)}</td>}
+        {showCostSplit && !hidden.runningCost && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.runningCost ?? null)}</td>}
+        {!hidden.cost && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(displayedCost(row, labels))}</td>}
+        <td className="py-1 pr-2 text-right whitespace-nowrap">
+          {money(displayedProfit(row, labels))}
+          {/* A scan's reporting doctor's share, which OP Report's Consultant Cost leaves out (ADR-166). */}
+          {labels.hospitalShare && !showCostSplit && row.billingType === 'Radiology' && row.doctorShare ? (
+            <div className="text-[10px]">after {formatCurrency(row.doctorShare)} doctor&apos;s share</div>
+          ) : null}
+        </td>
+        {discountLast && discountCell}
+        {!hidden.margin && <td className="py-1 text-right">{row.marginPercent === null ? '—' : `${row.marginPercent}%`}</td>}
+      </tr>
+    );
+  }
 
   return (
     <div className="print-target hidden bg-white p-6 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
@@ -133,52 +185,32 @@ export function ProfitReportPrint({
             {!hidden.margin && <th className="py-1 text-right font-semibold">Margin</th>}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((row) => {
-            const discountCell = <td className="py-1 pr-2 text-right whitespace-nowrap">{row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}</td>;
-            return (
-            <tr key={row.id} className="break-inside-avoid border-b border-gray-300 align-top">
-              {!hidden.date && <td className="py-1 pr-2 whitespace-nowrap">{formatReportDate(row.date)}</td>}
-              <td className="py-1 pr-2 whitespace-nowrap">{row.invoiceNumber ? formatShortInvoiceNumber(row.invoiceNumber) : row.invoiceId}</td>
-              <td className="py-1 pr-2">{row.patientName}</td>
-              {!hidden.type && <td className="py-1 pr-2">{row.billingType}</td>}
-              <td className="py-1 pr-2">{row.serviceLabel}</td>
-              {!hidden.department && <td className="py-1 pr-2">{resolveRecordLabel('department', row.departmentId)}</td>}
-              {!hidden.consultant && <td className="py-1 pr-2">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
-              <td className="py-1 pr-2 text-right">{row.quantity}</td>
-              <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.charge)}</td>
-              {!discountLast && discountCell}
-              {!hidden.revenue && <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.revenue)}</td>}
-              {showCostSplit && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.doctorShare ?? null)}</td>}
-              {showCostSplit && !hidden.runningCost && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(row.runningCost ?? null)}</td>}
-              {!hidden.cost && <td className="py-1 pr-2 text-right whitespace-nowrap">{money(displayedCost(row, labels))}</td>}
-              <td className="py-1 pr-2 text-right whitespace-nowrap">
-                {money(displayedProfit(row, labels))}
-                {/* A scan's reporting doctor's share, which OP Report's Consultant Cost leaves out (ADR-166). */}
-                {labels.hospitalShare && !showCostSplit && row.billingType === 'Radiology' && row.doctorShare ? (
-                  <div className="text-[10px]">after {formatCurrency(row.doctorShare)} doctor&apos;s share</div>
-                ) : null}
-              </td>
-              {discountLast && discountCell}
-              {!hidden.margin && <td className="py-1 text-right">{row.marginPercent === null ? '—' : `${row.marginPercent}%`}</td>}
-            </tr>
-            );
-          })}
-        </tbody>
+        {headGroups ? (
+          headGroups.map((group) => (
+            <tbody key={group.billingType}>
+              <tr className="break-after-avoid border-b border-black">
+                <td className="pt-2.5 pb-1 text-xs font-bold uppercase tracking-wide" colSpan={allColumns}>
+                  {group.label} <span className="font-normal normal-case tracking-normal">· {group.rows.length} line item{group.rows.length === 1 ? '' : 's'}</span>
+                </td>
+              </tr>
+              {group.rows.map(renderRow)}
+              <tr className="break-inside-avoid border-b border-black font-semibold">
+                <td className="py-1.5 pr-2" colSpan={leadingColumns}>
+                  {group.label} subtotal
+                </td>
+                {totalsCells(group.totals, displayedGroupCost(group, labels))}
+              </tr>
+            </tbody>
+          ))
+        ) : (
+          <tbody>{rows.map(renderRow)}</tbody>
+        )}
         <tfoot>
           <tr className="border-y-2 border-black font-bold">
             <td className="py-1.5 pr-2" colSpan={leadingColumns}>
-              Total · {rows.length} line item{rows.length === 1 ? '' : 's'}
+              {headGroups ? 'Grand total' : 'Total'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
             </td>
-            <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalCharge)}</td>
-            {!discountLast && totalDiscountCell}
-            {!hidden.revenue && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalRevenue)}</td>}
-            {showCostSplit && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalDoctorShare)}</td>}
-            {showCostSplit && !hidden.runningCost && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(totals.totalRunningCost)}</td>}
-            {!hidden.cost && <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(displayedTotalCost(totals, labels))}</td>}
-            <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(displayedTotalProfit(totals, labels))}</td>
-            {discountLast && totalDiscountCell}
-            {!hidden.margin && <td className="py-1.5 text-right">{totals.overallMarginPercent === null ? '—' : `${totals.overallMarginPercent}%`}</td>}
+            {totalsCells(totals, displayedTotalCost(totals, labels))}
           </tr>
         </tfoot>
       </table>
