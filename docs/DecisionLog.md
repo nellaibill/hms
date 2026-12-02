@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-172: An injection can have a doctor's share, paid like a scan's
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-166 for injections; builds on ADR-153, ADR-167 and ADR-169)
+
+**Context**
+ADR-166 made every injection the hospital's, with a note that a special-site injection might later need a doctor's share. The tariff sheet gives "Injections - Intra-articular / Specific Sites" a ₹1,000 doctor's charge and a ₹100 running cost on its ₹1,500 price. The app held the two added together as one ₹1,100 cost, all of it the hospital's. The user confirmed a ₹1,000 doctor's share for that injection only. An injection line on a bill has no consultant, so the share can't go to a billed consultant, just as a scan's reporting doctor isn't the billed consultant (ADR-167).
+
+**Decision**
+- **Masters.** `DiagnosticTest.DoctorCharge` (ADR-169) is kept on an injection too, so profit = price − doctor's share − running cost. A file, a lab test and a procedure charged at billing still get 0. Injections are edited in the Masters form, which already has the Doctor's share field.
+- **Price List.** The Injections & files tab shows Doctor's share and Running cost columns. A file shows "—" for the share.
+- **Bills.** An injection line stores its cost at billing time (ADR-153, `LineCostRules.Injection`): unit cost = doctor's share + running cost, and `UnitDoctorShare` = the share. Neither part costed means "not yet costed". An "Others - Specify" injection still has no share (ADR-162).
+- **Reports.** The share is the doctor's, but not the billed consultant's:
+  - OP Report: Consultant Cost stays "—" for injections. Hospital Cost = charge − the injection's doctor's share. All Services notes "after ₹X doctor's share", as it does for a scan. The Injection sub-report gets a Doctor's share column, as Radiology has.
+  - Collection Summary: an injection payment's doctor's part is its own row, on an "Injection doctor" line next to "Scan doctor" (`PerformingDoctor`, which replaces `scanDoctor`). The rest stays the hospital's.
+  - Profit Report: profit takes off the doctor's share and the running cost, as for a procedure.
+- An injection with no share, or with no cost set, stays all the hospital's, as in ADR-166.
+
+**Consequences**
+- No migration: the `doctor_charge` column exists since ADR-169, and every injection's share starts at 0, so nothing changes until a share is set.
+- **LHS.** On staging, set Intra-articular to doctor's share ₹1,000 and running cost ₹100 after deploying. The price stays ₹1,500, so profit stays ₹400.
+- Injection lines billed before this kept their whole cost as running cost (no `UnitDoctorShare`). They stay all the hospital's.
+- The injection doctor isn't named. Naming them needs a "given by" doctor on the bill line, as ADR-167 notes for scans.
+
 ### ADR-171: OP Report lists its services head by head, with subtotals and a totals bar
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-165's order for OP Report's All Services)

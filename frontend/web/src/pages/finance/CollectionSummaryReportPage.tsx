@@ -30,7 +30,8 @@ import {
   opSubReportFilters,
   paymentsForEncounterTypes,
   ReportFilterBar,
-  SCAN_DOCTOR_LABEL,
+  PERFORMING_DOCTOR_LABELS,
+  type PerformingDoctor,
   sumCollections,
   sumDailyCollections,
   useReportFilters,
@@ -47,8 +48,8 @@ function methodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method as PaymentMethod] ?? method;
 }
 
-function consultantName(row: { consultantId?: string; scanDoctor?: boolean }): string {
-  if (row.scanDoctor) return SCAN_DOCTOR_LABEL;
+function consultantName(row: { consultantId?: string; performingDoctor?: PerformingDoctor }): string {
+  if (row.performingDoctor) return PERFORMING_DOCTOR_LABELS[row.performingDoctor];
   return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
 }
 

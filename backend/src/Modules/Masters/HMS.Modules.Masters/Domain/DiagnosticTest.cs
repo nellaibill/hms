@@ -41,10 +41,10 @@ internal class DiagnosticTest : Entity
     /// hospital's running cost. Always false for any other service type.</summary>
     public bool DoctorChargeAtBilling { get; private set; }
 
-    /// <summary>Procedures only (ADR-169): the doctor's share of <see cref="Price"/>, as a scan has
-    /// (ADR-140), so profit = Price − DoctorCharge − CostPrice, with <see cref="CostPrice"/> the
-    /// hospital's running cost. 0 for any other service type, and for a procedure whose doctor's
-    /// charge is entered at billing (ADR-161) instead.</summary>
+    /// <summary>Procedures (ADR-169) and injections (ADR-172): the doctor's share of
+    /// <see cref="Price"/>, as a scan has (ADR-140), so profit = Price − DoctorCharge − CostPrice,
+    /// with <see cref="CostPrice"/> the hospital's running cost. 0 for any other service type, and
+    /// for a procedure whose doctor's charge is entered at billing (ADR-161) instead.</summary>
     public decimal DoctorCharge { get; private set; }
 
     // Required by EF Core materialization.
@@ -164,9 +164,10 @@ internal class DiagnosticTest : Entity
         }
     }
 
-    /// <summary>Sets a procedure's doctor's share (ADR-169). Kept only on a procedure that doesn't
-    /// take its doctor's charge at billing; any other item, including a procedure later moved to
-    /// another type, gets 0. Set it after <see cref="SetDoctorChargeAtBilling"/>.</summary>
+    /// <summary>Sets the doctor's share of a procedure (ADR-169) or an injection (ADR-172). Kept
+    /// only on an injection, or on a procedure that doesn't take its doctor's charge at billing;
+    /// any other item, including one later moved to another type, gets 0. Set it after
+    /// <see cref="SetDoctorChargeAtBilling"/>.</summary>
     public void SetDoctorCharge(decimal doctorCharge)
     {
         if (doctorCharge < 0)
@@ -174,6 +175,12 @@ internal class DiagnosticTest : Entity
             throw new ArgumentOutOfRangeException(nameof(doctorCharge), "Doctor's share cannot be negative.");
         }
 
-        DoctorCharge = ServiceType == DiagnosticTestServiceType.Procedure && !DoctorChargeAtBilling ? doctorCharge : 0m;
+        var keepsShare = ServiceType switch
+        {
+            DiagnosticTestServiceType.Procedure => !DoctorChargeAtBilling,
+            DiagnosticTestServiceType.Injection => true,
+            _ => false,
+        };
+        DoctorCharge = keepsShare ? doctorCharge : 0m;
     }
 }
