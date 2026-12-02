@@ -1,44 +1,78 @@
-import { CalendarRange, Loader2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { CalendarRange, Loader2, Printer } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
+import { Button } from '@/components/ui/button';
+import { branding } from '@/config/branding';
 import { formatCurrency, useInvoicesForReportQuery } from '@/features/billing';
+import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import {
   AccountsNavTabs,
   filterProfitRows,
+  getAccountsCategory,
   getProfitRows,
   onlyOpAccountBillings,
   opSubReportFilters,
   OP_SUB_REPORTS,
+  Pagination,
+  paginate,
   ReportFilterBar,
   useReportFilters,
   type OpReportKey,
 } from '@/features/reports';
-import { DayWiseProfitExportButtons } from '@/features/reports/components/DayWiseProfitExportButtons';
-import { DayWiseProfitTable, FigureCells } from '@/features/reports/components/DayWiseProfitTable';
-import { groupDayWiseProfit, profitPercent, PROFIT_SUB_REPORTS } from '@/features/reports/dayWiseProfit';
+import { ProfitViewExportButtons } from '@/features/reports/components/ProfitViewExportButtons';
+import {
+  ProfitGroupsTable,
+  ProfitLinesTable,
+  type ProfitViewHidden,
+} from '@/features/reports/components/ProfitViewTables';
+import {
+  groupProfit,
+  profitPercent,
+  PROFIT_SUB_REPORTS,
+  sumProfit,
+} from '@/features/reports/profitView';
+import { serverNow } from '@/lib/hospitalTime';
+import { formatDateRangeLabel } from '@/lib/reportDateRange';
+
+const ROWS_PER_PAGE = 10;
 
 /**
- * Profit Report (was Day-wise Profit, ADR-142/160) — the Super Admin's (ADR-157): every OP and
- * Emergency bill line (ADR-146) in the range, grouped by day, then by the billed consultant,
- * then by charge head (Consultation, Laboratory, Radiology, Procedure, Injection, File…). Each
- * level shows what was billed, the consultant's share and the profit the hospital keeps — the
- * same rules as OP Report (ADR-124/141). Uses the shared, session-remembered report filters.
- *
- * `subReport` picks one of the sub-reports OP Report has (ADR-155/160): All Services, or one
- * kind of service. It picks its lines and filters the way OP Report's sub-report does
- * (opSubReportFilters), and its last level is the service (which test, scan, procedure…)
- * rather than the charge head. Every sub-report reads the same stored filters.
+ * Profit Report (ADR-163; was Day-wise Profit, ADR-142/160) — the Super Admin's (ADR-157). Laid
+ * out like OP Report: the same filters, sub-reports (opSubReportFilters), print and export, and
+ * the same billed lines latest first (ADR-165) — but read for profit. Each line shows what was
+ * billed, the discount, the hospital's share, its running cost, the profit and Profit % with a
+ * green bar; no doctor's share (see profitView.ts). Above the lines, a summary by charge head (or,
+ * on a sub-report, by service). There is no day-by-day grouping: the date range already picks
+ * the days. Uses the shared, session-remembered report filters.
  */
-export default function DayWiseProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
+export default function DayWiseProfitReportPage({
+  subReport: subReportKey = 'all',
+}: {
+  subReport?: OpReportKey;
+}) {
   const opSubReport = OP_SUB_REPORTS[subReportKey];
   const subReport = PROFIT_SUB_REPORTS[subReportKey];
-  const { title, share } = subReport;
+  const { title } = subReport;
   const groupLabel = subReport.grouping === 'head' ? 'Charge head' : 'Service';
-  const showConsultants = opSubReport.showConsultant;
-  const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters('day-wise-profit');
-  const appliedFilters = useMemo(() => opSubReportFilters(opSubReport, storedFilters), [opSubReport, storedFilters]);
+  const [page, setPage] = useState(1);
+  const {
+    range,
+    filters,
+    appliedRange,
+    appliedFilters: storedFilters,
+    setRange,
+    setFilters,
+    reset,
+  } = useReportFilters('day-wise-profit', () => setPage(1));
+  const appliedFilters = useMemo(
+    () => opSubReportFilters(opSubReport, storedFilters),
+    [opSubReport, storedFilters],
+  );
+  const { data: brandingConfig } = useBrandingQuery();
+  const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
 
   const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
 
@@ -55,19 +89,87 @@ export default function DayWiseProfitReportPage({ subReport: subReportKey = 'all
   const rows = useMemo(
     () => getProfitRows(onlyOpAccountBillings(billings ?? []), appliedRange),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the priming hooks' data is what makes the resolvers' answers change
-    [billings, appliedRange, diagnosticTestOptions, departmentOptions, consultantOptions, consultationTypeOptions, radiologyServices, laboratoryServices, diagnosticPackages],
+    [
+      billings,
+      appliedRange,
+      diagnosticTestOptions,
+      departmentOptions,
+      consultantOptions,
+      consultationTypeOptions,
+      radiologyServices,
+      laboratoryServices,
+      diagnosticPackages,
+    ],
   );
-  const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
-  const report = useMemo(
-    () => groupDayWiseProfit(filteredRows, (id) => resolveRecordLabel('consultant', id), { grouping: subReport.grouping, byConsultant: showConsultants }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- consultant names come from the primed cache
-    [filteredRows, consultantOptions, subReport, showConsultants],
+  const filteredRows = useMemo(
+    () => filterProfitRows(rows, appliedFilters),
+    [rows, appliedFilters],
   );
-  const percent = profitPercent(report.total);
+  const total = useMemo(() => sumProfit(filteredRows), [filteredRows]);
+  const groups = useMemo(
+    () => groupProfit(filteredRows, subReport.grouping),
+    [filteredRows, subReport],
+  );
+  const percent = profitPercent(total);
+  const pagedRows = paginate(filteredRows, page, ROWS_PER_PAGE);
+
+  // A column whose value the filters already fix is left out, as on OP Report (ADR-126).
+  const hidden: ProfitViewHidden = {
+    date: appliedRange.from === appliedRange.to,
+    type: Boolean(appliedFilters.billingType),
+    consultant: !opSubReport.showConsultant || Boolean(appliedFilters.consultantId),
+  };
+  const filterSummary = [
+    !opSubReport.billingType && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    appliedFilters.departmentId &&
+      `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
+    appliedFilters.consultantId &&
+      `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
+  ].filter((part): part is string => Boolean(part));
+  const periodLine = [
+    formatDateRangeLabel(appliedRange.from, appliedRange.to),
+    ...filterSummary,
+  ].join(' · ');
+
+  const tiles: { label: string; value: string; hint: string; tone?: 'success' }[] = [
+    {
+      label: 'Amount',
+      value: formatCurrency(total.charge),
+      hint: `${total.lines} bill line${total.lines === 1 ? '' : 's'}${total.discount > 0 ? ` · −${formatCurrency(total.discount)} discount` : ''}`,
+    },
+    {
+      label: 'Hospital share',
+      value: formatCurrency(total.hospitalShare),
+      hint: "After the doctor's part",
+    },
+    {
+      label: 'Running cost',
+      value: formatCurrency(total.runningCost),
+      hint: 'Tests, scans, outside labs, injections',
+    },
+    {
+      label: 'Hospital profit',
+      value: formatCurrency(total.profit),
+      hint: percent === null ? 'Nothing costed yet' : `${percent}% profit`,
+      tone: 'success',
+    },
+  ];
+  const notCostedNote =
+    total.notCostedRevenue > 0
+      ? `${formatCurrency(total.notCostedRevenue)} billed has no cost set yet (a consultant with no charge for that consultation type, or a service with no running cost) and isn't in the share, running cost or profit.`
+      : null;
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageBanner icon={CalendarRange} title={title} subtitle={subReport.subtitle} backTo="/finance/accounts" backLabel="Back to Accounts and Finance" />
+      {/* The banner names the account, as on OP Report (ADR-159/163); print and export keep the report's own title. */}
+      <PageBanner
+        icon={CalendarRange}
+        title={getAccountsCategory('op').label}
+        subtitle={subReport.subtitle}
+        backTo="/finance/accounts"
+        backLabel="Back to Accounts and Finance"
+      />
 
       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-6 lg:p-8">
         <AccountsNavTabs />
@@ -82,94 +184,127 @@ export default function DayWiseProfitReportPage({ subReport: subReportKey = 'all
           showDepartment={opSubReport.showDepartment}
           showConsultant={opSubReport.showConsultant}
           exportSlot={
-            <DayWiseProfitExportButtons
-              range={appliedRange}
-              report={report}
-              title={title}
-              shareLabel={share?.label ?? null}
-              groupLabel={groupLabel}
-              showConsultants={showConsultants}
-            />
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => window.print()}
+                disabled={filteredRows.length === 0}
+              >
+                <Printer className="h-4 w-4" />
+                Print
+              </Button>
+              <ProfitViewExportButtons
+                range={appliedRange}
+                title={title}
+                groupLabel={groupLabel}
+                groups={groups}
+                total={total}
+                rows={filteredRows}
+                hidden={hidden}
+              />
+            </>
           }
         />
 
-        {/* No Revenue or Running cost (ADR-158); no share where the lines pay none (ADR-160). */}
-        <div className={share ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'grid grid-cols-2 gap-3'}>
-          <SummaryTile label="Amount" value={formatCurrency(report.total.charge)} hint={`${report.total.lines} bill lines`} />
-          {share && <SummaryTile label={share.label} value={formatCurrency(report.total.consultantShare)} hint={share.hint} />}
-          <SummaryTile
-            label="Hospital profit"
-            value={formatCurrency(report.total.hospitalProfit)}
-            hint={percent === null ? 'Nothing costed yet' : `${percent}% profit`}
-            tone="success"
-          />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {tiles.map((tile) => (
+            <div
+              key={tile.label}
+              className="flex flex-col gap-0.5 rounded-lg border border-border bg-card p-4"
+            >
+              <span className="text-xs text-muted-foreground">{tile.label}</span>
+              <span
+                className={
+                  tile.tone === 'success'
+                    ? 'text-lg font-semibold text-success'
+                    : 'text-lg font-semibold text-foreground'
+                }
+              >
+                {tile.value}
+              </span>
+              <span className="text-[11px] text-muted-foreground">{tile.hint}</span>
+            </div>
+          ))}
         </div>
-        {report.total.notCostedRevenue > 0 && (
-          <p className="text-xs text-muted-foreground">
-            {formatCurrency(report.total.notCostedRevenue)} billed has no cost set yet (a consultant with no charge for that consultation type, or a service with
-            no running cost) and isn&apos;t in the shares or profit.
-          </p>
-        )}
+        {notCostedNote && <p className="text-xs text-muted-foreground">{notCostedNote}</p>}
 
         {isLoadingBillings ? (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading bills…
           </div>
-        ) : report.days.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No OP or Emergency bills match the current filters.</p>
+        ) : filteredRows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No OP or Emergency bills match the current filters.
+          </p>
         ) : (
           <>
-            <section aria-labelledby="dwp-heads" className="flex flex-col gap-2">
-              <h2 id="dwp-heads" className="text-sm font-semibold text-foreground">
+            <section aria-labelledby="profit-groups" className="flex flex-col gap-2">
+              <h2 id="profit-groups" className="text-sm font-semibold text-foreground">
                 By {groupLabel.toLowerCase()}
               </h2>
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead className="bg-muted/60 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th scope="col" className="px-4 py-2">{groupLabel}</th>
-                      <th scope="col" className="px-3 py-2 text-right">Lines</th>
-                      <th scope="col" className="px-3 py-2 text-right">Amount</th>
-                      <th scope="col" className="px-3 py-2 text-right">Discount</th>
-                      {share && <th scope="col" className="px-3 py-2 text-right">{share.label}</th>}
-                      <th scope="col" className="px-3 py-2 text-right">Hospital profit</th>
-                      <th scope="col" className="px-3 py-2 text-right">Profit %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.byHead.map((head) => (
-                      <tr key={head.head} className="border-t border-border">
-                        <th scope="row" className="px-4 py-2 text-left font-medium">
-                          {head.label}
-                        </th>
-                        <FigureCells figures={head.figures} showShare={Boolean(share)} />
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ProfitGroupsTable
+                groups={groups}
+                total={total}
+                groupLabel={groupLabel}
+                variant="screen"
+              />
             </section>
 
-            <section aria-labelledby="dwp-days" className="flex flex-col gap-2">
-              <h2 id="dwp-days" className="text-sm font-semibold text-foreground">
-                {showConsultants ? 'By day and consultant' : 'By day'}
-              </h2>
-              <DayWiseProfitTable report={report} shareLabel={share?.label ?? null} groupLabel={groupLabel} showConsultants={showConsultants} />
+            <section aria-labelledby="profit-lines" className="flex flex-col gap-2">
+              <div className="flex flex-col gap-0.5">
+                <h2 id="profit-lines" className="text-sm font-semibold text-foreground">
+                  Billed Services{' '}
+                  <span className="font-normal text-muted-foreground">
+                    ({filteredRows.length} line items, latest first)
+                  </span>
+                </h2>
+                <p className="text-xs text-muted-foreground">{periodLine}</p>
+              </div>
+              <ProfitLinesTable rows={pagedRows.items} hidden={hidden} variant="screen" />
+              <Pagination meta={pagedRows.meta} onPageChange={setPage} />
             </section>
           </>
         )}
       </div>
-    </div>
-  );
-}
 
-function SummaryTile({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: 'success' }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-card p-4">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={tone === 'success' ? 'text-lg font-semibold text-success' : 'text-lg font-semibold text-foreground'}>{value}</span>
-      <span className="text-[11px] text-muted-foreground">{hint}</span>
+      {/* Printed view — hidden on screen, shown alone once printing starts (index.css's
+       * `.print-target` rule), as on OP Report: every line, not just the page on screen. */}
+      <div
+        className="print-target hidden bg-white p-6 text-black print:block"
+        style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
+      >
+        <PrintPageStyle document="report" />
+        <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-3 text-center">
+          <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
+          <span className="text-sm font-semibold">{title}</span>
+        </div>
+        <div className="mt-3 flex items-start justify-between gap-6 text-sm">
+          <span>{periodLine}</span>
+          <span className="whitespace-nowrap text-gray-600">
+            Printed {serverNow().toLocaleString('en-IN')}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-4 border border-black text-sm">
+          {tiles.map((tile) => (
+            <div
+              key={tile.label}
+              className="flex flex-col gap-0.5 border-r border-black px-2 py-1.5 last:border-r-0"
+            >
+              <span className="text-xs text-gray-600">{tile.label}</span>
+              <span className="font-semibold">{tile.value}</span>
+            </div>
+          ))}
+        </div>
+        {notCostedNote && <p className="mt-1 text-xs text-gray-600">{notCostedNote}</p>}
+        <h3 className="mt-4 text-sm font-bold">By {groupLabel.toLowerCase()}</h3>
+        <ProfitGroupsTable groups={groups} total={total} groupLabel={groupLabel} variant="print" />
+        <h3 className="mt-4 text-sm font-bold">Billed Services</h3>
+        <ProfitLinesTable rows={filteredRows} hidden={hidden} variant="print" total={total} />
+      </div>
     </div>
   );
 }

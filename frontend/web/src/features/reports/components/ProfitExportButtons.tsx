@@ -1,7 +1,7 @@
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import { ExportMenu, type ExportFormatOption } from './ExportMenu';
 import { exportReportToCsv, exportReportToExcel, exportReportToPdf, type ReportSection } from '../exportUtils';
-import { displayedCost, DEFAULT_PROFIT_LABELS, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
+import { displayedCost, displayedProfit, DEFAULT_PROFIT_LABELS, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
 import type { ReportDateRange } from '../types';
 
 interface ProfitExportButtonsProps {
@@ -18,6 +18,8 @@ interface ProfitExportButtonsProps {
   hidden?: HiddenProfitColumns;
   /** Adds the doctor's share and running cost columns (Radiology OP Report, ADR-155). */
   showCostSplit?: boolean;
+  /** Discount after the shares, as on screen (OP Report, ADR-165). */
+  discountLast?: boolean;
 }
 
 /** Exports every row matching the current date filter — not just the current page — same
@@ -30,6 +32,7 @@ function buildSections(
   hideMargin: boolean,
   hidden: HiddenProfitColumns,
   showCostSplit: boolean,
+  discountLast: boolean,
 ): ReportSection[] {
   // The Date stays even for a single day — a file is read away from the screen's heading. Type
   // goes when the report fixes it (ADR-155); Revenue and the running cost when the screen drops
@@ -42,12 +45,13 @@ function buildSections(
     { header: 'Service', cell: (row) => row.serviceLabel, show: true },
     { header: 'Qty', cell: (row) => row.quantity, show: true },
     { header: 'Charge', cell: (row) => row.charge, show: true },
-    { header: 'Discount', cell: (row) => row.discount, show: true },
+    { header: 'Discount', cell: (row) => row.discount, show: !discountLast },
     { header: 'Revenue', cell: (row) => row.revenue, show: !hidden.revenue },
     { header: "Doctor's share", cell: (row) => row.doctorShare ?? '—', show: showCostSplit },
     { header: 'Running cost', cell: (row) => row.runningCost ?? '—', show: showCostSplit && !hidden.runningCost },
     { header: labels.cost, cell: (row) => displayedCost(row, labels) ?? '—', show: !hidden.cost },
-    { header: labels.profit, cell: (row) => row.profit ?? '—', show: true },
+    { header: labels.profit, cell: (row) => displayedProfit(row, labels) ?? '—', show: true },
+    { header: 'Discount', cell: (row) => row.discount, show: discountLast },
     { header: 'Margin %', cell: (row) => (row.marginPercent === null ? '—' : row.marginPercent), show: !hideMargin },
   ];
   const shown = columns.filter((column) => column.show);
@@ -68,11 +72,12 @@ export function ProfitExportButtons({
   hideMargin = false,
   hidden = {},
   showCostSplit = false,
+  discountLast = false,
 }: ProfitExportButtonsProps) {
   const filenameBase = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_${range.from}_to_${range.to}`;
 
   async function handleExport(format: ExportFormatOption) {
-    const sections = buildSections(rows, labels, hideMargin, hidden, showCostSplit);
+    const sections = buildSections(rows, labels, hideMargin, hidden, showCostSplit, discountLast);
     if (format === 'csv') exportReportToCsv(`${filenameBase}.csv`, sections);
     else if (format === 'excel') await exportReportToExcel(`${filenameBase}.xlsx`, sections);
     else exportReportToPdf(`${filenameBase}.pdf`, `${title} (${formatDateRangeLabel(range.from, range.to)})`, sections);
