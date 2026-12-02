@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-168: OP Report for the front desk, charges in blue, no Consultant Amount on Lab collections
+**Date:** 2026-12-02
+**Status:** Accepted (changes ADR-157 for OP Report; builds on ADR-164/166)
+
+**Context**
+The user asked for three things while reviewing OP Accounts. First, the receptionist should see OP Report too. ADR-157 kept it for the Super Admin because its Hospital Cost used to take the running cost off, which made it profit. Since ADR-166 it no longer does: Hospital Cost is what was billed less the doctor's part. That is the same split the Collection Summary shows, and the Collection Summary was already open to everyone. Second, the charge should be shown in blue in every report. Third, the Lab Collection Summary showed a Consultant Amount column, cards and summaries that only ever read ₹0, because lab pays no consultant (ADR-141).
+
+**Decision**
+- **OP Report is no longer a profit tab.** Its `showsProfit` flag is dropped, so anyone who can open OP Accounts is offered it, with every sub-report. Its Reports Visibility rules are unchanged (it never had a switch). Income & Expense, Profit Report, Consultant, and Lab Accounts' Laboratory and Radiology stay Super Admin only (ADR-157).
+- **What was charged is blue** (`CHARGE_TEXT_CLASS`, a fixed `text-blue-600` / `dark:text-blue-400` rather than a theme token). This covers the Charge column of OP Report, its sub-reports and Lab Accounts' reports; OP Report's Total Charge card; Profit Report's Charge columns and its Amount tile; and the Collection Summary's Total column and Total Collected card. It applies on screen only. Printouts stay black, as their profit colours already do.
+- **Lab's Collection Summary has no Consultant Amount** (`OpSubReport.hideConsultantAmount`). The column is dropped from every section, along with its card (three cards instead of four), the page subtitle wording and the CSV/Excel/PDF export. The consultant summary stays, showing Hospital Amount and Total per referring consultant.
+
+**Consequences**
+- Frontend only: no API change or migration.
+- OP Report and its export show the consultant's and the hospital's share to the front desk. That is the same information as the Collection Summary, and no profit or running cost.
+- Injection's Collection Summary still shows a Consultant Amount column (always ₹0 since ADR-166). The user asked about Lab only.
+
 ### ADR-167: The Collection Summary pays a scan's doctor's share to a "Scan doctor" row
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-125/141 for scans; builds on ADR-166)
