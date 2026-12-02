@@ -1,9 +1,24 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
-import { DEFAULT_PROFIT_LABELS, displayedCost, displayedProfit, roundToPaise, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
+import {
+  DEFAULT_PROFIT_LABELS,
+  displayedCost,
+  displayedGroupCost,
+  displayedProfit,
+  displayedTotalCost,
+  displayedTotalProfit,
+  profitTableColumnCounts,
+  roundToPaise,
+  type HiddenProfitColumns,
+  type ProfitHeadGroup,
+  type ProfitLabels,
+  type ProfitReportRow,
+  type ProfitTotals,
+} from '../profitReport';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
 interface ProfitTableProps {
@@ -16,6 +31,11 @@ interface ProfitTableProps {
   showCostSplit?: boolean;
   /** OP Report puts Discount after the shares (ADR-165): Charge = the shares + the discount. */
   discountLast?: boolean;
+  /** OP Report's All Services (ADR-171): every head of the whole report, in order. `rows` (one
+   * page of them) then get a heading row where a head starts and its subtotal where it ends. */
+  headGroups?: ProfitHeadGroup[];
+  /** A Grand total row under the table — OP Report passes it on the last page (ADR-171). */
+  grandTotal?: { totals: ProfitTotals; lineCount: number };
 }
 
 /** "—" in the Discount column means none was given; "—" for cost/profit/margin means unknown (Pharmacy, a Laboratory package, or a service
@@ -24,8 +44,46 @@ function formatMaybeCurrency(value: number | null): string {
   return value === null ? '—' : formatCurrency(value);
 }
 
-export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {}, showCostSplit = false, discountLast = false }: ProfitTableProps) {
+function lineItems(count: number): string {
+  return `${count} line item${count === 1 ? '' : 's'}`;
+}
+
+export function ProfitTable({
+  rows,
+  labels = DEFAULT_PROFIT_LABELS,
+  hidden = {},
+  showCostSplit = false,
+  discountLast = false,
+  headGroups,
+  grandTotal,
+}: ProfitTableProps) {
   const discountHeader = <th className="px-4 py-2.5 text-right">Discount</th>;
+  const columns = profitTableColumnCounts(hidden, showCostSplit);
+  const groupOfRow = new Map<string, ProfitHeadGroup>();
+  for (const group of headGroups ?? []) for (const row of group.rows) groupOfRow.set(row.id, group);
+
+  // The money cells of a subtotal or the grand total, lined up under the same columns as a line.
+  function totalsCells(totals: ProfitTotals, cost: number | null) {
+    const discountCell = (
+      <td className={`px-4 py-2.5 text-right ${totals.totalDiscount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+        {totals.totalDiscount > 0 ? `−${formatCurrency(totals.totalDiscount)}` : '—'}
+      </td>
+    );
+    return (
+      <>
+        <td className={`px-4 py-2.5 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(totals.totalCharge)}</td>
+        {!discountLast && discountCell}
+        {!hidden.revenue && <td className="px-4 py-2.5 text-right">{formatCurrency(totals.totalRevenue)}</td>}
+        {showCostSplit && <td className="px-4 py-2.5 text-right">{formatCurrency(totals.totalDoctorShare)}</td>}
+        {showCostSplit && !hidden.runningCost && <td className="px-4 py-2.5 text-right">{formatCurrency(totals.totalRunningCost)}</td>}
+        {!hidden.cost && <td className="px-4 py-2.5 text-right">{formatMaybeCurrency(cost)}</td>}
+        <td className="px-4 py-2.5 text-right text-success">{formatCurrency(displayedTotalProfit(totals, labels))}</td>
+        {discountLast && discountCell}
+        {!hidden.margin && <td className="px-4 py-2.5 text-right">{totals.overallMarginPercent === null ? '—' : `${totals.overallMarginPercent}%`}</td>}
+      </>
+    );
+  }
+
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       {/* 1250px with every column; each hidden one frees about 100px. */}
@@ -52,7 +110,7 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const profit = displayedProfit(row, labels);
             // A scan's reporting doctor isn't the billed consultant, so OP Report's Consultant Cost
             // leaves the share out; its Hospital Cost says what came off instead (ADR-166).
@@ -62,8 +120,23 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
                 {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}
               </td>
             );
+            const group = groupOfRow.get(row.id);
+            const startsHead = group !== undefined && (index === 0 || groupOfRow.get(rows[index - 1].id) !== group);
+            const endsHead = group !== undefined && group.rows[group.rows.length - 1].id === row.id;
             return (
-            <tr key={row.id} className="hover:bg-muted/30">
+            <Fragment key={row.id}>
+            {startsHead && (
+              <tr className="bg-muted/60">
+                <td colSpan={columns.total} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-foreground">
+                  {group.label}
+                  <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">
+                    {lineItems(group.rows.length)}
+                    {group.rows[0].id !== row.id && ' · continued from the previous page'}
+                  </span>
+                </td>
+              </tr>
+            )}
+            <tr className="hover:bg-muted/30">
               {!hidden.date && (
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{formatReportDate(row.date)}</td>
               )}
@@ -115,9 +188,28 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
                 </td>
               )}
             </tr>
+            {endsHead && (
+              <tr className="bg-muted/30 font-semibold">
+                <td colSpan={columns.leading} className="px-4 py-2.5 text-foreground">
+                  {group.label} subtotal <span className="font-normal text-muted-foreground">· {lineItems(group.rows.length)}</span>
+                </td>
+                {totalsCells(group.totals, displayedGroupCost(group, labels))}
+              </tr>
+            )}
+            </Fragment>
             );
           })}
         </tbody>
+        {grandTotal && (
+          <tfoot>
+            <tr className="border-t-2 border-border bg-muted/60 font-bold">
+              <td colSpan={columns.leading} className="px-4 py-3 text-foreground">
+                Grand total <span className="font-normal text-muted-foreground">· {lineItems(grandTotal.lineCount)}</span>
+              </td>
+              {totalsCells(grandTotal.totals, displayedTotalCost(grandTotal.totals, labels))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

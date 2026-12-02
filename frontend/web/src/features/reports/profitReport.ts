@@ -428,6 +428,60 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
   };
 }
 
+/** OP Report lists its heads in this order (ADR-171), the order the doctors read a visit in:
+ * Consultation, Radiology, Procedure, Injection, Lab. A head not listed here (File) comes after
+ * them. */
+export const OP_REPORT_HEAD_ORDER: readonly BillingType[] = ['Consultation', 'Radiology', 'Procedure', 'Injection', 'Laboratory'];
+
+/** A head's name as OP Report's sub-tabs say it: "Lab", not "Laboratory". */
+const HEAD_LABELS: Partial<Record<BillingType, string>> = { Laboratory: 'Lab' };
+
+export function headLabel(billingType: BillingType): string {
+  return HEAD_LABELS[billingType] ?? billingType;
+}
+
+/** One head of OP Report's All Services list (ADR-171): its lines, latest first, and their subtotal. */
+export interface ProfitHeadGroup {
+  billingType: BillingType;
+  label: string;
+  rows: ProfitReportRow[];
+  totals: ProfitTotals;
+}
+
+/** Splits rows into heads in OP_REPORT_HEAD_ORDER. Each head keeps the rows' own order (latest
+ * first, ADR-165), and an unlisted head keeps the place it was first seen in. */
+export function groupProfitRowsByHead(rows: ProfitReportRow[]): ProfitHeadGroup[] {
+  const byHead = new Map<BillingType, ProfitReportRow[]>();
+  for (const row of rows) {
+    const headRows = byHead.get(row.billingType);
+    if (headRows) headRows.push(row);
+    else byHead.set(row.billingType, [row]);
+  }
+  const rank = (billingType: BillingType) => {
+    const index = OP_REPORT_HEAD_ORDER.indexOf(billingType);
+    return index === -1 ? OP_REPORT_HEAD_ORDER.length : index;
+  };
+  return [...byHead.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([billingType, headRows]) => ({ billingType, label: headLabel(billingType), rows: headRows, totals: getProfitTotals(headRows) }));
+}
+
+/** The money columns a profit table shows after Qty, as in ProfitTable and ProfitReportPrint:
+ * Charge, Discount, Revenue, Doctor's share, Running cost, cost, profit, Margin — less the
+ * hidden ones. `leading` is the columns before Charge (Date … Qty) that a totals row's label spans. */
+export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSplit: boolean): { leading: number; total: number } {
+  const leading = 8 - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
+  const money = [true, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, true, !hidden.margin].filter(Boolean).length;
+  return { leading, total: leading + money };
+}
+
+/** A head's cost subtotal is "—" where its lines pay no consultant's share and the report's cost
+ * is only that share (OP Report's Consultant Cost on Lab, Radiology and Injection), as its lines are. */
+export function displayedGroupCost(group: Pick<ProfitHeadGroup, 'billingType' | 'totals'>, labels: ProfitLabels): number | null {
+  if (labels.consultantShareOnly && !hasConsultantShare(group.billingType)) return null;
+  return displayedTotalCost(group.totals, labels);
+}
+
 /** Profit by service — only rows with a known cost contribute (see ProfitTotals'
  * revenueWithKnownCost for the same reasoning); a service that's never been costed simply
  * doesn't appear here rather than showing a misleading ₹0 profit bar. */
