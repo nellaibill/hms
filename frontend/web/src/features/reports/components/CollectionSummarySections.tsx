@@ -5,6 +5,7 @@ import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import {
   COLLECTION_HEADS,
+  SCAN_DOCTOR_LABEL,
   type CollectionHead,
   type CollectionTotals,
   type ConsultantCollectionRow,
@@ -28,6 +29,11 @@ interface CollectionSummarySectionsProps {
   /** One consultant picked: the consultant summary is left out and each head shows one line,
    * since every row would name the same consultant (ADR-126). */
   singleConsultant?: boolean;
+  /** A sub-report of one kind of service (ADR-164): the day-wise table drops its head columns and
+   * the head-wise summary is left out, since every row would be the same head. */
+  singleHead?: boolean;
+  /** False leaves the consultant summary out: Injection, whose lines have no consultant. */
+  showConsultants?: boolean;
 }
 
 const DAY_HEADS: CollectionHead[] = [...COLLECTION_HEADS, 'Other'];
@@ -61,8 +67,13 @@ const STYLES = {
   },
 } as const;
 
-function consultantName(consultantId: string | undefined): string {
-  return consultantId ? resolveRecordLabel('consultant', consultantId) : 'No consultant';
+function consultantName(row: Pick<ConsultantCollectionRow, 'consultantId' | 'scanDoctor'>): string {
+  if (row.scanDoctor) return SCAN_DOCTOR_LABEL;
+  return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
+}
+
+function consultantKey(row: Pick<ConsultantCollectionRow, 'consultantId' | 'scanDoctor'>): string {
+  return row.scanDoctor ? 'scan-doctor' : (row.consultantId ?? 'none');
 }
 
 /**
@@ -70,8 +81,16 @@ function consultantName(consultantId: string | undefined): string {
  * printout: money taken per day by head, per consultant across every head, and per head with
  * its consultants, ending in the grand total of every head together.
  */
-export function CollectionSummarySections({ data, variant, singleDay = false, singleConsultant = false }: CollectionSummarySectionsProps) {
+export function CollectionSummarySections({
+  data,
+  variant,
+  singleDay = false,
+  singleConsultant = false,
+  singleHead = false,
+  showConsultants = true,
+}: CollectionSummarySectionsProps) {
   const s = STYLES[variant];
+  const dayHeads = singleHead ? [] : DAY_HEADS;
   const right = 'text-right whitespace-nowrap';
   const amountCells = (totals: Pick<CollectionTotals, 'consultantAmount' | 'hospitalAmount' | 'collected'>, className?: string) => (
     <>
@@ -98,12 +117,12 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
     <div className={cn('flex flex-col', variant === 'screen' ? 'gap-5' : 'mt-4 gap-4')}>
       {section(
         'Day-wise collection',
-        // Nine columns on screen, so it needs more room before the frame scrolls sideways.
-        <table className={cn(s.table, variant === 'screen' && 'min-w-[900px]')}>
+        // Ten columns on screen, so it needs more room before the frame scrolls sideways.
+        <table className={cn(s.table, variant === 'screen' && !singleHead && 'min-w-[960px]')}>
           <thead>
             <tr className={s.headRow}>
               {!singleDay && <th className={s.th}>Date</th>}
-              {DAY_HEADS.map((head) => (
+              {dayHeads.map((head) => (
                 <th key={head} className={cn(s.th, 'text-right')}>
                   {head === 'Laboratory' ? 'Lab' : head}
                 </th>
@@ -115,7 +134,7 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
             {data.days.map((day) => (
               <tr key={day.date}>
                 {!singleDay && <td className={cn(s.td, 'whitespace-nowrap')}>{formatReportDate(day.date)}</td>}
-                {DAY_HEADS.map((head) => (
+                {dayHeads.map((head) => (
                   <td key={head} className={cn(s.td, right, day.byHead[head] === 0 && s.muted)}>
                     {day.byHead[head] === 0 ? '—' : formatCurrency(day.byHead[head])}
                   </td>
@@ -128,7 +147,7 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
             <tfoot>
               <tr className={s.totalRow}>
                 <td className={s.td}>Total</td>
-                {DAY_HEADS.map((head) => (
+                {dayHeads.map((head) => (
                   <td key={head} className={cn(s.td, right)}>
                     {formatCurrency(data.dayTotals.byHead[head])}
                   </td>
@@ -141,8 +160,9 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
       )}
 
       {!singleConsultant &&
+        showConsultants &&
         section(
-          'Consultant summary (all heads)',
+          singleHead ? 'Consultant summary' : 'Consultant summary (all heads)',
           <table className={s.table}>
             <thead>
               <tr className={s.headRow}>
@@ -152,8 +172,8 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
             </thead>
             <tbody className={s.body}>
               {data.consultants.map((row) => (
-                <tr key={row.consultantId ?? 'none'}>
-                  <td className={s.td}>{consultantName(row.consultantId)}</td>
+                <tr key={consultantKey(row)}>
+                  <td className={s.td}>{consultantName(row)}</td>
                   {amountCells(row)}
                 </tr>
               ))}
@@ -167,7 +187,8 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
           </table>,
         )}
 
-      {section(
+      {!singleHead &&
+        section(
         'Head-wise summary',
         <table className={s.table}>
           <thead>
@@ -191,8 +212,8 @@ export function CollectionSummarySections({ data, variant, singleDay = false, si
                     </td>
                   </tr>
                   {head.consultants.map((row) => (
-                    <tr key={row.consultantId ?? 'none'}>
-                      <td className={cn(s.td, 'pl-8')}>{consultantName(row.consultantId)}</td>
+                    <tr key={consultantKey(row)}>
+                      <td className={cn(s.td, 'pl-8')}>{consultantName(row)}</td>
                       {amountCells(row)}
                     </tr>
                   ))}

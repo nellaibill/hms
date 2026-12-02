@@ -138,17 +138,18 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                   hideMargin
                   hidden={hidden}
                   showCostSplit={subReport.showCostSplit}
+                  discountLast
                 />
               </>
             }
           />
 
-          <ProfitSummaryCards totals={totals} labels={labels} hideMargin hidden={hidden} showCostSplit={subReport.showCostSplit} />
+          <ProfitSummaryCards totals={totals} labels={labels} hideMargin hidden={hidden} showCostSplit={subReport.showCostSplit} chargeFirstDiscountLast />
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">
               <h2 className="text-sm font-semibold text-foreground">
-                Billed Services <span className="font-normal text-muted-foreground">({filteredRows.length} line items)</span>
+                Billed Services <span className="font-normal text-muted-foreground">({filteredRows.length} line items, latest first)</span>
               </h2>
               <p className="text-xs text-muted-foreground">{[formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ')}</p>
             </div>
@@ -161,7 +162,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
               <p className="text-sm text-muted-foreground">No billed services match the current filters.</p>
             ) : (
               <>
-                <ProfitTable rows={pagedRows.items} labels={labels} hidden={hidden} showCostSplit={subReport.showCostSplit} />
+                <ProfitTable rows={pagedRows.items} labels={labels} hidden={hidden} showCostSplit={subReport.showCostSplit} discountLast />
                 <Pagination meta={pagedRows.meta} onPageChange={setPage} />
               </>
             )}
@@ -178,6 +179,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
         labels={labels}
         hidden={hidden}
         showCostSplit={subReport.showCostSplit}
+        discountLast
       />
     </div>
   );

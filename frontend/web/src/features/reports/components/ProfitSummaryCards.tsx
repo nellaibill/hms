@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatCurrency } from '@/features/billing';
 import { cn } from '@/lib/utils';
-import { displayedTotalCost, DEFAULT_PROFIT_LABELS, type HiddenProfitColumns, type ProfitLabels, type ProfitTotals } from '../profitReport';
+import { displayedTotalCost, displayedTotalProfit, displayedUnknownRevenue, DEFAULT_PROFIT_LABELS, type HiddenProfitColumns, type ProfitLabels, type ProfitTotals } from '../profitReport';
 
 interface ProfitSummaryCardsProps {
   totals: ProfitTotals;
@@ -16,6 +16,9 @@ interface ProfitSummaryCardsProps {
   hidden?: HiddenProfitColumns;
   /** With the cost card hidden, shows the doctor's share total instead (Radiology OP Report). */
   showCostSplit?: boolean;
+  /** OP Report (ADR-165): a Total Charge card first and the discount last, so the cards read
+   * Charge = the shares + the discount, like the table. */
+  chargeFirstDiscountLast?: boolean;
 }
 
 /** Grid widths by card count — Tailwind needs the class names written out. */
@@ -32,8 +35,19 @@ export function ProfitSummaryCards({
   hideMargin = false,
   hidden = {},
   showCostSplit = false,
+  chargeFirstDiscountLast = false,
 }: ProfitSummaryCardsProps) {
+  const totalProfit = displayedTotalProfit(totals, labels);
+  const unknownRevenue = displayedUnknownRevenue(totals, labels);
   const cards: { key: string; shown: boolean; icon: LucideIcon; iconClass: string; label: string; value: ReactNode; note?: ReactNode }[] = [
+    {
+      key: 'charge',
+      shown: chargeFirstDiscountLast,
+      icon: ArrowUpCircle,
+      iconClass: 'bg-success/15 text-success',
+      label: 'Total Charge',
+      value: <span className="text-lg font-semibold text-foreground">{formatCurrency(totals.totalCharge)}</span>,
+    },
     {
       key: 'revenue',
       shown: !hidden.revenue,
@@ -49,7 +63,7 @@ export function ProfitSummaryCards({
       iconClass: 'bg-destructive/15 text-destructive',
       label: 'Total Discount',
       value: <span className="text-lg font-semibold text-foreground">{formatCurrency(totals.totalDiscount)}</span>,
-      note: totals.totalDiscount > 0 && <span className="text-xs text-muted-foreground">on {formatCurrency(totals.totalCharge)} charged</span>,
+      note: !chargeFirstDiscountLast && totals.totalDiscount > 0 && <span className="text-xs text-muted-foreground">on {formatCurrency(totals.totalCharge)} charged</span>,
     },
     {
       key: 'cost',
@@ -74,7 +88,7 @@ export function ProfitSummaryCards({
       iconClass: 'bg-accent text-accent-foreground',
       label: `Total ${labels.profit}`,
       value: (
-        <span className={cn('text-lg font-semibold', totals.totalProfit >= 0 ? 'text-success' : 'text-destructive')}>{formatCurrency(totals.totalProfit)}</span>
+        <span className={cn('text-lg font-semibold', totalProfit >= 0 ? 'text-success' : 'text-destructive')}>{formatCurrency(totalProfit)}</span>
       ),
     },
     {
@@ -87,6 +101,7 @@ export function ProfitSummaryCards({
     },
   ];
   const shownCards = cards.filter((card) => card.shown);
+  if (chargeFirstDiscountLast) shownCards.push(...shownCards.splice(shownCards.findIndex((card) => card.key === 'discount'), 1));
 
   return (
     <div className="flex flex-col gap-2">
@@ -106,9 +121,9 @@ export function ProfitSummaryCards({
           </Card>
         ))}
       </div>
-      {totals.revenueWithUnknownCost > 0 && (
+      {unknownRevenue > 0 && (
         <p className="text-xs text-muted-foreground">
-          {formatCurrency(totals.revenueWithUnknownCost)} billed has no cost data yet (Pharmacy, a service or package with no running cost, or a consultant with
+          {formatCurrency(unknownRevenue)} billed has no cost data yet (Pharmacy, a service or package with no running cost, or a consultant with
           no charge set for that consultation type) and isn't reflected in the figures above.
         </p>
       )}

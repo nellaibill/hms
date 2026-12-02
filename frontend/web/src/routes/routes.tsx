@@ -464,11 +464,12 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   ),
 };
 
-/** The page of each sub-report of a tab with a sub-menu: OP Report's (ADR-155) and Profit
- * Report's (ADR-160). */
+/** The page of each sub-report of a tab with a sub-menu: OP Report's (ADR-155), Profit
+ * Report's (ADR-160) and OP Collection Summary's (ADR-164). */
 const accountsSubReportPages: Partial<Record<AccountsTabId, (subReport: OpReportKey) => React.ReactNode>> = {
   opReport: (subReport) => <ProfitReportPage key={subReport} subReport={subReport} />,
   dayWiseProfit: (subReport) => <DayWiseProfitReportPage key={subReport} subReport={subReport} />,
+  collectionSummary: (subReport) => <CollectionSummaryReportPage key={subReport} subReport={subReport} />,
 };
 
 /** A tab with a sub-menu gets one route per sub-report. The key gives each its own page state

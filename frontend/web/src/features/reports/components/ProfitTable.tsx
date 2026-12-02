@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
-import { DEFAULT_PROFIT_LABELS, displayedCost, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
+import { DEFAULT_PROFIT_LABELS, displayedCost, displayedProfit, roundToPaise, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
 interface ProfitTableProps {
@@ -13,6 +13,8 @@ interface ProfitTableProps {
   hidden?: HiddenProfitColumns;
   /** Show the doctor's share and running cost that make up the cost (the Radiology report, ADR-140). */
   showCostSplit?: boolean;
+  /** OP Report puts Discount after the shares (ADR-165): Charge = the shares + the discount. */
+  discountLast?: boolean;
 }
 
 /** "—" in the Discount column means none was given; "—" for cost/profit/margin means unknown (Pharmacy, a Laboratory package, or a service
@@ -21,7 +23,8 @@ function formatMaybeCurrency(value: number | null): string {
   return value === null ? '—' : formatCurrency(value);
 }
 
-export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {}, showCostSplit = false }: ProfitTableProps) {
+export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {}, showCostSplit = false, discountLast = false }: ProfitTableProps) {
+  const discountHeader = <th className="px-4 py-2.5 text-right">Discount</th>;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       {/* 1250px with every column; each hidden one frees about 100px. */}
@@ -37,17 +40,28 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
             {!hidden.consultant && <th className="px-4 py-2.5">Consultant</th>}
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
-            <th className="px-4 py-2.5 text-right">Discount</th>
+            {!discountLast && discountHeader}
             {!hidden.revenue && <th className="px-4 py-2.5 text-right">Revenue</th>}
             {showCostSplit && <th className="px-4 py-2.5 text-right">Doctor&apos;s share</th>}
             {showCostSplit && !hidden.runningCost && <th className="px-4 py-2.5 text-right">Running cost</th>}
             {!hidden.cost && <th className="px-4 py-2.5 text-right">{labels.cost}</th>}
             <th className="px-4 py-2.5 text-right">{labels.profit}</th>
+            {discountLast && discountHeader}
             {!hidden.margin && <th className="px-4 py-2.5 text-right">Margin</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const profit = displayedProfit(row, labels);
+            // A scan's reporting doctor isn't the billed consultant, so OP Report's Consultant Cost
+            // leaves the share out; its Hospital Cost says what came off instead (ADR-166).
+            const scanDoctorShare = labels.hospitalShare && !showCostSplit && row.billingType === 'Radiology' && row.doctorShare ? row.doctorShare : 0;
+            const discountCell = (
+              <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}
+              </td>
+            );
+            return (
             <tr key={row.id} className="hover:bg-muted/30">
               {!hidden.date && (
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{formatReportDate(row.date)}</td>
@@ -68,9 +82,7 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
               {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
               <td className="px-4 py-3 text-right text-muted-foreground">{row.quantity}</td>
               <td className="px-4 py-3 text-right text-muted-foreground">{formatCurrency(row.charge)}</td>
-              <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
-                {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}
-              </td>
+              {!discountLast && discountCell}
               {!hidden.revenue && <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(row.revenue)}</td>}
               {showCostSplit && <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.doctorShare ?? null)}</td>}
               {showCostSplit && !hidden.runningCost && (
@@ -80,23 +92,30 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
                 <td className="px-4 py-3 text-right text-muted-foreground">
                   {formatMaybeCurrency(displayedCost(row, labels))}
                   {row.costDiscount > 0 && displayedCost(row, labels) !== null && (
-                    // ADR-113: the consultant's share takes the same percentage off as the fee.
-                    <div className="whitespace-nowrap text-xs" title="The discount comes off the consultant's share and the hospital's part by the same percentage">
-                      {formatCurrency((row.cost ?? 0) + row.costDiscount)} share − {formatCurrency(row.costDiscount)}
+                    // ADR-113: the consultant's share takes the same percentage off as the fee. Worded
+                    // so it reads on its own: which share, and how much of which discount (ADR-165).
+                    <div
+                      className="whitespace-nowrap text-xs"
+                      title={`The ${formatCurrency(row.discount)} discount comes off the consultant's share and the hospital's part by the same percentage: ${formatCurrency(row.costDiscount)} from the consultant's ${formatCurrency((row.cost ?? 0) + row.costDiscount)}, ${formatCurrency(roundToPaise(row.discount - row.costDiscount))} from the hospital.`}
+                    >
+                      {formatCurrency((row.cost ?? 0) + row.costDiscount)} − {formatCurrency(row.costDiscount)} of the {formatCurrency(row.discount)} discount
                     </div>
                   )}
                 </td>
               )}
-              <td className={`px-4 py-3 text-right font-medium ${row.profit === null ? 'text-muted-foreground' : row.profit < 0 ? 'text-destructive' : 'text-success'}`}>
-                {formatMaybeCurrency(row.profit)}
+              <td className={`px-4 py-3 text-right font-medium ${profit === null ? 'text-muted-foreground' : profit < 0 ? 'text-destructive' : 'text-success'}`}>
+                {formatMaybeCurrency(profit)}
+                {scanDoctorShare > 0 && <div className="whitespace-nowrap text-xs font-normal text-muted-foreground">after {formatCurrency(scanDoctorShare)} doctor&apos;s share</div>}
               </td>
+              {discountLast && discountCell}
               {!hidden.margin && (
                 <td className={`px-4 py-3 text-right ${row.marginPercent === null ? 'text-muted-foreground' : row.marginPercent < 0 ? 'text-destructive' : 'text-success'}`}>
                   {row.marginPercent === null ? '—' : `${row.marginPercent}%`}
                 </td>
               )}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

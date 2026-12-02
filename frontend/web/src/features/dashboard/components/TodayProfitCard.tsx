@@ -4,15 +4,16 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatCurrency, useInvoicesSinceQuery } from '@/features/billing';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
-import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
+import { useMasterOptionsQuery } from '@/features/masters';
 import { accountsPath, getProfitRows, onlyOpAccountBillings } from '@/features/reports';
-import { groupDayWiseProfit, profitPercent } from '@/features/reports/dayWiseProfit';
+import { groupProfit, profitPercent, sumProfit } from '@/features/reports/profitView';
 import { getTodayRange } from '../frontDeskToday';
 
 /**
- * Today's OP and Emergency profit by charge head (ADR-142, ADR-146) — amount, consultant share and the
- * hospital's profit (no revenue or running cost, ADR-158) for Consultation, Laboratory, Radiology and the rest, worked out the same way
- * as the Profit Report (was Day-wise Profit, ADR-160) it links to. Fetches only today's bills.
+ * Today's OP and Emergency profit by charge head (ADR-142, ADR-146) — amount, the doctors' share and the
+ * hospital's profit (no revenue or running cost, ADR-158) for Consultation, Radiology, Lab and the rest, worked out the same way
+ * as the Profit Report it links to (profitView.ts, ADR-163); a scan's reporting doctor's share counts as a doctor's share. Fetches
+ * only today's bills.
  */
 export function TodayProfitCard() {
   const today = useMemo(() => getTodayRange(), []);
@@ -27,7 +28,10 @@ export function TodayProfitCard() {
   const diagnosticPackages = usePrimeDiagnosticPackageCache();
 
   const report = useMemo(
-    () => groupDayWiseProfit(getProfitRows(onlyOpAccountBillings(bills ?? []), { from: today.date, to: today.date }), (id) => resolveRecordLabel('consultant', id)),
+    () => {
+      const rows = getProfitRows(onlyOpAccountBillings(bills ?? []), { from: today.date, to: today.date });
+      return { byHead: groupProfit(rows, 'head'), total: sumProfit(rows) };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the priming hooks' data is what makes the cost resolvers' answers change
     [bills, today, diagnosticTestOptions, consultantOptions, consultationTypeOptions, radiologyServices, laboratoryServices, diagnosticPackages],
   );
@@ -39,8 +43,8 @@ export function TodayProfitCard() {
         {/* No Revenue or Running cost (ADR-158). */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Figure label="Amount" value={formatCurrency(report.total.charge)} />
-          <Figure label="Consultant share" value={formatCurrency(report.total.consultantShare)} />
-          <Figure label="Hospital profit" value={formatCurrency(report.total.hospitalProfit)} hint={percent === null ? undefined : `${percent}%`} emphasis />
+          <Figure label="Doctors' share" value={formatCurrency(report.total.doctorShare)} />
+          <Figure label="Hospital profit" value={formatCurrency(report.total.profit)} hint={percent === null ? undefined : `${percent}%`} emphasis />
         </div>
 
         {isPending ? (
@@ -57,20 +61,20 @@ export function TodayProfitCard() {
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th scope="col" className="py-2 pr-3 font-medium">Charge head</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Amount</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Consultant share</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Doctors&apos; share</th>
                   <th scope="col" className="py-2 pl-3 text-right font-medium">Hospital profit</th>
                 </tr>
               </thead>
               <tbody>
                 {report.byHead.map((head) => (
-                  <tr key={head.head} className="border-b border-border/60 last:border-0">
+                  <tr key={head.key} className="border-b border-border/60 last:border-0">
                     <th scope="row" className="py-2 pr-3 text-left font-medium">
                       {head.label}
                       <span className="ml-1.5 text-xs font-normal text-muted-foreground">· {head.figures.lines}</span>
                     </th>
                     <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(head.figures.charge)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{head.figures.consultantShare > 0 ? formatCurrency(head.figures.consultantShare) : '—'}</td>
-                    <td className="py-2 pl-3 text-right font-semibold tabular-nums text-success">{formatCurrency(head.figures.hospitalProfit)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{head.figures.doctorShare > 0 ? formatCurrency(head.figures.doctorShare) : '—'}</td>
+                    <td className="py-2 pl-3 text-right font-semibold tabular-nums text-success">{formatCurrency(head.figures.profit)}</td>
                   </tr>
                 ))}
               </tbody>
