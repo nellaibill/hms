@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
+import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import { DEFAULT_PROFIT_LABELS, displayedCost, displayedProfit, roundToPaise, type HiddenProfitColumns, type ProfitLabels, type ProfitReportRow } from '../profitReport';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
@@ -81,7 +82,7 @@ export function ProfitTable({ rows, labels = DEFAULT_PROFIT_LABELS, hidden = {},
               {!hidden.department && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('department', row.departmentId)}</td>}
               {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
               <td className="px-4 py-3 text-right text-muted-foreground">{row.quantity}</td>
-              <td className="px-4 py-3 text-right text-muted-foreground">{formatCurrency(row.charge)}</td>
+              <td className={`px-4 py-3 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(row.charge)}</td>
               {!discountLast && discountCell}
               {!hidden.revenue && <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(row.revenue)}</td>}
               {showCostSplit && <td className="px-4 py-3 text-right text-muted-foreground">{formatMaybeCurrency(row.doctorShare ?? null)}</td>}

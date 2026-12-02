@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatCurrency } from '@/features/billing';
 import { cn } from '@/lib/utils';
+import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import { displayedTotalCost, displayedTotalProfit, displayedUnknownRevenue, DEFAULT_PROFIT_LABELS, type HiddenProfitColumns, type ProfitLabels, type ProfitTotals } from '../profitReport';
 
 interface ProfitSummaryCardsProps {
@@ -46,7 +47,7 @@ export function ProfitSummaryCards({
       icon: ArrowUpCircle,
       iconClass: 'bg-success/15 text-success',
       label: 'Total Charge',
-      value: <span className="text-lg font-semibold text-foreground">{formatCurrency(totals.totalCharge)}</span>,
+      value: <span className={cn('text-lg font-semibold', CHARGE_TEXT_CLASS)}>{formatCurrency(totals.totalCharge)}</span>,
     },
     {
       key: 'revenue',

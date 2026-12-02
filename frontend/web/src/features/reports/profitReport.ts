@@ -134,6 +134,9 @@ export interface OpSubReport {
   showDepartment: boolean;
   /** Injection lines have no consultant. */
   showConsultant: boolean;
+  /** Collection Summary leaves its Consultant Amount out: Lab pays no consultant anything
+   * (ADR-168), so the column would only ever read ₹0. */
+  hideConsultantAmount?: boolean;
 }
 
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
@@ -168,6 +171,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     hideCost: true,
     showDepartment: false,
     showConsultant: true,
+    hideConsultantAmount: true,
   },
   radiology: {
     title: 'Radiology OP Report',

@@ -3,6 +3,7 @@ import { formatCurrency } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
+import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import {
   COLLECTION_HEADS,
   SCAN_DOCTOR_LABEL,
@@ -34,6 +35,8 @@ interface CollectionSummarySectionsProps {
   singleHead?: boolean;
   /** False leaves the consultant summary out: Injection, whose lines have no consultant. */
   showConsultants?: boolean;
+  /** False leaves the Consultant Amount column out: Lab, which pays no consultant (ADR-168). */
+  showConsultantAmount?: boolean;
 }
 
 const DAY_HEADS: CollectionHead[] = [...COLLECTION_HEADS, 'Other'];
@@ -88,20 +91,22 @@ export function CollectionSummarySections({
   singleConsultant = false,
   singleHead = false,
   showConsultants = true,
+  showConsultantAmount = true,
 }: CollectionSummarySectionsProps) {
   const s = STYLES[variant];
   const dayHeads = singleHead ? [] : DAY_HEADS;
   const right = 'text-right whitespace-nowrap';
   const amountCells = (totals: Pick<CollectionTotals, 'consultantAmount' | 'hospitalAmount' | 'collected'>, className?: string) => (
     <>
-      <td className={cn(s.td, right, className)}>{formatCurrency(totals.consultantAmount)}</td>
+      {showConsultantAmount && <td className={cn(s.td, right, className)}>{formatCurrency(totals.consultantAmount)}</td>}
       <td className={cn(s.td, right, className)}>{formatCurrency(totals.hospitalAmount)}</td>
-      <td className={cn(s.td, right, 'font-semibold', className)}>{formatCurrency(totals.collected)}</td>
+      {/* What was charged and taken, in blue on screen (ADR-168). */}
+      <td className={cn(s.td, right, 'font-semibold', className, variant === 'screen' && CHARGE_TEXT_CLASS)}>{formatCurrency(totals.collected)}</td>
     </>
   );
   const amountHeaders = (
     <>
-      <th className={cn(s.th, 'text-right')}>Consultant Amount</th>
+      {showConsultantAmount && <th className={cn(s.th, 'text-right')}>Consultant Amount</th>}
       <th className={cn(s.th, 'text-right')}>Hospital Amount</th>
       <th className={cn(s.th, 'text-right')}>Total</th>
     </>
@@ -207,7 +212,7 @@ export function CollectionSummarySections({
               ) : (
                 <Fragment key={head.billingType}>
                   <tr className={s.groupRow}>
-                    <td className={s.td} colSpan={4}>
+                    <td className={s.td} colSpan={showConsultantAmount ? 4 : 3}>
                       {head.billingType}
                     </td>
                   </tr>
