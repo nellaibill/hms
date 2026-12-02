@@ -84,10 +84,10 @@ const TABS: TabSpec[] = [
   {
     key: 'procedures',
     label: 'Procedures',
-    rule: 'Profit = Price − Cost, as the Diagnostic Test master holds it.',
-    variant: 'master',
+    rule: 'Profit = Price − Doctor’s share − Running cost. Where the doctor’s charge is entered at billing, it’s added on top of the price.',
+    variant: 'procedure',
     grouped: true,
-    add: { label: 'Add procedure', path: '/admin/masters/diagnosticTest/new', permission: 'identity-administration.create' },
+    add: { label: 'Add procedure', path: '/diagnostics/procedures/new', permission: 'identity-administration.create' },
   },
   {
     key: 'injections',

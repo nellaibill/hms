@@ -41,6 +41,11 @@ public record CreateDiagnosticTestRequest
     /// <summary>Procedures only (ADR-161): a doctor's charge is entered when billing it, on top
     /// of <see cref="Price"/>. Ignored (saved as false) for any other service type.</summary>
     public bool DoctorChargeAtBilling { get; init; }
+    /// <summary>Procedures only (ADR-169): the doctor's share of <see cref="Price"/>; the rest,
+    /// less <see cref="CostPrice"/> (the running cost), is the hospital's profit. Saved as 0 for
+    /// any other service type and for a procedure with <see cref="DoctorChargeAtBilling"/>.
+    /// Left out, it is 0.</summary>
+    public decimal? DoctorCharge { get; init; }
 }
 
 public record UpdateDiagnosticTestRequest
@@ -58,6 +63,9 @@ public record UpdateDiagnosticTestRequest
     public int? SortOrder { get; init; }
     /// <summary>See <see cref="CreateDiagnosticTestRequest.DoctorChargeAtBilling"/> (ADR-161).</summary>
     public bool DoctorChargeAtBilling { get; init; }
+    /// <summary>See <see cref="CreateDiagnosticTestRequest.DoctorCharge"/> (ADR-169). Left out, the
+    /// saved share is kept.</summary>
+    public decimal? DoctorCharge { get; init; }
 }
 
 public record DiagnosticTestResponse
@@ -74,6 +82,8 @@ public record DiagnosticTestResponse
     public int? SortOrder { get; init; }
     /// <summary>Procedures only (ADR-161): the counter enters a doctor's charge when billing it.</summary>
     public bool DoctorChargeAtBilling { get; init; }
+    /// <summary>Procedures only (ADR-169): the doctor's share of the price; 0 otherwise.</summary>
+    public decimal DoctorCharge { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }

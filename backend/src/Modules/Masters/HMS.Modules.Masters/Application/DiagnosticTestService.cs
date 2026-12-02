@@ -57,13 +57,16 @@ internal class DiagnosticTestService : IDiagnosticTestService
             actorId);
         diagnosticTest.SetSortOrder(request.SortOrder);
         diagnosticTest.SetDoctorChargeAtBilling(request.DoctorChargeAtBilling);
+        diagnosticTest.SetDoctorCharge(request.DoctorCharge ?? 0m);
 
         await _repository.AddAsync(diagnosticTest, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var created = diagnosticTest.ToResponse();
         await _activityLog.LogAsync(MastersActivityLog.Request(ActivityLogActions.Create, "DiagnosticTest", created.Id, created.Name,
-            $"Added {created.ServiceType.ToString().ToLowerInvariant()} '{created.Name}' — price {MastersActivityLog.Money(created.Price)}, cost {MastersActivityLog.Money(created.CostPrice)}",
+            $"Added {created.ServiceType.ToString().ToLowerInvariant()} '{created.Name}' — price {MastersActivityLog.Money(created.Price)}"
+                + (created.DoctorCharge > 0 ? $", doctor's share {MastersActivityLog.Money(created.DoctorCharge)}" : string.Empty)
+                + $", cost {MastersActivityLog.Money(created.CostPrice)}",
             null, created, actorId), cancellationToken);
 
         return Result<DiagnosticTestResponse>.Success(created);
@@ -95,11 +98,12 @@ internal class DiagnosticTestService : IDiagnosticTestService
             actorId);
         diagnosticTest.SetSortOrder(request.SortOrder);
         diagnosticTest.SetDoctorChargeAtBilling(request.DoctorChargeAtBilling);
+        diagnosticTest.SetDoctorCharge(request.DoctorCharge ?? before.DoctorCharge);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = diagnosticTest.ToResponse();
         var changes = new List<string>();
-        var amounts = MastersActivityLog.Changes(("price", before.Price, after.Price), ("cost", before.CostPrice, after.CostPrice));
+        var amounts = MastersActivityLog.Changes(("price", before.Price, after.Price), ("doctor's share", before.DoctorCharge, after.DoctorCharge), ("cost", before.CostPrice, after.CostPrice));
         if (amounts.Length > 0) changes.Add(amounts[3..]);
         if (before.Name != after.Name) changes.Add($"renamed from '{before.Name}'");
         if (before.DoctorChargeAtBilling != after.DoctorChargeAtBilling)

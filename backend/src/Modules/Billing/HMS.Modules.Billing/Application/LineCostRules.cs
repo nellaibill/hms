@@ -91,18 +91,27 @@ internal static class LineCostRules
     /// <summary>A procedure, injection or file: its test's cost price. 0 means "not yet costed".</summary>
     public static LineCost? CostPrice(decimal? costPrice) => costPrice is decimal cost && cost > 0 ? new LineCost(cost, null) : null;
 
-    /// <summary>A procedure: its cost price, as for any other procedure, unless a doctor's charge
-    /// was entered at billing (ADR-161). Then the cost price is the hospital's running cost, and
-    /// the doctor's charge, added on top of the price, is the doctor's share inside the cost, so
-    /// the hospital keeps price − running cost. Unknown when the running cost isn't set.</summary>
-    public static LineCost? Procedure(decimal? costPrice, decimal? doctorCharge)
+    /// <summary>A procedure (ADR-169): its doctor's share plus its running cost, the share being the
+    /// doctor's part, as a scan's standard rate is (ADR-140). Unknown when the procedure can't be
+    /// found or neither part is costed. When a doctor's charge was entered at billing (ADR-161),
+    /// that charge, added on top of the price, is the doctor's share instead (Masters keeps such a
+    /// procedure's share at 0), so the hospital keeps price − running cost; unknown then when the
+    /// running cost isn't set.</summary>
+    public static LineCost? Procedure(DiagnosticTestResponse? procedure, decimal? doctorChargeAtBilling)
     {
-        if (doctorCharge is not decimal charge)
+        if (procedure is null)
         {
-            return CostPrice(costPrice);
+            return null;
         }
 
-        return costPrice is decimal runningCost && runningCost > 0 ? new LineCost(runningCost + charge, charge) : null;
+        var runningCost = procedure.CostPrice;
+        if (doctorChargeAtBilling is decimal charge)
+        {
+            return runningCost > 0 ? new LineCost(runningCost + charge, charge) : null;
+        }
+
+        var doctorShare = procedure.DoctorCharge;
+        return doctorShare <= 0 && runningCost <= 0 ? null : new LineCost(doctorShare + runningCost, doctorShare);
     }
 
     /// <summary>An "Others - Specify" item (ADR-162): the running cost entered, plus the doctor's

@@ -394,8 +394,8 @@ internal class InvoiceService : IInvoiceService
             return service;
         }
 
-        async Task<decimal?> TestCostPriceAsync(Guid id)
-            => await _diagnosticTestService.GetByIdAsync(id, cancellationToken) is { IsSuccess: true, Value: { } test } ? test.CostPrice : null;
+        async Task<DiagnosticTestResponse?> TestAsync(Guid id)
+            => await _diagnosticTestService.GetByIdAsync(id, cancellationToken) is { IsSuccess: true, Value: { } test } ? test : null;
 
         for (var index = 0; index < items.Count; index++)
         {
@@ -417,9 +417,9 @@ internal class InvoiceService : IInvoiceService
                     BillingType.Laboratory when serviceId != Guid.Empty
                         => LineCostRules.LabTest(await ServiceAsync(serviceId)),
                     BillingType.Procedure when serviceId != Guid.Empty
-                        => LineCostRules.Procedure(await TestCostPriceAsync(serviceId), doctorCharges[index]),
+                        => LineCostRules.Procedure(await TestAsync(serviceId), doctorCharges[index]),
                     BillingType.Injection or BillingType.File when serviceId != Guid.Empty
-                        => LineCostRules.CostPrice(await TestCostPriceAsync(serviceId)),
+                        => LineCostRules.CostPrice((await TestAsync(serviceId))?.CostPrice),
                     _ => null,
                 };
             }

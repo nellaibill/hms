@@ -41,6 +41,12 @@ internal class DiagnosticTest : Entity
     /// hospital's running cost. Always false for any other service type.</summary>
     public bool DoctorChargeAtBilling { get; private set; }
 
+    /// <summary>Procedures only (ADR-169): the doctor's share of <see cref="Price"/>, as a scan has
+    /// (ADR-140), so profit = Price − DoctorCharge − CostPrice, with <see cref="CostPrice"/> the
+    /// hospital's running cost. 0 for any other service type, and for a procedure whose doctor's
+    /// charge is entered at billing (ADR-161) instead.</summary>
+    public decimal DoctorCharge { get; private set; }
+
     // Required by EF Core materialization.
     private DiagnosticTest()
     {
@@ -152,5 +158,22 @@ internal class DiagnosticTest : Entity
     public void SetDoctorChargeAtBilling(bool doctorChargeAtBilling)
     {
         DoctorChargeAtBilling = doctorChargeAtBilling && ServiceType == DiagnosticTestServiceType.Procedure;
+        if (DoctorChargeAtBilling)
+        {
+            DoctorCharge = 0m;
+        }
+    }
+
+    /// <summary>Sets a procedure's doctor's share (ADR-169). Kept only on a procedure that doesn't
+    /// take its doctor's charge at billing; any other item, including a procedure later moved to
+    /// another type, gets 0. Set it after <see cref="SetDoctorChargeAtBilling"/>.</summary>
+    public void SetDoctorCharge(decimal doctorCharge)
+    {
+        if (doctorCharge < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(doctorCharge), "Doctor's share cannot be negative.");
+        }
+
+        DoctorCharge = ServiceType == DiagnosticTestServiceType.Procedure && !DoctorChargeAtBilling ? doctorCharge : 0m;
     }
 }

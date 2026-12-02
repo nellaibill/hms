@@ -3,7 +3,7 @@ import { formatRupees, isLowProfit } from '@/features/diagnostics/tariff';
 import { cn } from '@/lib/utils';
 import { groupBySection, type PriceRow, type PriceRowSection } from '../priceListRows';
 
-export type PriceTableVariant = 'lab' | 'outsourced' | 'packages' | 'radiology' | 'master';
+export type PriceTableVariant = 'lab' | 'outsourced' | 'packages' | 'radiology' | 'procedure' | 'master';
 
 interface PriceListTableProps {
   rows: PriceRow[];
@@ -90,6 +90,13 @@ function columnsFor(variant: PriceTableVariant): Column[] {
         ...money,
         { key: 'tags', label: 'Other rates' },
       ];
+    case 'procedure':
+      return [
+        { key: 'name', label: 'Procedure' },
+        { key: 'doctor', label: "Doctor's share ₹", numeric: true },
+        { key: 'cost', label: 'Running cost ₹', numeric: true },
+        ...money,
+      ];
     case 'master':
       return [{ key: 'name', label: 'Name' }, { key: 'cost', label: 'Cost ₹', numeric: true }, ...money];
   }
@@ -107,7 +114,7 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
         {row.name}
         {!row.isActive && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Inactive</span>}
         {/* ADR-161: e.g. a procedure whose doctor's charge is entered at billing. */}
-        {variant === 'master' &&
+        {(variant === 'master' || variant === 'procedure') &&
           row.tags?.map((tag) => (
             <span key={tag} className="ml-2 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
               {tag}
@@ -122,6 +129,11 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
       )}
       {variant === 'outsourced' && <td className="px-4 py-2.5">{row.outsideLab ?? <span className="text-muted-foreground">—</span>}</td>}
       {variant === 'radiology' && <td className={numberCell}>{formatRupees(breakdown.doctorShare)}</td>}
+      {variant === 'procedure' && (
+        <td className={numberCell}>
+          {row.doctorChargeAtBilling ? <span className="text-muted-foreground">At billing</span> : formatRupees(breakdown.doctorShare)}
+        </td>
+      )}
 
       <td className={numberCell}>
         {breakdown.isCosted ? formatRupees(breakdown.runningCost) : <span className="text-muted-foreground">Not costed</span>}
