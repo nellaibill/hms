@@ -135,6 +135,20 @@ export function resolveRecordCostPrice(entityKey: string, id: string | undefined
 }
 
 /**
+ * A procedure's cost from the Diagnostic Test master (ADR-169): its doctor's share and the
+ * hospital's running cost, as LineCostRules.Procedure splits them. Null when the record hasn't
+ * been resolved yet, or when neither part is set ("not yet costed").
+ */
+export function resolveProcedureCost(id: string | undefined | null): { doctorShare: number; runningCost: number } | null {
+  if (!id) return null;
+  const record = referenceCache.get('diagnosticTest')?.get(id);
+  if (!record) return null;
+  const doctorShare = typeof record.doctorCharge === 'number' ? record.doctorCharge : 0;
+  const runningCost = typeof record.costPrice === 'number' ? record.costPrice : 0;
+  return doctorShare > 0 || runningCost > 0 ? { doctorShare, runningCost } : null;
+}
+
+/**
  * Resolves what a specific consultant charges for a specific consultation type, for
  * Consultation-line profit reporting (see billingCalculations.ts's resolveItemCostPrice) —
  * reads the same synchronous `consultant` reference cache resolveRecordLabel uses, primed by

@@ -44,4 +44,51 @@ public class DiagnosticTestDoctorChargeTests
 
         tapping.DoctorChargeAtBilling.Should().BeFalse();
     }
+
+    // ADR-169: a procedure's doctor's share, as a scan's.
+    [Fact]
+    public void SetDoctorCharge_OnAProcedure_KeepsTheShare()
+    {
+        var dressing = DiagnosticTest.Create("Dressing - Minor", DiagnosticTestServiceType.Procedure, "Procedural Charges", 200m, 50m, false, null, true, null);
+
+        dressing.SetDoctorCharge(100m);
+
+        dressing.DoctorCharge.Should().Be(100m);
+    }
+
+    [Theory]
+    [InlineData(DiagnosticTestServiceType.Injection)]
+    [InlineData(DiagnosticTestServiceType.Laboratory)]
+    [InlineData(DiagnosticTestServiceType.File)]
+    public void SetDoctorCharge_OnAnythingButAProcedure_IsZero(DiagnosticTestServiceType serviceType)
+    {
+        var test = DiagnosticTest.Create("Injections - Direct IV", serviceType, null, 500m, 200m, false, null, true, null);
+
+        test.SetDoctorCharge(100m);
+
+        test.DoctorCharge.Should().Be(0m);
+    }
+
+    [Fact]
+    public void ADoctorsChargeAtBilling_ReplacesTheDoctorsShare()
+    {
+        var tapping = DiagnosticTest.Create("Pleural Tapping", DiagnosticTestServiceType.Procedure, null, 2000m, 300m, false, null, true, null);
+        tapping.SetDoctorCharge(500m);
+
+        tapping.SetDoctorChargeAtBilling(true);
+        tapping.DoctorCharge.Should().Be(0m);
+
+        tapping.SetDoctorCharge(500m);
+        tapping.DoctorCharge.Should().Be(0m);
+    }
+
+    [Fact]
+    public void SetDoctorCharge_Negative_Throws()
+    {
+        var dressing = DiagnosticTest.Create("Dressing - Minor", DiagnosticTestServiceType.Procedure, null, 200m, 50m, false, null, true, null);
+
+        var act = () => dressing.SetDoctorCharge(-1m);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }

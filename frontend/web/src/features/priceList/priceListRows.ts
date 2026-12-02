@@ -47,6 +47,8 @@ export interface PriceRow {
   tags?: string[];
   /** Package: whether the running cost is its own figure or its tests' total. */
   costSource?: 'own' | 'tests';
+  /** Procedure: its doctor's charge is entered at billing (ADR-161), so it has no doctor's share. */
+  doctorChargeAtBilling?: boolean;
 }
 
 export type QuickFilter = 'all' | 'notCosted' | 'lowProfit';
@@ -200,23 +202,28 @@ export function buildRadiologyRows(services: DiagnosticService[], categoryNames:
 }
 
 /**
- * Procedures, injections and files from the Diagnostic Test master. Their billing and costs are
- * unchanged (ADR-140): the cost shown is the master's own Running Cost, as reports use it.
+ * Procedures, injections and files from the Diagnostic Test master. A procedure is priced like a
+ * scan (ADR-169): price − doctor's share − running cost, and it's edited on its own screen. An
+ * injection or file has a running cost only, and is edited in Masters.
  */
 export function buildMasterTestRows(records: MasterRecord[], serviceTypes: string[], canEdit: boolean, includeInactive = false): PriceRow[] {
   const rows = records
     .filter((record) => (includeInactive || record.isActive) && serviceTypes.includes(String(record.serviceType)))
-    .map((record) => ({
-      id: record.id,
-      name: String(record.name ?? ''),
-      isActive: Boolean(record.isActive),
-      section: String(record.category || record.serviceType || NO_SECTION),
-      order: typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder) ? record.sortOrder : null,
-      editPath: canEdit ? `/admin/masters/diagnosticTest/${record.id}/edit` : undefined,
-      breakdown: computeProfit(record.price, record.costPrice),
-      // ADR-161: the doctor's charge is entered at billing, on top of the price shown.
-      tags: record.doctorChargeAtBilling === true ? ["+ Doctor's charge at billing"] : undefined,
-    }));
+    .map((record) => {
+      const isProcedure = record.serviceType === 'Procedure';
+      return {
+        id: record.id,
+        name: String(record.name ?? ''),
+        isActive: Boolean(record.isActive),
+        section: String(record.category || record.serviceType || NO_SECTION),
+        order: typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder) ? record.sortOrder : null,
+        editPath: canEdit ? (isProcedure ? `/diagnostics/procedures/${record.id}/edit` : `/admin/masters/diagnosticTest/${record.id}/edit`) : undefined,
+        breakdown: computeProfit(record.price, record.costPrice, isProcedure ? (record.doctorCharge ?? 0) : 0),
+        // ADR-161: the doctor's charge is entered at billing, on top of the price shown.
+        tags: record.doctorChargeAtBilling === true ? ["+ Doctor's charge at billing"] : undefined,
+        doctorChargeAtBilling: record.doctorChargeAtBilling === true,
+      } satisfies PriceRow;
+    });
   return inSheetOrder(rows);
 }
 

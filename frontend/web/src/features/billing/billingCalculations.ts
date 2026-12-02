@@ -6,7 +6,7 @@ import {
   resolveDiagnosticServiceCostPrice,
   resolveDiagnosticServiceLabel,
 } from '@/features/diagnostics';
-import { resolveConsultantCharge, resolveRecordCostPrice, resolveRecordLabel, resolveRecordShortLabel } from '@/features/masters';
+import { resolveConsultantCharge, resolveProcedureCost, resolveRecordCostPrice, resolveRecordLabel, resolveRecordShortLabel } from '@/features/masters';
 import { isConsultationEntryActive, isLaboratoryEntryActive, isServiceEntryActive, isSimpleServiceEntryActive } from './billingActivity';
 import { isOthersServiceId, othersServiceLabel } from './billingCatalog';
 import { linesSignature, type DiscountableLine } from './billingDiscount';
@@ -452,10 +452,13 @@ export function resolveItemCostPrice(item: BillingItem): number | null {
 
   // Procedure/Injection/File: serviceId is a DiagnosticTest id.
   const costPrice = item.serviceId ? resolveRecordCostPrice('diagnosticTest', item.serviceId) : null;
-  // ADR-161: a procedure billed with a doctor's charge — its cost price is the running cost, and
-  // the doctor's charge (added on top of the price) is the doctor's share of the cost.
-  if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') {
-    return costPrice === null ? null : costPrice + item.doctorCharge;
+  if (item.billingType === 'Procedure') {
+    // ADR-161: a procedure billed with a doctor's charge — its cost price is the running cost, and
+    // the doctor's charge (added on top of the price) is the doctor's share of the cost.
+    if (typeof item.doctorCharge === 'number') return costPrice === null ? null : costPrice + item.doctorCharge;
+    // ADR-169: the procedure's doctor's share plus its running cost.
+    const cost = resolveProcedureCost(item.serviceId);
+    return cost === null ? null : cost.doctorShare + cost.runningCost;
   }
   return costPrice;
 }
@@ -470,14 +473,23 @@ function withRateDetails(serviceLabel: string, item: Pick<BillingItem, 'serviceI
 
 /**
  * A line's per-unit cost split into the doctor's share and the hospital's running cost — what
- * resolveItemCostPrice adds together — for a scan (ADR-140) or a procedure billed with a
- * doctor's charge (ADR-161). As billed when the line kept its cost (ADR-153), else from today's
- * Masters. Null for every other line, and when the cost isn't known.
+ * resolveItemCostPrice adds together — for a scan (ADR-140), a procedure billed with a doctor's
+ * charge (ADR-161) or a procedure with a doctor's share (ADR-169). As billed when the line kept
+ * its cost (ADR-153), else from today's Masters. Null for every other line, and when the cost
+ * isn't known. A procedure line billed before ADR-169 kept its cost without a doctor's share:
+ * it has no split, so its whole cost stays the consultant's share, as it was reported then
+ * (ADR-124).
  */
 export function resolveItemCostSplit(item: BillingItem): { doctorShare: number; runningCost: number } | null {
   if (item.billingType === 'Procedure' && typeof item.doctorCharge === 'number') {
     const cost = resolveItemCostPrice(item);
     return cost === null ? null : { doctorShare: item.doctorCharge, runningCost: cost - item.doctorCharge };
+  }
+  if (item.billingType === 'Procedure') {
+    if (typeof item.unitCost === 'number') {
+      return typeof item.unitDoctorShare === 'number' ? { doctorShare: item.unitDoctorShare, runningCost: item.unitCost - item.unitDoctorShare } : null;
+    }
+    return resolveProcedureCost(item.serviceId);
   }
   if (item.billingType !== 'Radiology') return null;
   if (typeof item.unitCost === 'number') {
