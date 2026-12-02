@@ -11,6 +11,7 @@ import {
   displayedProfit,
   displayedTotalCost,
   displayedTotalProfit,
+  hasPerformingDoctorShare,
   profitTableColumnCounts,
   roundToPaise,
   type HiddenProfitColumns,
@@ -112,9 +113,10 @@ export function ProfitTable({
         <tbody className="divide-y divide-border">
           {rows.map((row, index) => {
             const profit = displayedProfit(row, labels);
-            // A scan's reporting doctor isn't the billed consultant, so OP Report's Consultant Cost
-            // leaves the share out; its Hospital Cost says what came off instead (ADR-166).
-            const scanDoctorShare = labels.hospitalShare && !showCostSplit && row.billingType === 'Radiology' && row.doctorShare ? row.doctorShare : 0;
+            // A scan's reporting doctor (or an injection's, ADR-172) isn't the billed consultant, so
+            // OP Report's Consultant Cost leaves the share out; its Hospital Cost says what came off
+            // instead (ADR-166).
+            const scanDoctorShare = labels.hospitalShare && !showCostSplit && hasPerformingDoctorShare(row.billingType) && row.doctorShare ? row.doctorShare : 0;
             const discountCell = (
               <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}

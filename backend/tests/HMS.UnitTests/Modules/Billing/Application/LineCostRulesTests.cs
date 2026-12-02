@@ -188,8 +188,9 @@ public class LineCostRulesTests
         LineCostRules.Others(BillingType.Procedure, null, 500m).Should().BeNull();
     }
 
+    // ADR-172: an injection line keeps its doctor's share, never a doctor's charge entered at billing.
     [Fact]
-    public void InvoiceLine_KeepsADoctorsChargeOnlyOnAProcedure()
+    public void InvoiceLine_KeepsADoctorsChargeOnlyOnAProcedure_ButAnInjectionKeepsItsShare()
     {
         var invoice = Invoice.Create(
             "INV-2026-000002",
@@ -203,7 +204,7 @@ public class LineCostRulesTests
             ],
             createdBy: null);
 
-        invoice.Items.Select(i => (i.UnitCost, i.UnitDoctorShare, i.DoctorCharge)).Should().Equal((1300m, 1000m, 1000m), (1100m, null, null));
+        invoice.Items.Select(i => (i.UnitCost, i.UnitDoctorShare, i.DoctorCharge)).Should().Equal((1300m, 1000m, 1000m), (1100m, 500m, null));
     }
 
     [Fact]
@@ -224,5 +225,15 @@ public class LineCostRulesTests
         line.CustomServiceName.Should().Be("Doppler - Knee");
         line.ServiceId.Should().BeNull();
         (line.UnitCost, line.UnitDoctorShare, line.DoctorCharge).Should().Be((1100m, 800m, 800m));
+    }
+
+    // ADR-172: an injection's doctor's share plus its running cost; no share means all running cost.
+    [Fact]
+    public void Injection_IsItsDoctorsShareAndRunningCost_AndUnknownWhenNotCosted()
+    {
+        LineCostRules.Injection(new DiagnosticTestResponse { CostPrice = 100m, DoctorCharge = 1000m }).Should().Be(new LineCost(1100m, 1000m));
+        LineCostRules.Injection(new DiagnosticTestResponse { CostPrice = 200m }).Should().Be(new LineCost(200m, 0m));
+        LineCostRules.Injection(new DiagnosticTestResponse()).Should().BeNull();
+        LineCostRules.Injection(null).Should().BeNull();
     }
 }

@@ -98,7 +98,13 @@ function columnsFor(variant: PriceTableVariant): Column[] {
         ...money,
       ];
     case 'master':
-      return [{ key: 'name', label: 'Name' }, { key: 'cost', label: 'Cost ₹', numeric: true }, ...money];
+      // Injections and files (ADR-172): an injection can have a doctor's share; a file never does.
+      return [
+        { key: 'name', label: 'Name' },
+        { key: 'doctor', label: "Doctor's share ₹", numeric: true },
+        { key: 'cost', label: 'Running cost ₹', numeric: true },
+        ...money,
+      ];
   }
 }
 
@@ -133,6 +139,9 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
         <td className={numberCell}>
           {row.doctorChargeAtBilling ? <span className="text-muted-foreground">At billing</span> : formatRupees(breakdown.doctorShare)}
         </td>
+      )}
+      {variant === 'master' && (
+        <td className={numberCell}>{row.noDoctorShare ? <span className="text-muted-foreground">—</span> : formatRupees(breakdown.doctorShare)}</td>
       )}
 
       <td className={numberCell}>

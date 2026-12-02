@@ -11,6 +11,7 @@ import {
   displayedTotalProfit,
   displayedUnknownRevenue,
   displayedGroupCost,
+  hasPerformingDoctorShare,
   DEFAULT_PROFIT_LABELS,
   profitTableColumnCounts,
   type HiddenProfitColumns,
@@ -125,7 +126,7 @@ export function ProfitReportPrint({
         <td className="py-1 pr-2 text-right whitespace-nowrap">
           {money(displayedProfit(row, labels))}
           {/* A scan's reporting doctor's share, which OP Report's Consultant Cost leaves out (ADR-166). */}
-          {labels.hospitalShare && !showCostSplit && row.billingType === 'Radiology' && row.doctorShare ? (
+          {labels.hospitalShare && !showCostSplit && hasPerformingDoctorShare(row.billingType) && row.doctorShare ? (
             <div className="text-[10px]">after {formatCurrency(row.doctorShare)} doctor&apos;s share</div>
           ) : null}
         </td>

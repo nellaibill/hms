@@ -125,10 +125,10 @@ export interface OpSubReport {
   /** The one kind of service it lists; unset for All Services. */
   billingType?: BillingType;
   labels: ProfitLabels;
-  /** Doctor's share column (radiology); its running cost column stays out (ADR-158). */
+  /** Doctor's share column (radiology, injection); its running cost column stays out (ADR-158). */
   showCostSplit?: boolean;
-  /** Leaves the cost column out: Lab and Injection, whose cost is only the running cost, and
-   * Radiology, which shows the doctor's share on its own (ADR-158/166). */
+  /** Leaves the cost column out: Lab, whose cost is only the running cost, and Radiology and
+   * Injection, which show the doctor's share on their own (ADR-158/166/172). */
   hideCost?: boolean;
   /** Only consultation lines carry a department. */
   showDepartment: boolean;
@@ -142,9 +142,9 @@ export interface OpSubReport {
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
  * other one lists one kind of service and names its cost by whose it is:
  * - Consultation and Procedure: the consultant's share (ADR-124);
- * - Lab and Injection: none; their only cost is the running cost, which OP Report doesn't show
- *   (ADR-158/166);
- * - Radiology: the reporting doctor's share (ADR-140), without the running cost (ADR-158).
+ * - Lab: none; its only cost is the running cost, which OP Report doesn't show (ADR-158/166);
+ * - Radiology: the reporting doctor's share (ADR-140), and Injection: the share of the doctor who
+ *   gives it (ADR-172; most have none), each without the running cost (ADR-158).
  * What's left after the doctor's part is the hospital's ("Hospital Cost", ADR-166) in every one.
  * No sub-report shows Revenue. */
 export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
@@ -193,9 +193,10 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
   },
   injection: {
     title: 'Injection OP Report',
-    subtitle: "Injections billed on OP and Emergency visits — the hospital's share for the selected period.",
+    subtitle: "Injections billed on OP and Emergency visits — the doctor's share and the hospital's share for the selected period.",
     billingType: 'Injection',
     labels: { cost: 'Cost', profit: 'Hospital Cost', hospitalShare: true },
+    showCostSplit: true,
     hideCost: true,
     showDepartment: false,
     showConsultant: false,
@@ -217,11 +218,18 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
  * cost is the hospital's running cost (and, for a scan, the reporting doctor's share), and
  * Injection and File (ADR-166), which are billed without a consultant and whose cost is the
- * hospital's running cost. Every other billing type keeps its cost as the consultant's share. */
+ * hospital's running cost (and, for an injection, the doctor's share that gives it, ADR-172).
+ * Every other billing type keeps its cost as the consultant's share. */
 const NO_CONSULTANT_SHARE: readonly string[] = ['Laboratory', 'Radiology', 'Injection', 'File'];
 
 export function hasConsultantShare(billingType: string): boolean {
   return !NO_CONSULTANT_SHARE.includes(billingType);
+}
+
+/** A scan (ADR-140) or an injection (ADR-172): its doctor's share goes to a doctor the bill line
+ * doesn't name, not to the billed consultant, so OP Report notes it under the Hospital Cost. */
+export function hasPerformingDoctorShare(billingType: string): boolean {
+  return billingType === 'Radiology' || billingType === 'Injection';
 }
 
 /** The consultant's share of a row's cost: the whole cost of a consultation line, and of a
@@ -249,12 +257,14 @@ export function resolveLineConsultantShare(item: BillingItem): number | null {
   return resolveLineCost(item).cost;
 }
 
-/** The doctor's part of a line (ADR-166): the consultant's share (consultantShareOf), or for a scan
- * its reporting doctor's share (ADR-140). 0 for a lab, injection or file line, whose cost doesn't
- * matter here; null when the doctor's part isn't known (a consultation, procedure or scan not
- * costed yet). */
+/** The doctor's part of a line (ADR-166): the consultant's share (consultantShareOf), for a scan
+ * its reporting doctor's share (ADR-140), or for an injection the share of the doctor who gives it
+ * (ADR-172; most have none, and one with no cost set has none). 0 for a lab or file line, whose
+ * cost doesn't matter here; null when the doctor's part isn't known (a consultation, procedure or
+ * scan not costed yet). */
 export function doctorShareOfLine(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
   if (row.billingType === 'Radiology') return row.doctorShare ?? (row.cost === null ? null : 0);
+  if (row.billingType === 'Injection') return row.doctorShare ?? 0;
   if (!hasConsultantShare(row.billingType)) return 0;
   return consultantShareOf(row);
 }

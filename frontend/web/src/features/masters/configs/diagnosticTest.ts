@@ -39,7 +39,7 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       defaultValue: 0,
       showInTable: false,
       helpText:
-        "Procedures only (ADR-169): the doctor's part of the price; the Running Cost is then the hospital's. Not used when the doctor's charge is entered at billing.",
+        "Procedures and injections (ADR-169/172): the doctor's part of the price; the Running Cost is then the hospital's. Not used for a procedure whose doctor's charge is entered at billing.",
     },
     {
       key: 'costPrice',
@@ -81,7 +81,7 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       // actively misleading, so those render as "Not costed" instead of a number.
       render: (record) => {
         const price = Number(record.price ?? 0);
-        // ADR-169: a procedure's doctor's share is part of its cost too.
+        // ADR-169/172: a procedure's or an injection's doctor's share is part of its cost too.
         const costPrice = Number(record.costPrice ?? 0) + Number(record.doctorCharge ?? 0);
         if (costPrice <= 0) return 'Not costed';
         const margin = price - costPrice;
