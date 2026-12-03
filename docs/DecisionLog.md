@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-173: The year in a UHID, OP No, IP No, Adm No, invoice and lab number is India's year
+**Date:** 2026-12-03
+**Status:** Accepted (applies ADR-147 to business numbers; keeps the format of ADR-043 and ADR-089)
+
+**Context**
+Every business number is `{prefix}-{yyyy}-{sequence:D6}`: UHID `P-…`, visit `OP-…`/`IP-…`, admission `ADM-…`, invoice `INV-…`, lab order `LAB-…`. Five generators took the year from `DateTime.UtcNow`. The UTC year still says the old year until 5:30 AM IST on 1 January, so a patient registered or a bill made between 12:00 and 5:30 AM on New Year's Day would get the previous year (for example `P-2026-…` on 1 Jan 2027). ADR-147 makes every date IST by the server's clock. Pharmacy numbers already used the IST date (`PharmacyClock.Today()`).
+
+How the year works, unchanged by this decision:
+- Each series has one Postgres sequence that never restarts. The sequence alone keeps a number unique. `P-2026-040500` is followed by `P-2027-040501`; numbering does not start again in January, and nothing has to be done on the server at year end.
+- The year is a label written into the number when it is issued. It is not stored in any other column, and no code reads it back (`formatShortInvoiceNumber`, ADR-127, drops it). A patient's registration time is `patients.created_at`; a visit's, bill's and admission's are their own `created_at`.
+
+**Decision**
+- `HMS.Shared.Kernel.DocumentNumber.Format(prefix, sequence)` builds every one of these numbers, with the year from `HospitalTimeZone.DateAt(utcNow).Year`.
+- `PatientIdentifierGenerator` (UHID, imported UHID, OP No, IP No), `AdmissionIdentifierGenerator`, `InvoiceNumberGenerator` and `LabOrderNumberGenerator` call it. Pharmacy's `PharmacyUnitOfWork` is left as it is: it already gives the same result.
+- Unit tests pin the boundary: 18:29 UTC on 31 Dec gives the old year, 18:30 UTC gives the new one.
+
+**Consequences**
+- Code only: no migration, no data change, no new setting. An installed hospital gets it with a normal update. Numbers already issued keep the year they were given.
+- The format, the sequences and their starting values (UHID 40001, imported 1–40000) are unchanged.
+- The patient report download's file name (`patient-report-{UTC time}.xlsx`) still uses UTC; it is a file name, not a record.
+
 ### ADR-172: An injection can have a doctor's share, paid like a scan's
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-166 for injections; builds on ADR-153, ADR-167 and ADR-169)
