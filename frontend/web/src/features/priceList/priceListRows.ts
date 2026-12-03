@@ -314,6 +314,22 @@ function asNumber(value: unknown): number | null {
 }
 
 /**
+ * Where a consultation type's column sits in the Consultations grid, by its name (ADR-175):
+ * In-house Regular, In-house Priority, Visiting Regular, Visiting Priority, Emergency / Casualty,
+ * Others / On-call, Review, then any other type. Display order only — the booking picker keeps
+ * its own order (ConsultationTypeSelect).
+ */
+export function consultationColumnRank(name: string): number {
+  const visiting = /visiting/i.test(name);
+  if (/emergency|casualty/i.test(name)) return 4;
+  if (/on-?call|others/i.test(name)) return 5;
+  if (/review/i.test(name)) return 6;
+  if (/regular/i.test(name)) return visiting ? 2 : 0;
+  if (/priority/i.test(name)) return visiting ? 3 : 1;
+  return 7;
+}
+
+/**
  * The consultant × consultation type grid. A consultant counts as Visiting when they offer a
  * "(Visiting)" type, In-house otherwise — the app has no separate in-house/visiting field.
  * Read-only: consultation billing and costs are unchanged (ADR-140).
@@ -322,7 +338,7 @@ export function buildConsultationMatrix(consultants: MasterRecord[], consultatio
   const columns = consultationTypes
     .filter((type) => type.isActive)
     .map((type) => ({ id: type.id, name: String(type.name ?? ''), amount: asNumber(type.amount) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => consultationColumnRank(a.name) - consultationColumnRank(b.name) || a.name.localeCompare(b.name));
   const visitingTypeIds = new Set(columns.filter((column) => /\(visiting\)/i.test(column.name)).map((column) => column.id));
 
   const rows = consultants

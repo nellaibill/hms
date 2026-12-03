@@ -118,6 +118,78 @@ public class BrandingServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_ShowsTheReceptionistNoReferenceDataUntilOneIsSwitchedOn()
+    {
+        var response = await _sut.GetAsync(CancellationToken.None);
+
+        response.ReceptionistAccess.VisibleReferenceData.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateReceptionistAccessAsync_StoresTheKeysOnceEachSorted()
+    {
+        var result = await _sut.UpdateReceptionistAccessAsync(
+            new ReceptionistAccessSettings { VisibleReferenceData = ["price-list", "department", "price-list", "diagnostic-categories"] },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.ReceptionistAccess.VisibleReferenceData.Should().Equal("department", "diagnostic-categories", "price-list");
+        (await _sut.GetAsync(CancellationToken.None)).ReceptionistAccess.VisibleReferenceData
+            .Should().Equal("department", "diagnostic-categories", "price-list");
+        await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateReceptionistAccessAsync_AnEmptyListHidesSettingsFromTheReceptionistAgain()
+    {
+        await _sut.UpdateReceptionistAccessAsync(new ReceptionistAccessSettings { VisibleReferenceData = ["price-list"] }, null, CancellationToken.None);
+
+        var result = await _sut.UpdateReceptionistAccessAsync(new ReceptionistAccessSettings(), null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.ReceptionistAccess.VisibleReferenceData.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateReceptionistAccessAsync_LeavesReportVisibilityAsItWas()
+    {
+        await _sut.UpdateReportVisibilityAsync(new ReportVisibilitySettings { VisibleReports = [AccountsReportKeys.Laboratory] }, null, CancellationToken.None);
+
+        var result = await _sut.UpdateReceptionistAccessAsync(new ReceptionistAccessSettings { VisibleReferenceData = ["price-list"] }, null, CancellationToken.None);
+
+        result.Value!.ReportVisibility.VisibleReports.Should().Equal(AccountsReportKeys.Laboratory);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Price-List")] // keys start lower-case, like the web app's
+    [InlineData("price list")]
+    [InlineData("../settings")]
+    public async Task UpdateReceptionistAccessAsync_RejectsABadlyFormedKey(string key)
+    {
+        var result = await _sut.UpdateReceptionistAccessAsync(
+            new ReceptionistAccessSettings { VisibleReferenceData = ["price-list", key] },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BrandingErrorCodes.InvalidReceptionistAccess);
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateReceptionistAccessAsync_RejectsMoreKeysThanTheHubCouldList()
+    {
+        var keys = Enumerable.Range(0, ReferenceDataKeys.MaxCount + 1).Select(i => $"card{i}").ToList();
+
+        var result = await _sut.UpdateReceptionistAccessAsync(new ReceptionistAccessSettings { VisibleReferenceData = keys }, null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BrandingErrorCodes.InvalidReceptionistAccess);
+    }
+
+    [Fact]
     public async Task UploadLogoAsync_RejectsAnUnknownSlot()
     {
         var result = await UploadSmallPngAsync("banner");

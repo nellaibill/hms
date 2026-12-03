@@ -14,4 +14,5 @@ internal static class BrandingErrorCodes
     public const string InvalidLogoDisplay = "BRANDING.INVALID_LOGO_DISPLAY";
     public const string InvalidPrintSettings = "BRANDING.INVALID_PRINT_SETTINGS";
     public const string InvalidReportVisibility = "BRANDING.INVALID_REPORT_VISIBILITY";
+    public const string InvalidReceptionistAccess = "BRANDING.INVALID_RECEPTIONIST_ACCESS";
 }

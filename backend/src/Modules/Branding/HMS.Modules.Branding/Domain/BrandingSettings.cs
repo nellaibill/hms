@@ -41,6 +41,10 @@ internal class BrandingSettings : Entity
     /// <summary>Serialized Contracts.ReportVisibilitySettings; null until an admin first saves
     /// one (the mapping then returns the default: every optional report hidden).</summary>
     public string? ReportVisibilityJson { get; private set; }
+
+    /// <summary>Serialized Contracts.ReceptionistAccessSettings (ADR-176); null until a Super
+    /// Admin first saves one (the mapping then returns none shown).</summary>
+    public string? ReceptionistAccessJson { get; private set; }
     public string FontFamily { get; private set; } = null!;
     public string FontSizeScale { get; private set; } = null!;
     public string IconSizeScale { get; private set; } = null!;
@@ -184,6 +188,14 @@ internal class BrandingSettings : Entity
         Guard.AgainstNullOrWhiteSpace(reportVisibilityJson, nameof(reportVisibilityJson));
 
         ReportVisibilityJson = reportVisibilityJson;
+        MarkUpdated(updatedBy);
+    }
+
+    public void UpdateReceptionistAccess(string receptionistAccessJson, Guid? updatedBy)
+    {
+        Guard.AgainstNullOrWhiteSpace(receptionistAccessJson, nameof(receptionistAccessJson));
+
+        ReceptionistAccessJson = receptionistAccessJson;
         MarkUpdated(updatedBy);
     }
 }

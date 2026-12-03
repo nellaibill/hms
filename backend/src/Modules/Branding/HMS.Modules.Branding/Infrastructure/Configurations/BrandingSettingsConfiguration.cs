@@ -32,6 +32,7 @@ internal class BrandingSettingsConfiguration : IEntityTypeConfiguration<Branding
         builder.Property(b => b.LogoDisplayJson).HasColumnName("logo_display").HasColumnType("jsonb");
         builder.Property(b => b.PrintSettingsJson).HasColumnName("print_settings").HasColumnType("jsonb");
         builder.Property(b => b.ReportVisibilityJson).HasColumnName("report_visibility").HasColumnType("jsonb");
+        builder.Property(b => b.ReceptionistAccessJson).HasColumnName("receptionist_access").HasColumnType("jsonb");
         builder.Property(b => b.FontFamily).HasColumnName("font_family").HasMaxLength(50).IsRequired();
         builder.Property(b => b.FontSizeScale).HasColumnName("font_size_scale").HasMaxLength(10).IsRequired();
         builder.Property(b => b.IconSizeScale).HasColumnName("icon_size_scale").HasMaxLength(10).IsRequired().HasDefaultValue("md");

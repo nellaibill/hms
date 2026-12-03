@@ -27,6 +27,9 @@ interface SettingsSection {
   permission?: string;
   /** Shown only to a Super Admin's sign-in, whatever the role's permissions (ADR-148). */
   superAdminOnly?: boolean;
+  /** Shown to a Receptionist's sign-in too (ADR-176) — the only card they see here, and only
+   * when the Super Admin has switched one of its cards on for them (the route checks that). */
+  forReceptionist?: boolean;
   /** Tenant feature (ADR-145) a Platform Admin can switch this page off with — omitted for
    * Roles & Permissions, which can never be switched off. */
   feature?: string;
@@ -51,6 +54,7 @@ const sections: SettingsSection[] = [
     path: '/admin/masters',
     feature: 'settings.reference-data',
     status: 'available',
+    forReceptionist: true,
   },
   {
     title: 'Theme & Branding',
@@ -102,11 +106,14 @@ const sections: SettingsSection[] = [
 
 export default function SettingsPage() {
   const { hasPermission, hasFeature, user } = useAuth();
+  const isSuperAdmin = user?.role === 'superAdmin';
   const visibleSections = sections.filter(
     (section) =>
       (!section.permission || hasPermission(section.permission)) &&
       (!section.feature || hasFeature(section.feature)) &&
-      (!section.superAdminOnly || user?.role === 'superAdmin'),
+      (!section.superAdminOnly || isSuperAdmin) &&
+      // Settings opens for a Receptionist only for Hospital Reference Data (ADR-176).
+      (isSuperAdmin || section.forReceptionist),
   );
   return (
     <div className="flex flex-1 flex-col">

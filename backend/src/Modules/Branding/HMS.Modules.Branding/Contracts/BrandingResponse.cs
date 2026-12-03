@@ -25,6 +25,9 @@ public record BrandingResponse
     /// <summary>Which Accounts &amp; Finance reports are shown (ADR-120) — none until an admin
     /// turns some on.</summary>
     public ReportVisibilitySettings ReportVisibility { get; init; } = new();
+    /// <summary>Which Hospital Reference Data screens a Receptionist's sign-in sees (ADR-176) —
+    /// none until a Super Admin switches some on.</summary>
+    public ReceptionistAccessSettings ReceptionistAccess { get; init; } = new();
 
     public string FontFamily { get; init; } = string.Empty;
     public string FontSizeScale { get; init; } = string.Empty;
