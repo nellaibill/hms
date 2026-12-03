@@ -37,6 +37,40 @@ _To be documented._
 
 ## Decisions
 
+### ADR-173: UHID, OP/IP, Adm, bill, lab and pharmacy numbers: India's year, no leading zeros, no yearly restart
+**Date:** 2026-12-03
+**Status:** Accepted (applies ADR-147 to business numbers; changes the number format of ADR-043, ADR-089 and the pharmacy phases; keeps their sequences and starting values)
+
+**Context**
+Every business number was `{prefix}-{yyyy}-{sequence:D6}`: UHID `P-…`, visit `OP-…`/`IP-…`, admission `ADM-…`, invoice `INV-…`, lab order `LAB-…`, and the pharmacy documents (`PH-`, `SR-`, `GRN-`, `PO-`, `PR-`, `SP-`, `ST-`, `ADJ-`, `SC-`, `IND-`). Three things came up before the LHS go-live:
+- **Year.** Five generators took the year from `DateTime.UtcNow`. The UTC year still says the old year until 5:30 AM IST on 1 January, so a patient registered or a bill made between 12:00 and 5:30 AM on New Year's Day would get the previous year (for example `P-2026-…` on 1 Jan 2027). ADR-147 makes every date IST by the server's clock. Pharmacy numbers already used the IST date (`PharmacyClock.Today()`).
+- **Yearly restart.** The user was asked whether any series should restart each year (from 1 on 1 January or 1 April). They decided no: every number keeps counting, and only the year label changes.
+- **Leading zeros.** The user asked for the zeros to go: `P-2026-40051`, not `P-2026-040051`. `D6` was only a minimum width, so the number already grew past six digits; there is no limit at seven or more.
+
+How the year works:
+- Each series has one Postgres sequence that never restarts. The sequence alone keeps a number unique. `P-2026-40500` is followed by `P-2027-40501`; nothing has to be done on the server at year end.
+- The year is a label written into the number when it is issued. It is not stored in any other column, and no code reads it back (`formatShortInvoiceNumber`, ADR-127, drops it). A patient's registration time is `patients.created_at`; a visit's, bill's and admission's are their own `created_at`.
+
+**Decision**
+- `HMS.Shared.Kernel.DocumentNumber.Format(prefix, sequence)` builds every one of these numbers as `{prefix}-{yyyy}-{sequence}`: the year from `HospitalTimeZone.DateAt(utcNow).Year`, the number as it is (51, 40051, 100000, 1234567).
+- `PatientIdentifierGenerator` (UHID, imported UHID, OP No, IP No), `AdmissionIdentifierGenerator`, `InvoiceNumberGenerator`, `LabOrderNumberGenerator` and Pharmacy's `PharmacyUnitOfWork` call it.
+- **Numbers already issued lose their zeros too**, by a data-only migration `RemoveLeadingZerosFromNumbers` in each module that holds them (the user chose this so every number looks the same):
+  - Patients: `patients.uhid`, `patient_visits.visit_number`.
+  - Billing: `invoice_number` and the `patient_uhid` copy on invoices, discount requests and revert requests.
+  - IPD: `admissions.admission_number`.
+  - Laboratory: `lab_orders.lab_order_number` and its `patient_uhid` copy.
+  - Pharmacy: every document number, the stock ledger's `source_no`, and the `patient_uhid` / `admission_number` copies on sales and indents. Supplier and payment references typed by staff are left alone.
+  - Only values in the old form (`^[A-Z]+-[0-9]{4}-0…`) change, so running it again changes nothing. Every value comes from a sequence that never repeats, so two numbers can't become the same. Down puts the six-digit form back.
+- **Sorting.** A list sorted by UHID, admission number or lab order number sorts by length, then text, so `P-2026-100000` comes after `P-2026-99999` and imported `P-2026-123` before `P-2026-40001`.
+- Unit tests pin the New Year boundary (18:29 UTC on 31 Dec gives the old year, 18:30 UTC the new one) and the format without zeros.
+
+**Consequences**
+- After deploying, run Migrate for Patients, Billing, IPD, Laboratory and Pharmacy. On LHS, the imported patients' UHIDs (`P-2026-000123`) become `P-2026-123`; new patients still start at 40001 (`P-2026-40001`).
+- Search still finds a patient by any part of the UHID; typing `40051` finds `P-2026-40051`.
+- **Not rewritten:** Activity Log entries keep the number as it was when they were written (they are an audit record), and so do sync outbox payloads already queued and anything already printed.
+- The migration SQL was not run against a database when written (no local Docker, and no database sign-in by Claude). Check it on staging first with the preview query in the PR.
+- The patient report download's file name (`patient-report-{UTC time}.xlsx`) still uses UTC; it is a file name, not a record.
+
 ### ADR-172: An injection can have a doctor's share, paid like a scan's
 **Date:** 2026-12-02
 **Status:** Accepted (changes ADR-166 for injections; builds on ADR-153, ADR-167 and ADR-169)

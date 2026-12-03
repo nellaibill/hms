@@ -26,7 +26,7 @@ internal class PharmacyUnitOfWork : IPharmacyUnitOfWork
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"{series.Prefix}-{PharmacyClock.Today():yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format(series.Prefix, results[0]);
     }
 
     public async Task<Result<T>> ExecuteAsync<T>(Func<Task<Result<T>>> work, CancellationToken cancellationToken)

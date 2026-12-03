@@ -1,4 +1,5 @@
 using HMS.Modules.IPD.Application.Abstractions;
+using HMS.Shared.Kernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace HMS.Modules.IPD.Infrastructure;
@@ -24,6 +25,6 @@ internal class AdmissionIdentifierGenerator : IAdmissionIdentifierGenerator
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"ADM-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format("ADM", results[0]);
     }
 }

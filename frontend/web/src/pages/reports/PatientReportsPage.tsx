@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/components/ui/toast-context';
 import { branding } from '@/config/branding';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { downloadBlob } from '@/features/patientImport';
 import { bloodGroupLabel } from '@/features/patients/bloodGroupLabel';
@@ -437,7 +438,7 @@ export default function PatientReportsPage() {
       {/* Printed view — hidden on screen at all times, shown (with everything else hidden)
        * only once printing starts. See index.css's `.print-target` rule and
        * InvoicePrintTemplate for the same convention elsewhere in this app. */}
-      <div className="print-target hidden bg-white p-8 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+      <div className="print-target hidden bg-white p-8 text-black print:block" style={REPORT_PRINT_STYLE}>
         <PrintPageStyle document="report" />
         <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
           <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
