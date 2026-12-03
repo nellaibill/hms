@@ -118,7 +118,10 @@ internal class AdmissionRepository : IAdmissionRepository
 
         return field.ToLowerInvariant() switch
         {
-            "admissionnumber" => descending ? admissions.OrderByDescending(a => a.AdmissionNumber) : admissions.OrderBy(a => a.AdmissionNumber),
+            // Shorter first, then as text: no leading zeros since ADR-173.
+            "admissionnumber" => descending
+                ? admissions.OrderByDescending(a => a.AdmissionNumber.Length).ThenByDescending(a => a.AdmissionNumber)
+                : admissions.OrderBy(a => a.AdmissionNumber.Length).ThenBy(a => a.AdmissionNumber),
             "updatedat" => descending ? admissions.OrderByDescending(a => a.UpdatedAt) : admissions.OrderBy(a => a.UpdatedAt),
             _ => descending ? admissions.OrderByDescending(a => a.AdmissionDateTime) : admissions.OrderBy(a => a.AdmissionDateTime),
         };

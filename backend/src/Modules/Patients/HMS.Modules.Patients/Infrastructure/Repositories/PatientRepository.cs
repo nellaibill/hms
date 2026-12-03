@@ -263,7 +263,11 @@ internal class PatientRepository : IPatientRepository
         {
             "firstname" => descending ? patients.OrderByDescending(p => p.FirstName) : patients.OrderBy(p => p.FirstName),
             "lastname" => descending ? patients.OrderByDescending(p => p.LastName) : patients.OrderBy(p => p.LastName),
-            "uhid" => descending ? patients.OrderByDescending(p => p.Uhid) : patients.OrderBy(p => p.Uhid),
+            // Shorter first, then as text: the number part has no leading zeros (ADR-173), so
+            // plain text order would put P-2026-100000 before P-2026-40001.
+            "uhid" => descending
+                ? patients.OrderByDescending(p => p.Uhid.Length).ThenByDescending(p => p.Uhid)
+                : patients.OrderBy(p => p.Uhid.Length).ThenBy(p => p.Uhid),
             "createdat" => descending ? patients.OrderByDescending(p => p.CreatedAt) : patients.OrderBy(p => p.CreatedAt),
             "lastvisitat" => ApplyLastVisitSort(patients, descending),
             _ => patients.OrderByDescending(p => p.CreatedAt),

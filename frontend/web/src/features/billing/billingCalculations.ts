@@ -25,8 +25,9 @@ export function formatCurrency(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
-/** "INV-2026-000255" → "255" for report tables and printouts (ADR-127). The number comes from one
- * sequence that never restarts, so it alone is unique. Any other format is returned unchanged. */
+/** "INV-2026-255" → "255" for report tables and printouts (ADR-127). The number comes from one
+ * sequence that never restarts, so it alone is unique. Bills made before ADR-173 had leading zeros
+ * ("INV-2026-000255"); those are dropped too. Any other format is returned unchanged. */
 export function formatShortInvoiceNumber(invoiceNumber: string): string {
   const match = /^INV-\d{4}-0*(\d+)$/.exec(invoiceNumber);
   return match ? match[1] : invoiceNumber;
