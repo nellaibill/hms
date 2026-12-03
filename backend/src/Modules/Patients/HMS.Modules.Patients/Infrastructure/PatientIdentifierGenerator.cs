@@ -1,5 +1,6 @@
 using HMS.Modules.Patients.Application.Abstractions;
 using HMS.Modules.Patients.Contracts;
+using HMS.Shared.Kernel;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -7,7 +8,8 @@ namespace HMS.Modules.Patients.Infrastructure;
 
 /// <summary>
 /// Formats the short, human-readable UHID and OP No/IP No from real Postgres sequences —
-/// coordination-free under concurrent registrations, unlike a MAX(...)+1 query.
+/// coordination-free under concurrent registrations, unlike a MAX(...)+1 query. The year in
+/// each number is the hospital's (IST) year it was issued — see DocumentNumber.
 /// </summary>
 internal class PatientIdentifierGenerator : IPatientIdentifierGenerator
 {
@@ -28,7 +30,7 @@ internal class PatientIdentifierGenerator : IPatientIdentifierGenerator
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"P-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format("P", results[0]);
     }
 
     public async Task<string?> NextImportedUhidAsync(CancellationToken cancellationToken)
@@ -40,7 +42,7 @@ internal class PatientIdentifierGenerator : IPatientIdentifierGenerator
                 .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
                 .ToListAsync(cancellationToken);
 
-            return $"P-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+            return DocumentNumber.Format("P", results[0]);
         }
         catch (PostgresException ex) when (ex.SqlState == "2200H") // sequence_generator_limit_exceeded
         {
@@ -61,6 +63,6 @@ internal class PatientIdentifierGenerator : IPatientIdentifierGenerator
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"{(isOutpatient ? "OP" : "IP")}-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format(isOutpatient ? "OP" : "IP", results[0]);
     }
 }

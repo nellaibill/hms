@@ -1,4 +1,5 @@
 using HMS.Modules.Laboratory.Application.Abstractions;
+using HMS.Shared.Kernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace HMS.Modules.Laboratory.Infrastructure;
@@ -24,6 +25,6 @@ internal class LabOrderNumberGenerator : ILabOrderNumberGenerator
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"LAB-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format("LAB", results[0]);
     }
 }

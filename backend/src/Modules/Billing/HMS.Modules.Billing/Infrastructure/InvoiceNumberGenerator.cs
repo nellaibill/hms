@@ -1,4 +1,5 @@
 using HMS.Modules.Billing.Application.Abstractions;
+using HMS.Shared.Kernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace HMS.Modules.Billing.Infrastructure;
@@ -24,6 +25,6 @@ internal class InvoiceNumberGenerator : IInvoiceNumberGenerator
             .SqlQuery<long>($"SELECT nextval({fullyQualifiedName}::regclass)")
             .ToListAsync(cancellationToken);
 
-        return $"INV-{DateTime.UtcNow:yyyy}-{results[0]:D6}";
+        return DocumentNumber.Format("INV", results[0]);
     }
 }

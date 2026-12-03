@@ -149,7 +149,10 @@ internal class LabOrderRepository : ILabOrderRepository
         return field.ToLowerInvariant() switch
         {
             "patientname" => descending ? orders.OrderByDescending(o => o.PatientName) : orders.OrderBy(o => o.PatientName),
-            "laborder number" or "labordernumber" => descending ? orders.OrderByDescending(o => o.LabOrderNumber) : orders.OrderBy(o => o.LabOrderNumber),
+            // Shorter first, then as text: no leading zeros since ADR-173.
+            "laborder number" or "labordernumber" => descending
+                ? orders.OrderByDescending(o => o.LabOrderNumber.Length).ThenByDescending(o => o.LabOrderNumber)
+                : orders.OrderBy(o => o.LabOrderNumber.Length).ThenBy(o => o.LabOrderNumber),
             "priority" => descending ? orders.OrderByDescending(o => o.Priority) : orders.OrderBy(o => o.Priority),
             "createdat" => descending ? orders.OrderByDescending(o => o.CreatedAt) : orders.OrderBy(o => o.CreatedAt),
             _ => orders.OrderByDescending(o => o.CreatedAt),
