@@ -48,6 +48,8 @@ How the year works, unchanged by this decision:
 - Each series has one Postgres sequence that never restarts. The sequence alone keeps a number unique. `P-2026-040500` is followed by `P-2027-040501`; numbering does not start again in January, and nothing has to be done on the server at year end.
 - The year is a label written into the number when it is issued. It is not stored in any other column, and no code reads it back (`formatShortInvoiceNumber`, ADR-127, drops it). A patient's registration time is `patients.created_at`; a visit's, bill's and admission's are their own `created_at`.
 
+Before go-live, the user was asked whether any series should restart each year (from 000001 on 1 January or 1 April). They decided no: the UHID, OP No, IP No, bill numbers (invoice, lab, pharmacy) and Adm No all keep counting, and only the year label changes.
+
 **Decision**
 - `HMS.Shared.Kernel.DocumentNumber.Format(prefix, sequence)` builds every one of these numbers, with the year from `HospitalTimeZone.DateAt(utcNow).Year`.
 - `PatientIdentifierGenerator` (UHID, imported UHID, OP No, IP No), `AdmissionIdentifierGenerator`, `InvoiceNumberGenerator` and `LabOrderNumberGenerator` call it. Pharmacy's `PharmacyUnitOfWork` is left as it is: it already gives the same result.
