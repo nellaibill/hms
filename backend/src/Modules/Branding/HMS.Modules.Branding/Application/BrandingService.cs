@@ -153,6 +153,37 @@ internal class BrandingService : IBrandingService
         return Result<BrandingResponse>.Success(settings.ToResponse());
     }
 
+    public async Task<Result<BrandingResponse>> UpdateReceptionistAccessAsync(ReceptionistAccessSettings request, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var requested = request.VisibleReferenceData ?? [];
+        var invalid = requested.Where(key => !ReferenceDataKeys.IsValid(key)).ToList();
+        if (invalid.Count > 0)
+        {
+            return Result<BrandingResponse>.Failure(
+                BrandingErrorCodes.InvalidReceptionistAccess,
+                $"Not a Hospital Reference Data key: {string.Join(", ", invalid.Select(key => $"'{key}'"))}.");
+        }
+
+        // Once each, sorted, so the stored value never depends on the order the switches were
+        // turned on in.
+        var keys = requested.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (keys.Count > ReferenceDataKeys.MaxCount)
+        {
+            return Result<BrandingResponse>.Failure(
+                BrandingErrorCodes.InvalidReceptionistAccess,
+                $"At most {ReferenceDataKeys.MaxCount} Hospital Reference Data screens can be listed.");
+        }
+
+        var normalized = new ReceptionistAccessSettings { VisibleReferenceData = keys };
+        var settings = await GetOrCreateAsync(cancellationToken);
+        settings.UpdateReceptionistAccess(JsonSerializer.Serialize(normalized), actorId);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Updated receptionist access: {VisibleReferenceData}", string.Join(", ", normalized.VisibleReferenceData));
+
+        return Result<BrandingResponse>.Success(settings.ToResponse());
+    }
+
     public async Task<Result<BrandingResponse>> UploadLogoAsync(string slot, Stream content, string fileName, long length, Guid? actorId, CancellationToken cancellationToken)
     {
         if (!BrandingLogoSlots.IsValid(slot))

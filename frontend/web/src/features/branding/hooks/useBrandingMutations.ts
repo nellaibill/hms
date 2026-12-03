@@ -23,6 +23,17 @@ export function useUpdateReportVisibilityMutation() {
   });
 }
 
+/** Which Hospital Reference Data cards the Receptionist sees (ADR-176). */
+export function useUpdateReceptionistAccessMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (visibleReferenceData: string[]) => apiBrandingRepository.updateReceptionistAccess(visibleReferenceData),
+    onSuccess: (config) => {
+      queryClient.setQueryData(brandingQueryKey, config);
+    },
+  });
+}
+
 export function useUploadLogoMutation() {
   const queryClient = useQueryClient();
   return useMutation({

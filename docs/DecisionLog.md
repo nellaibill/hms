@@ -37,6 +37,31 @@ _To be documented._
 
 ## Decisions
 
+### ADR-176: The Super Admin chooses which Hospital Reference Data cards the Receptionist sees under Settings
+**Date:** 2026-12-03
+**Status:** Accepted (changes ADR-150 for the Receptionist's sign-in; builds on ADR-120's switches and ADR-174)
+
+**Context**
+ADR-150 made Settings, and Hospital Reference Data (`/admin/masters`) under it, the Super Admin's sign-in only. ADR-174 let the Receptionist open the Price List, but only by typing its address. The user asked for Hospital Reference Data to be shown to the Receptionist under Settings, with the Super Admin setting its visibility on or off, and for the Price List to be switched on from the start as a data fix.
+
+**Decision**
+- **One switch per card.** On Settings → Hospital Reference Data, the Super Admin sees a "Receptionist can see" switch under every card (each Masters entity, Employees, Price List, Diagnostic Categories, External Labs). A change saves at once.
+- **Stored per hospital** on the Branding row, like Reports Visibility (ADR-120): a new `receptionist_access` jsonb column, `{"VisibleReferenceData":[card keys]}`, returned as `receptionistAccess` with the branding the app already loads. It is saved by `PUT /api/v1/branding/receptionist-access`, which needs a Super Admin sign-in (`HospitalPolicies.SuperAdmin`), `identity-administration.edit` and the `settings.reference-data` feature.
+- Keys are checked by shape (`^[a-z][a-zA-Z0-9-]{0,63}$`, at most 100), not against a list, so a card added to the web app can be switched without a server change. They are stored once each, sorted.
+- **What the Receptionist sees** (`RequireReferenceDataAccess`, `useReceptionistReferenceData`):
+  - With at least one card on: the Settings menu, the Settings page with only the Hospital Reference Data card, and that page with only the switched-on cards and their tabs. A card still follows its own feature and permission, so one their role can't open stays hidden even when switched on.
+  - With none on: no Settings menu, and Settings refuses them as before.
+  - The Price List opens only while its card is on (it replaces ADR-174's unconditional route). Their Price List card reads "price and the doctor's share", not "running cost and profit".
+- Other sign-ins are unchanged: Settings stays the Super Admin's alone.
+- **Data fix:** the migration `AddBrandingReceptionistAccess` adds the column and sets `price-list` on for every hospital's existing branding row.
+
+**Consequences**
+- After deploying, run Migrate for Branding. The Receptionist then sees Settings → Hospital Reference Data → Price List.
+- The Settings menu, the Settings page and the Hospital Reference Data page still need `identity-administration.view` ("Roles, Users & Settings" → View) on the Receptionist role, as before. Without it the switches change nothing they can see from the menu, though the Price List address still opens.
+- A Receptionist sees a change the next time they sign in or reload the page; the branding the app loads is kept for the session.
+- The Masters entity pages (`/admin/masters/{entity}`) keep their permission gates only, as ADR-150 left them, so switching a card off hides it from the Receptionist's Settings but doesn't stop a typed address. Only the Price List's address also follows its switch.
+- Frontend checks plus a Super-Admin-only save; reading the list is open to every signed-in user, like the rest of branding.
+
 ### ADR-175: The Price List's Consultations columns follow the hospital's order
 **Date:** 2026-12-03
 **Status:** Accepted (changes the column order of ADR-140's Consultations tab)
@@ -61,7 +86,7 @@ The Consultations tab (`/diagnostics/price-list?tab=consultations`) listed consu
 ADR-157 made the Price List (`/diagnostics/price-list`, ADR-140) a Super Admin page, because it shows running cost, profit and Profit %. The user asked for the Receptionist to open it too, so the front desk can tell a patient what a service costs and how much goes to the doctor, but without the Profit, Profit %, Running Cost and similar columns.
 
 **Decision**
-- The route lets the Receptionist's sign-in open it, as well as the Super Admin's: `RequireSuperAdminRoute alsoAllow={['receptionist']}`. Like ADR-150, it checks the sign-in (login type), not a permission, so other sign-ins (a doctor, for example) are still refused. The existing `diagnostics.view` permission and `central-laboratory` feature gates still apply.
+- The route lets the Receptionist's sign-in open it, as well as the Super Admin's, while the Super Admin has its card switched on for them (`RequireReferenceDataAccess item="price-list"`, ADR-176). Like ADR-150, it checks the sign-in (login type), not a permission, so other sign-ins (a doctor, for example) are still refused. The existing `diagnostics.view` permission and `central-laboratory` feature gates still apply.
 - For anyone but the Super Admin (`useCanViewProfit`):
   - Every tab shows the item, its own details (In packages / Tests / Outside lab / Other rates), the **Doctor's share** where the tab has one, and the **Price**.
   - **Hidden:** Running cost (and Outsourced's Lab charge, which is its running cost), Profit ₹, Profit % with its bar and Low/Loss tags, and the "Not costed" and "Profit below" quick filters, which would give them away.
@@ -70,7 +95,7 @@ ADR-157 made the Price List (`/diagnostics/price-list`, ADR-140) a Super Admin p
   - The page is **read-only**: no Add buttons, no Edit links, and no consultant Edit. An item's own screen shows its running cost.
 
 **Consequences**
-- The Receptionist role needs `diagnostics.view` to open the page, and `identity-administration.view` to see the Consultations tab. There is no menu link for them; the Price List is still listed under Settings, which only the Super Admin sees (ADR-150). They open it by its address.
+- The Receptionist role needs `diagnostics.view` to open the page, and `identity-administration.view` to see the Consultations tab. They reach it from Settings → Hospital Reference Data (ADR-176).
 - Frontend only, like ADR-157: the API still sends running costs to anyone with `diagnostics.view`.
 
 ### ADR-173: UHID, OP/IP, Adm, bill, lab and pharmacy numbers: India's year, no leading zeros, no yearly restart

@@ -61,6 +61,13 @@ export interface ReportVisibilitySettingsDto {
   visibleReports: AccountsReportKeyDto[];
 }
 
+/** Mirrors HMS.Modules.Branding.Contracts.ReceptionistAccessSettings — also the body of
+ * `PUT branding/receptionist-access` (ADR-176): the Hospital Reference Data cards a
+ * Receptionist's sign-in sees under Settings. */
+export interface ReceptionistAccessSettingsDto {
+  visibleReferenceData: string[];
+}
+
 /** Mirrors HMS.Modules.Branding.Contracts.BrandingResponse. */
 export interface BrandingConfigDto {
   hospitalName: string;
@@ -76,6 +83,8 @@ export interface BrandingConfigDto {
   printSettings: PrintSettingsDto;
   /** Optional only for an API that predates ADR-120; treat a missing value as "none shown". */
   reportVisibility?: ReportVisibilitySettingsDto;
+  /** Optional only for an API that predates ADR-176; treat a missing value as "none shown". */
+  receptionistAccess?: ReceptionistAccessSettingsDto;
   fontFamily: string;
   fontSizeScale: string;
   iconSizeScale: string;

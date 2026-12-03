@@ -27,6 +27,9 @@ export interface BrandingConfig {
   /** Which Accounts & Finance reports the hospital shows (ADR-120). Saved on its own
    * (updateReportVisibility), never by the theme form. */
   reportVisibility: ReportVisibility;
+  /** Which Hospital Reference Data cards a Receptionist's sign-in sees under Settings (ADR-176).
+   * Saved on its own (updateReceptionistAccess) by the Super Admin, never by the theme form. */
+  receptionistAccess: ReceptionistAccess;
   fontFamily: FontFamily;
   fontSizeScale: FontSizeScale;
   iconSizeScale: IconSizeScale;
@@ -203,6 +206,15 @@ export interface ReportVisibility {
 
 /** Every optional report hidden — what a hospital gets until an admin turns some on. */
 export const DEFAULT_REPORT_VISIBILITY: ReportVisibility = { visibleReports: [] };
+
+export interface ReceptionistAccess {
+  /** Hospital Reference Data card keys: a Masters entity key ("department"…), or "price-list",
+   * "employees" and the hub's other cards (MastersHubPage). */
+  visibleReferenceData: string[];
+}
+
+/** Nothing shown — Settings stays the Super Admin's alone (ADR-150) until one is switched on. */
+export const DEFAULT_RECEPTIONIST_ACCESS: ReceptionistAccess = { visibleReferenceData: [] };
 
 export const FONT_FAMILIES = ['Inter', 'Roboto', 'OpenSans', 'Lato', 'Poppins'] as const;
 export type FontFamily = (typeof FONT_FAMILIES)[number];

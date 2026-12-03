@@ -2,6 +2,7 @@ using HMS.Modules.Branding.Application;
 using HMS.Modules.Branding.Contracts;
 using HMS.Shared.Infrastructure;
 using HMS.Shared.Kernel;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -149,6 +150,23 @@ public class BrandingController : ControllerBase
     public async Task<IActionResult> UpdateReportVisibility([FromBody] ReportVisibilitySettings request, CancellationToken cancellationToken)
     {
         var result = await _brandingService.UpdateReportVisibilityAsync(request, actorId: User.GetUserId(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
+    /// <summary>Sets which Hospital Reference Data screens a Receptionist's sign-in sees under
+    /// Settings (ADR-176). Like every Settings screen (ADR-150), only a Super Admin's sign-in may
+    /// change it, whatever permissions other roles hold; it's part of the Hospital Reference Data
+    /// page, so it follows that page's tenant feature too.</summary>
+    /// <response code="200">The receptionist access was updated.</response>
+    /// <response code="400">A key is badly formed, or there are too many.</response>
+    /// <response code="403">The caller isn't signed in as Super Admin, or lacks <c>identity-administration.edit</c>.</response>
+    [HttpPut("receptionist-access")]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
+    [RequirePermission("identity-administration.edit")]
+    [RequireFeature("settings.reference-data")]
+    public async Task<IActionResult> UpdateReceptionistAccess([FromBody] ReceptionistAccessSettings request, CancellationToken cancellationToken)
+    {
+        var result = await _brandingService.UpdateReceptionistAccessAsync(request, actorId: User.GetUserId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 

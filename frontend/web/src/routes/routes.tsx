@@ -7,6 +7,7 @@ import { RequirePermissionRoute } from '../features/auth/RequirePermissionRoute'
 import { RequireFeatureRoute } from '../features/auth/RequireFeatureRoute';
 import { BlockedForRoles } from '../features/auth/BlockedForRoles';
 import { RequireSuperAdminRoute } from '../features/auth/RequireSuperAdminRoute';
+import { RequireReferenceDataAccess } from '../features/auth/RequireReferenceDataAccess';
 import { RequireAccountsReportRoute } from '../features/reports/components/RequireAccountsReportRoute';
 import { AccountsCategoryRoute } from '../features/reports/components/AccountsCategoryRoute';
 import {
@@ -276,8 +277,10 @@ const cloudSyncRoutes = [
 // the URL. The header's Notifications bell is separate and stays open to every user.
 const adminAndEngagementRoutes = [
   {
-    // ADR-150: Settings is a Super Admin's sign-in only, whatever a role's permissions.
-    element: <RequireSuperAdminRoute />,
+    // ADR-150: Settings is a Super Admin's sign-in only, whatever a role's permissions — and,
+    // since ADR-176, a Receptionist's once the Super Admin shows them a Hospital Reference Data
+    // card (they then see only that card here).
+    element: <RequireReferenceDataAccess />,
     children: [
       {
         element: <RequirePermissionRoute permission="identity-administration.view" />,
@@ -402,8 +405,9 @@ const mastersRoutes = [
   {
     element: <RequirePermissionRoute permission="identity-administration.view" />,
     children: [
-      // The hub is a Settings page: a Super Admin's sign-in only (ADR-150).
-      { element: <RequireSuperAdminRoute />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
+      // The hub is a Settings page: a Super Admin's sign-in only (ADR-150), and a Receptionist's
+      // for the cards the Super Admin switches on for them (ADR-176).
+      { element: <RequireReferenceDataAccess />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
       { path: 'admin/masters/:entityKey', element: withSuspense(<MasterListPage />) },
       { path: 'admin/masters/:entityKey/new', element: withSuspense(<MasterFormPage mode="create" />) },
       { path: 'admin/masters/:entityKey/:id', element: withSuspense(<MasterFormPage mode="view" />) },
@@ -690,9 +694,9 @@ const diagnosticsRoutes = [
           { path: 'diagnostics/procedures/new', element: withSuspense(<ProcedureFormPage mode="create" />) },
           { path: 'diagnostics/procedures/:id/edit', element: withSuspense(<ProcedureFormPage mode="edit" />) },
           // ADR-140: every billable service's price and profit, in one place. The Super Admin sees
-          // it all; the Receptionist sees prices and doctor's shares only, read-only — no running
-          // cost or profit (ADR-157, ADR-174).
-          { element: <RequireSuperAdminRoute alsoAllow={['receptionist']} />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
+          // it all; the Receptionist — when the Super Admin has switched its card on (ADR-176) —
+          // sees prices and doctor's shares only, read-only, no running cost or profit (ADR-174).
+          { element: <RequireReferenceDataAccess item="price-list" />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
         ],
       },
     ],

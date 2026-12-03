@@ -93,6 +93,7 @@ export const API_ROUTES = {
     base: '/api/v1/branding',
     logo: '/api/v1/branding/logo',
     reportVisibility: '/api/v1/branding/report-visibility',
+    receptionistAccess: '/api/v1/branding/receptionist-access',
   },
   /** Mirrors HMS.Modules.Backups.Endpoints.TenantBackupsController. */
   backups: {

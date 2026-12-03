@@ -22,6 +22,11 @@ public interface IBrandingService
     /// key fails with BRANDING.INVALID_REPORT_VISIBILITY.</summary>
     Task<Result<BrandingResponse>> UpdateReportVisibilityAsync(ReportVisibilitySettings request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>Replaces which Hospital Reference Data screens a Receptionist's sign-in sees
+    /// (ADR-176). A badly formed key, or too many, fails with
+    /// BRANDING.INVALID_RECEPTIONIST_ACCESS.</summary>
+    Task<Result<BrandingResponse>> UpdateReceptionistAccessAsync(ReceptionistAccessSettings request, Guid? actorId, CancellationToken cancellationToken);
+
     /// <param name="slot">A <see cref="BrandingLogoSlots"/> value; anything else fails with BRANDING.INVALID_LOGO_SLOT.</param>
     Task<Result<BrandingResponse>> UploadLogoAsync(string slot, Stream content, string fileName, long length, Guid? actorId, CancellationToken cancellationToken);
 
