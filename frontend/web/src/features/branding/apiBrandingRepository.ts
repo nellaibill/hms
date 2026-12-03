@@ -1,4 +1,4 @@
-import type { BrandingConfigDto, LogoDisplaySettingsDto, ReportVisibilitySettingsDto } from '@hms/shared';
+import type { BrandingConfigDto, LogoDisplaySettingsDto, ReceptionistAccessSettingsDto, ReportVisibilitySettingsDto } from '@hms/shared';
 import { env } from '@/config/env';
 import { brandingApi } from '@/services/apiClient';
 import { mockBrandingStore, readRememberedLogos, readRememberedTheme, rememberLogos, rememberTheme } from './mockBrandingStore';
@@ -18,6 +18,7 @@ import {
   type IconSizeScale,
   type LogoDisplaySettings,
   type LogoSlot,
+  type ReceptionistAccess,
   type ReportVisibility,
 } from './types';
 
@@ -63,6 +64,11 @@ function toReportVisibility(dto: ReportVisibilitySettingsDto | null | undefined)
   return { visibleReports: ACCOUNTS_REPORTS.filter((report) => stored.has(report)) };
 }
 
+/** A missing value (an API older than ADR-176) means nothing shown to the Receptionist. */
+function toReceptionistAccess(dto: ReceptionistAccessSettingsDto | null | undefined): ReceptionistAccess {
+  return { visibleReferenceData: [...(dto?.visibleReferenceData ?? [])] };
+}
+
 function fromDto(dto: BrandingConfigDto): BrandingConfig {
   return {
     hospitalName: dto.hospitalName,
@@ -77,6 +83,7 @@ function fromDto(dto: BrandingConfigDto): BrandingConfig {
     logoDisplay: toLogoDisplay(dto.logoDisplay),
     printSettings: normalizePrintSettings(dto.printSettings),
     reportVisibility: toReportVisibility(dto.reportVisibility),
+    receptionistAccess: toReceptionistAccess(dto.receptionistAccess),
     fontFamily: toFontFamily(dto.fontFamily),
     fontSizeScale: toFontSizeScale(dto.fontSizeScale),
     iconSizeScale: toIconSizeScale(dto.iconSizeScale),
@@ -144,6 +151,11 @@ export const apiBrandingRepository = {
    * sends this. */
   async updateReportVisibility(visibleReports: AccountsReport[]): Promise<BrandingConfig> {
     return fromDto(await brandingApi.updateReportVisibility({ visibleReports }));
+  },
+
+  /** Super Admin only (ADR-176) — its own endpoint, like report visibility. */
+  async updateReceptionistAccess(visibleReferenceData: string[]): Promise<BrandingConfig> {
+    return fromDto(await brandingApi.updateReceptionistAccess({ visibleReferenceData }));
   },
 
   async uploadLogo(file: File, slot: LogoSlot = 'primary'): Promise<BrandingConfig> {

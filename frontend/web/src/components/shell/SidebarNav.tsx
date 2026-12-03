@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { filterNavigationForPermissions } from '@/config/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useReceptionistReferenceData } from '@/features/auth/useReceptionistReferenceData';
 
 interface SidebarNavProps {
   collapsed?: boolean;
@@ -10,7 +11,10 @@ interface SidebarNavProps {
 
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const { hasPermission, hasFeature, user } = useAuth();
-  const nodes = filterNavigationForPermissions(hasPermission, hasFeature, user?.hiddenMenus, user?.role);
+  // ADR-176: a Receptionist gets Settings once the Super Admin shows them a Reference Data card.
+  const { keys: receptionistReferenceData } = useReceptionistReferenceData();
+  const alsoShownMenus = receptionistReferenceData.length > 0 ? ['/admin/settings'] : [];
+  const nodes = filterNavigationForPermissions(hasPermission, hasFeature, user?.hiddenMenus, user?.role, alsoShownMenus);
 
   // Every row gets a 3px transparent left border by default so the active
   // row's accent bar doesn't shift layout when it appears — per

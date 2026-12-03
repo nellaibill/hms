@@ -315,11 +315,14 @@ export function filterNavigationForPermissions(
   hasFeature: (key: string) => boolean,
   hiddenMenus: readonly string[] = [],
   role?: Role,
+  /** Super-Admin-only menus this sign-in may see after all — Settings for a Receptionist the
+   * Super Admin has shown a Hospital Reference Data card to (ADR-176). */
+  alsoShownMenus: readonly string[] = [],
 ): NavNode[] {
   return navigationTree.filter(
     (node) =>
       (!node.permission || hasPermission(`${node.permission}.view`)) &&
-      (!node.superAdminOnly || role === 'superAdmin') &&
+      (!node.superAdminOnly || role === 'superAdmin' || alsoShownMenus.includes(node.path)) &&
       !(role && node.hiddenForRoles?.includes(role)) &&
       (!node.feature || hasFeature(node.feature)) &&
       !isHiddenMenu(node.path, hiddenMenus),

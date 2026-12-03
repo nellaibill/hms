@@ -26,6 +26,9 @@ internal static class BrandingMappingExtensions
         ReportVisibility = string.IsNullOrWhiteSpace(settings.ReportVisibilityJson)
             ? new ReportVisibilitySettings()
             : JsonSerializer.Deserialize<ReportVisibilitySettings>(settings.ReportVisibilityJson) ?? new ReportVisibilitySettings(),
+        ReceptionistAccess = string.IsNullOrWhiteSpace(settings.ReceptionistAccessJson)
+            ? new ReceptionistAccessSettings()
+            : JsonSerializer.Deserialize<ReceptionistAccessSettings>(settings.ReceptionistAccessJson) ?? new ReceptionistAccessSettings(),
         FontFamily = settings.FontFamily,
         FontSizeScale = settings.FontSizeScale,
         IconSizeScale = settings.IconSizeScale,

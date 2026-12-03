@@ -1,5 +1,5 @@
 import { API_ROUTES } from '../../constants';
-import type { BrandingConfigDto, BrandingLogoSlotDto, ReportVisibilitySettingsDto, UpdateBrandingRequest } from '../../dtos';
+import type { BrandingConfigDto, BrandingLogoSlotDto, ReceptionistAccessSettingsDto, ReportVisibilitySettingsDto, UpdateBrandingRequest } from '../../dtos';
 import type { HttpClient } from '../httpClient';
 
 /**
@@ -22,6 +22,12 @@ export class BrandingApi {
   /** Sets which Accounts & Finance reports the hospital shows (ADR-120). */
   async updateReportVisibility(request: ReportVisibilitySettingsDto): Promise<BrandingConfigDto> {
     const response = await this.client.put<BrandingConfigDto>(API_ROUTES.branding.reportVisibility, request);
+    return response.data;
+  }
+
+  /** Super Admin only (ADR-176): which Hospital Reference Data cards a Receptionist sees. */
+  async updateReceptionistAccess(request: ReceptionistAccessSettingsDto): Promise<BrandingConfigDto> {
+    const response = await this.client.put<BrandingConfigDto>(API_ROUTES.branding.receptionistAccess, request);
     return response.data;
   }
 
