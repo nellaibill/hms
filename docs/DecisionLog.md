@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-175: The Price List's Consultations columns follow the hospital's order
+**Date:** 2026-12-03
+**Status:** Accepted (changes the column order of ADR-140's Consultations tab)
+
+**Context**
+The Consultations tab (`/diagnostics/price-list?tab=consultations`) listed consultation types A–Z. The user gave the order they should follow instead, for every sign-in: In-house Regular, In-house Priority, Visiting Regular, Visiting Priority, Emergency / Casualty, Others / On-call, Review.
+
+**Decision**
+- `consultationColumnRank` (`features/priceList/priceListRows.ts`) places each type by its name in that order. A type that matches none of them comes after, and ties are sorted by name.
+- It matches parts of the name ("Visiting", "Regular", "On-call"…), not the whole name, so "Others/On-call" written without spaces still lands in its place.
+- The consultant charges dialog opened from the tab uses the same columns, so it follows the same order.
+
+**Consequences**
+- Display order only. The consultation type master list, the APIs and billing are unchanged.
+- The booking picker (`ConsultationTypeSelect`: Regular, Priority, Emergency, Review, On-call last) keeps its own order. The user asked for this tab only.
+
 ### ADR-174: The Receptionist can open the Price List: price and doctor's share only, read-only
 **Date:** 2026-12-03
 **Status:** Accepted (changes ADR-157 for the Price List; builds on ADR-140)
