@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import {
   LOW_PROFIT_PERCENT,
   useAllDiagnosticServicesQuery,
@@ -43,6 +44,8 @@ interface TabSpec {
   key: PriceListTab;
   label: string;
   rule: string;
+  /** The line a receptionist sees instead: no running cost or profit (ADR-174). None → no line. */
+  plainRule?: string;
   variant?: PriceTableVariant;
   grouped?: boolean;
   /** "Add" for this tab, and the permission it needs. */
@@ -77,6 +80,7 @@ const TABS: TabSpec[] = [
     key: 'radiology',
     label: 'Radiology',
     rule: 'Profit = Price − Doctor’s share − Running cost.',
+    plainRule: 'The doctor’s share is paid out of the price.',
     variant: 'radiology',
     grouped: true,
     add: { label: 'Add radiology service', path: '/diagnostics/lab/services/new?kind=radiology', permission: 'diagnostics.create' },
@@ -85,6 +89,7 @@ const TABS: TabSpec[] = [
     key: 'procedures',
     label: 'Procedures',
     rule: 'Profit = Price − Doctor’s share − Running cost. Where the doctor’s charge is entered at billing, it’s added on top of the price.',
+    plainRule: 'The doctor’s share is paid out of the price. Where the doctor’s charge is entered at billing, it’s added on top of the price.',
     variant: 'procedure',
     grouped: true,
     add: { label: 'Add procedure', path: '/diagnostics/procedures/new', permission: 'identity-administration.create' },
@@ -93,11 +98,17 @@ const TABS: TabSpec[] = [
     key: 'injections',
     label: 'Injections & files',
     rule: 'Profit = Price − Doctor’s share − Running cost. Only an injection can have a doctor’s share; most have none.',
+    plainRule: 'Only an injection can have a doctor’s share, paid out of the price; most have none.',
     variant: 'master',
     grouped: true,
     add: { label: 'Add injection or file', path: '/admin/masters/diagnosticTest/new', permission: 'identity-administration.create' },
   },
-  { key: 'consultations', label: 'Consultations', rule: 'Hospital keeps = Hospital charge − Doctor’s charge. No running cost.' },
+  {
+    key: 'consultations',
+    label: 'Consultations',
+    rule: 'Hospital keeps = Hospital charge − Doctor’s charge. No running cost.',
+    plainRule: 'Each type’s hospital charge, and each doctor’s charge out of it.',
+  },
 ];
 
 const QUICK_FILTERS: { key: QuickFilter; label: string }[] = [
@@ -115,11 +126,16 @@ const ALL_SECTIONS = '__all__';
  * and Diagnostic Packages lists: items are added from here, edited on their own screens, and a
  * consultant's charges are edited right here. The open tab lives in the URL (?tab=), so links
  * and Back buttons land on the right one.
+ *
+ * A receptionist may open it too (ADR-174), to tell a patient the price: they see the price and
+ * the doctor's share, never the running cost, profit or Profit % (ADR-157). It's read-only for
+ * them — an item's own screen shows its running cost, so there's no Add or Edit.
  */
 export default function PriceListPage() {
   const { hasPermission } = useAuth();
+  const canViewProfit = useCanViewProfit();
   const canSeeConsultations = hasPermission('identity-administration.view');
-  const canEditMasters = hasPermission('identity-administration.edit');
+  const canEditMasters = canViewProfit && hasPermission('identity-administration.edit');
 
   const labQuery = useAllDiagnosticServicesQuery('Laboratory');
   const radiologyQuery = useAllDiagnosticServicesQuery('Radiology');
@@ -166,7 +182,8 @@ export default function PriceListPage() {
   const visibleRows = filterRows(tabRows, { search, section, quick });
   const sections = sectionsOf(tabRows);
   const isLoading = labQuery.isPending || radiologyQuery.isPending || !packages || testsQuery.isPending;
-  const addAction = activeTab.add && hasPermission(activeTab.add.permission) ? activeTab.add : undefined;
+  const addAction = canViewProfit && activeTab.add && hasPermission(activeTab.add.permission) ? activeTab.add : undefined;
+  const rule = canViewProfit ? activeTab.rule : activeTab.plainRule;
   const editingConsultant = editingConsultantId ? consultantsQuery.data?.find((record) => record.id === editingConsultantId) : undefined;
 
   function countFor(key: PriceListTab): number {
@@ -185,7 +202,11 @@ export default function PriceListPage() {
       <PageBanner
         icon={Tags}
         title="Price List"
-        subtitle="Every billable service: what the patient pays, the doctor's share, the running cost and the profit the hospital keeps."
+        subtitle={
+          canViewProfit
+            ? "Every billable service: what the patient pays, the doctor's share, the running cost and the profit the hospital keeps."
+            : "Every billable service: what the patient pays and the doctor's share."
+        }
       />
 
       <div className="flex w-full flex-1 flex-col gap-5 p-4 sm:p-6 lg:p-8">
@@ -237,7 +258,9 @@ export default function PriceListPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
+              {/* "Not costed" and "Profit below" would tell a receptionist about costs and profit. */}
+              {canViewProfit && (
+                <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
                 {QUICK_FILTERS.map((filter) => {
                   const count = filter.key === 'all' ? tabRows.length : filter.key === 'notCosted' ? countNotCosted(tabRows) : countLowProfit(tabRows);
                   const pressed = quick === filter.key;
@@ -256,7 +279,8 @@ export default function PriceListPage() {
                     </button>
                   );
                 })}
-              </div>
+                </div>
+              )}
               {addAction && (
                 <Button asChild className="gap-1.5">
                   <Link to={addAction.path}>
@@ -270,11 +294,13 @@ export default function PriceListPage() {
         )}
 
         <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-3 text-sm">
-            <span className="font-semibold">{activeTab.rule}</span>
-            {!isConsultations && <span className="text-muted-foreground"> Profit % is profit ÷ price, as in the tariff sheet. Listed in the sheet’s order — set an item’s List order on its own screen.</span>}
-            {isConsultations && canEditMasters && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
-          </div>
+          {rule && (
+            <div className="border-b border-border px-4 py-3 text-sm">
+              <span className="font-semibold">{rule}</span>
+              {!isConsultations && canViewProfit && <span className="text-muted-foreground"> Profit % is profit ÷ price, as in the tariff sheet. Listed in the sheet’s order — set an item’s List order on its own screen.</span>}
+              {isConsultations && canEditMasters && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
+            </div>
+          )}
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -285,6 +311,7 @@ export default function PriceListPage() {
               columns={consultationMatrix.columns}
               rows={consultationMatrix.rows}
               canEdit={canEditMasters}
+              showHospitalShare={canViewProfit}
               onEdit={setEditingConsultantId}
             />
           ) : (
@@ -292,12 +319,14 @@ export default function PriceListPage() {
               rows={visibleRows}
               variant={activeTab.variant as PriceTableVariant}
               grouped={activeTab.grouped}
+              showProfit={canViewProfit}
+              showEdit={canViewProfit}
               emptyText={tabRows.length === 0 ? 'Nothing here yet.' : 'Nothing matches these filters.'}
             />
           )}
           {!isConsultations && !isLoading && visibleRows.length > 0 && (
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              Showing {visibleRows.length} of {tabRows.length}. Prices and costs are changed on each item's own screen — use Edit.
+              Showing {visibleRows.length} of {tabRows.length}.{canViewProfit && " Prices and costs are changed on each item's own screen — use Edit."}
             </p>
           )}
         </Card>

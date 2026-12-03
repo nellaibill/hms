@@ -689,9 +689,10 @@ const diagnosticsRoutes = [
           // Price List's Procedures tab.
           { path: 'diagnostics/procedures/new', element: withSuspense(<ProcedureFormPage mode="create" />) },
           { path: 'diagnostics/procedures/:id/edit', element: withSuspense(<ProcedureFormPage mode="edit" />) },
-          // ADR-140: every billable service's price and profit, in one place — the Super Admin's
-          // alone, like every other profit figure (ADR-157).
-          { element: <RequireSuperAdminRoute />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
+          // ADR-140: every billable service's price and profit, in one place. The Super Admin sees
+          // it all; the Receptionist sees prices and doctor's shares only, read-only — no running
+          // cost or profit (ADR-157, ADR-174).
+          { element: <RequireSuperAdminRoute alsoAllow={['receptionist']} />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
         ],
       },
     ],

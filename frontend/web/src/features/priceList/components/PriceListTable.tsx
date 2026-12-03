@@ -11,22 +11,28 @@ interface PriceListTableProps {
   /** Group rows under their section headings (lab tests, radiology). */
   grouped?: boolean;
   emptyText: string;
+  /** Running cost (or the outside lab's charge), Profit and Profit % — the Super Admin's only
+   * (ADR-157); a receptionist sees the price and the doctor's share (ADR-174). */
+  showProfit: boolean;
+  /** Each row's Edit link. Off for a receptionist: an item's own screen shows its running cost. */
+  showEdit: boolean;
 }
 
 const RELATED_SHOWN = 3;
 
 /** One Price List tab's table (ADR-140). Columns follow the kind of service, like the tariff sheet. */
-export function PriceListTable({ rows, variant, grouped = false, emptyText }: PriceListTableProps) {
+export function PriceListTable({ rows, variant, grouped = false, emptyText, showProfit, showEdit }: PriceListTableProps) {
   if (rows.length === 0) {
     return <p className="px-4 py-10 text-center text-sm text-muted-foreground">{emptyText}</p>;
   }
 
-  const columns = columnsFor(variant);
+  const columns = columnsFor(variant).filter((column) => showProfit || !PROFIT_COLUMNS.has(column.key));
+  const columnCount = columns.length + (showEdit ? 1 : 0);
   const groups: PriceRowSection[] = grouped ? groupBySection(rows) : [{ section: '', rows }];
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[900px] border-collapse text-sm">
+      <table className={cn('w-full border-collapse text-sm', showProfit ? 'min-w-[900px]' : 'min-w-[600px]')}>
         <thead>
           <tr className="border-b border-border bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
             {columns.map((column) => (
@@ -34,34 +40,39 @@ export function PriceListTable({ rows, variant, grouped = false, emptyText }: Pr
                 {column.label}
               </th>
             ))}
-            <th scope="col" className="px-4 py-2.5">
-              <span className="sr-only">Edit</span>
-            </th>
+            {showEdit && (
+              <th scope="col" className="px-4 py-2.5">
+                <span className="sr-only">Edit</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {groups.map((group, index) => [
             group.groupHeading ? (
               <tr key={`group-${index}`} className="bg-blue-50 dark:bg-blue-950/40">
-                <th scope="colgroup" colSpan={columns.length + 1} className="px-4 py-2.5 text-left text-sm font-bold uppercase tracking-wide text-blue-900 dark:text-blue-200">
+                <th scope="colgroup" colSpan={columnCount} className="px-4 py-2.5 text-left text-sm font-bold uppercase tracking-wide text-blue-900 dark:text-blue-200">
                   {group.groupHeading}
                 </th>
               </tr>
             ) : null,
             grouped ? (
               <tr key={`section-${index}`} className="bg-amber-50 dark:bg-amber-950/30">
-                <th scope="colgroup" colSpan={columns.length + 1} className="px-4 py-2 text-left text-xs font-bold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                <th scope="colgroup" colSpan={columnCount} className="px-4 py-2 text-left text-xs font-bold uppercase tracking-wide text-amber-900 dark:text-amber-200">
                   {group.section} · {group.rows.length}
                 </th>
               </tr>
             ) : null,
-            ...group.rows.map((row) => <PriceListRow key={row.id} row={row} variant={variant} />),
+            ...group.rows.map((row) => <PriceListRow key={row.id} row={row} variant={variant} showProfit={showProfit} showEdit={showEdit} />),
           ])}
         </tbody>
       </table>
     </div>
   );
 }
+
+/** The columns only the Super Admin sees (ADR-157, ADR-174). */
+const PROFIT_COLUMNS = new Set(['cost', 'profit', 'percent']);
 
 interface Column {
   key: string;
@@ -108,10 +119,15 @@ function columnsFor(variant: PriceTableVariant): Column[] {
   }
 }
 
-function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVariant }) {
+interface PriceListRowProps {
+  row: PriceRow;
+  variant: PriceTableVariant;
+  showProfit: boolean;
+  showEdit: boolean;
+}
+
+function PriceListRow({ row, variant, showProfit, showEdit }: PriceListRowProps) {
   const { breakdown } = row;
-  const low = isLowProfit(breakdown);
-  const loss = breakdown.isCosted && breakdown.profit < 0;
   const numberCell = 'whitespace-nowrap px-4 py-2.5 text-right tabular-nums';
 
   return (
@@ -144,13 +160,44 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
         <td className={numberCell}>{row.noDoctorShare ? <span className="text-muted-foreground">—</span> : formatRupees(breakdown.doctorShare)}</td>
       )}
 
-      <td className={numberCell}>
-        {breakdown.isCosted ? formatRupees(breakdown.runningCost) : <span className="text-muted-foreground">Not costed</span>}
-        {variant === 'packages' && breakdown.isCosted && (
-          <span className="ml-1.5 text-xs text-muted-foreground">{row.costSource === 'own' ? '(own)' : '(tests)'}</span>
-        )}
-      </td>
+      {showProfit && (
+        <td className={numberCell}>
+          {breakdown.isCosted ? formatRupees(breakdown.runningCost) : <span className="text-muted-foreground">Not costed</span>}
+          {variant === 'packages' && breakdown.isCosted && (
+            <span className="ml-1.5 text-xs text-muted-foreground">{row.costSource === 'own' ? '(own)' : '(tests)'}</span>
+          )}
+        </td>
+      )}
       <td className={numberCell}>{formatRupees(breakdown.price)}</td>
+      {showProfit && <ProfitCells breakdown={breakdown} />}
+
+      {variant === 'radiology' && (
+        <td className="px-4 py-2.5">
+          {row.tags && row.tags.length > 0 ? <RelatedChips names={row.tags} emptyText="" /> : <span className="text-muted-foreground">—</span>}
+        </td>
+      )}
+
+      {showEdit && (
+        <td className="px-4 py-2.5 text-right">
+          {row.editPath && (
+            <Link to={row.editPath} className="font-medium text-primary hover:underline" aria-label={`Edit ${row.name}`}>
+              Edit
+            </Link>
+          )}
+        </td>
+      )}
+    </tr>
+  );
+}
+
+/** Profit ₹ and Profit % with its bar — the Super Admin's only (ADR-157). */
+function ProfitCells({ breakdown }: { breakdown: PriceRow['breakdown'] }) {
+  const low = isLowProfit(breakdown);
+  const loss = breakdown.isCosted && breakdown.profit < 0;
+  const numberCell = 'whitespace-nowrap px-4 py-2.5 text-right tabular-nums';
+
+  return (
+    <>
       <td className={cn(numberCell, loss && 'text-destructive')}>{breakdown.isCosted ? formatRupees(breakdown.profit) : '—'}</td>
       <td className="whitespace-nowrap px-4 py-2.5">
         {breakdown.isCosted && breakdown.profitPercent !== null ? (
@@ -169,21 +216,7 @@ function PriceListRow({ row, variant }: { row: PriceRow; variant: PriceTableVari
           <span className="text-muted-foreground">—</span>
         )}
       </td>
-
-      {variant === 'radiology' && (
-        <td className="px-4 py-2.5">
-          {row.tags && row.tags.length > 0 ? <RelatedChips names={row.tags} emptyText="" /> : <span className="text-muted-foreground">—</span>}
-        </td>
-      )}
-
-      <td className="px-4 py-2.5 text-right">
-        {row.editPath && (
-          <Link to={row.editPath} className="font-medium text-primary hover:underline" aria-label={`Edit ${row.name}`}>
-            Edit
-          </Link>
-        )}
-      </td>
-    </tr>
+    </>
   );
 }
 

@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-174: The Receptionist can open the Price List: price and doctor's share only, read-only
+**Date:** 2026-12-03
+**Status:** Accepted (changes ADR-157 for the Price List; builds on ADR-140)
+
+**Context**
+ADR-157 made the Price List (`/diagnostics/price-list`, ADR-140) a Super Admin page, because it shows running cost, profit and Profit %. The user asked for the Receptionist to open it too, so the front desk can tell a patient what a service costs and how much goes to the doctor, but without the Profit, Profit %, Running Cost and similar columns.
+
+**Decision**
+- The route lets the Receptionist's sign-in open it, as well as the Super Admin's: `RequireSuperAdminRoute alsoAllow={['receptionist']}`. Like ADR-150, it checks the sign-in (login type), not a permission, so other sign-ins (a doctor, for example) are still refused. The existing `diagnostics.view` permission and `central-laboratory` feature gates still apply.
+- For anyone but the Super Admin (`useCanViewProfit`):
+  - Every tab shows the item, its own details (In packages / Tests / Outside lab / Other rates), the **Doctor's share** where the tab has one, and the **Price**.
+  - **Hidden:** Running cost (and Outsourced's Lab charge, which is its running cost), Profit ₹, Profit % with its bar and Low/Loss tags, and the "Not costed" and "Profit below" quick filters, which would give them away.
+  - The rule line above each table drops the profit formula. Radiology, Procedures, Injections and Consultations get a plain line instead; the lab tabs get none.
+  - Consultations shows each type's hospital charge and each doctor's charge, without the "Hospital ₹… · %" line.
+  - The page is **read-only**: no Add buttons, no Edit links, and no consultant Edit. An item's own screen shows its running cost.
+
+**Consequences**
+- The Receptionist role needs `diagnostics.view` to open the page, and `identity-administration.view` to see the Consultations tab. There is no menu link for them; the Price List is still listed under Settings, which only the Super Admin sees (ADR-150). They open it by its address.
+- Frontend only, like ADR-157: the API still sends running costs to anyone with `diagnostics.view`.
+
 ### ADR-173: UHID, OP/IP, Adm, bill, lab and pharmacy numbers: India's year, no leading zeros, no yearly restart
 **Date:** 2026-12-03
 **Status:** Accepted (applies ADR-147 to business numbers; changes the number format of ADR-043, ADR-089 and the pharmacy phases; keeps their sequences and starting values)
