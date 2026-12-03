@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { branding } from '@/config/branding';
 import { formatCurrency, useInvoicesForReportQuery } from '@/features/billing';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
@@ -279,7 +280,7 @@ export default function DayWiseProfitReportPage({
        * `.print-target` rule), as on OP Report: every line, not just the page on screen. */}
       <div
         className="print-target hidden bg-white p-6 text-black print:block"
-        style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
+        style={REPORT_PRINT_STYLE}
       >
         <PrintPageStyle document="report" />
         <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-3 text-center">

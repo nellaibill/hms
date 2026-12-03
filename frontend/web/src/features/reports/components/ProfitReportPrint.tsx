@@ -1,5 +1,6 @@
 import { branding } from '@/config/branding';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
@@ -137,7 +138,7 @@ export function ProfitReportPrint({
   }
 
   return (
-    <div className="print-target hidden bg-white p-6 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+    <div className="print-target hidden bg-white p-6 text-black print:block" style={REPORT_PRINT_STYLE}>
       <PrintPageStyle document="report" />
       <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-3 text-center">
         <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>

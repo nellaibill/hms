@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { branding } from '@/config/branding';
 import { formatCurrency, PAYMENT_METHOD_LABELS, useCollectionsQuery, type PaymentMethod } from '@/features/billing';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
@@ -284,7 +285,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
 
       {/* Printed view — hidden on screen, shown alone once printing starts (index.css's
        * `.print-target` rule), the same convention as OP Report's ProfitReportPrint. */}
-      <div className="print-target hidden bg-white p-6 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+      <div className="print-target hidden bg-white p-6 text-black print:block" style={REPORT_PRINT_STYLE}>
         <PrintPageStyle document="report" />
         <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-3 text-center">
           <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
