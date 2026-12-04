@@ -18,6 +18,7 @@ import {
   OpdPatientListTable,
   OpdProceduresListTable,
   OpdScheduledVisitsTable,
+  consultationTypeLabel,
   defaultScheduledVisitsRange,
   effectiveScheduledRange,
   emptyOpdFilters,
@@ -186,7 +187,7 @@ export default function OpdPage() {
         });
         section = {
           heading: 'OPD Patients',
-          headers: ['Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Department', 'Status'],
+          headers: ['Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Consultation Type', 'Department', 'Status'],
           rows: result.items.map((row) => [
             row.patientName,
             row.uhid,
@@ -194,6 +195,7 @@ export default function OpdPage() {
             new Date(row.appointmentTime).toLocaleString('en-IN'),
             row.appointmentTypeName ?? '',
             row.consultantName,
+            consultationTypeLabel(row.consultationTypeName)?.label ?? '',
             row.departmentName,
             row.status,
           ]),

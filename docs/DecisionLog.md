@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-184: OPD Patient List shows each line's consultation type, Priority in red
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The OPD Patient List didn't say what kind of consultation each patient came for. The user asked for a Consultation Type column showing only Regular, Priority, Emergency or Review, with Priority highlighted in red so the front desk and doctor can see it.
+
+**Decision**
+- The OPD patient list API (`OpdPatientListItem`) now returns the line's `ConsultationTypeId` and `ConsultationTypeName`: the type chosen when the visit was recorded (registration or Record Visit), resolved like the Appointment Type name.
+- A **Consultation Type** column after Consultant shows the kind only (`consultationTypeLabel`): **Priority** as a red badge; Regular, Emergency (Emergency / Casualty) and Review as plain text. In-house and Visiting read the same. "Doctor's Consultation - Others / On-call" shows "On-call", any other name shows in full, and "—" when none was chosen. Hovering shows the full name.
+- The OPD Patients export (Excel, CSV, PDF) gets the same column.
+
+**Consequences**
+- Deploy the API and the web app together. No migration.
+- The column shows the type recorded on the visit. If billing picks a different consultation type, the column doesn't follow it.
+- Unit test: `OpdQueryServiceTests` (the type's name is resolved).
+- Not browser-verified.
+
 ### ADR-183: OP Report shows a scan's doctor's share as its Consultant Cost
 **Date:** 2026-12-04
 **Status:** Accepted (changes ADR-166's "after ₹X doctor's share" note)

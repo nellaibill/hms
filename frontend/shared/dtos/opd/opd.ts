@@ -27,6 +27,9 @@ export interface OpdPatientListItem {
   departmentName: string;
   consultantId: string;
   consultantName: string;
+  /** The consultation type chosen when the visit was recorded (ADR-184). */
+  consultationTypeId?: string | null;
+  consultationTypeName?: string | null;
   status: OpdConsultationStatus;
   /** Set once the nightly day close auto-completed this line: Waiting/CheckedIn means the
    * patient was never seen, InConsultation means the doctor's note may still be a draft. */
