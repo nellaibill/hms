@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-185: Report filters' Department and Consultant can be searched
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+On the reports (OP Report, Profit Report, Collection Summary and the rest), the Department and Consultant filters were plain dropdowns. With 18 departments and 36 doctors, finding one meant scrolling the whole list. The OPD page's filters already let you type to search, and the user asked for the same on every report.
+
+**Decision**
+- The shared report filter bar (`ReportFilterBar`) shows Department and Consultant as the searchable picker (`SearchableSelect`) the OPD filters use. It's used by OP Report, Profit Report (Day-wise), Collection Summary, Consultant, Income & Expense, Laboratory and Radiology reports. Typing narrows the list; a department is matched by its name or its code. "All departments" / "All consultants" stays first and still clears the filter.
+- The lists, their names and what the filter does are unchanged: the same master lists as before.
+- Patient Reports' Department filter uses the shared `DepartmentSelect` (searchable, name with code), the same picker as the OPD page.
+
+**Consequences**
+- Web app only. No API change, no migration.
+- Plain dropdowns stay where they aren't report filters: billing cards, the calendar, a patient's own billing tab and the consultation form.
+- Not browser-verified.
+
 ### ADR-184: OPD Patient List shows each line's consultation type, Priority in red
 **Date:** 2026-12-04
 **Status:** Accepted
