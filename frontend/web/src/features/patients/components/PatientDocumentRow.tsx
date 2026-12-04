@@ -23,7 +23,8 @@ function documentStatusBadgeVariant(status: DocumentResponse['status']): BadgePr
  * and the OPD consultation's Uploads card, so a document reads the same everywhere.
  *
  * `onDelete` is only passed where deleting is offered (the Documents tab, gated on
- * records-compliance.delete or patient-management.delete) — elsewhere the row stays read-only.
+ * records-compliance.delete or patient-management.delete, and the OPD consultation's Uploads
+ * card, ADR-178) — elsewhere the row stays read-only.
  * Delete is offered for every status, so a Quarantined upload can be cleared too.
  */
 export function PatientDocumentRow({ document, onDelete }: { document: DocumentResponse; onDelete?: (document: DocumentResponse) => void }) {

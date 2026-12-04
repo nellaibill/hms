@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
+**Date:** 2026-12-04
+**Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")
+
+**Context**
+After ADR-177 the user asked for a Delete button on the Uploads card of the OPD consultation (Consultation Form, Prescription Form, Previous Consultation Form). The user's rule: the consultant may delete the files they uploaded, Admin and Super Admin may delete any, and the Receptionist may not delete any of them. The user limited this to the consultation page; the patient page's Recent Documents and Documents tab are unchanged.
+
+**Decision**
+- **The button:** each row under "Documents for this visit" gets a Delete (bin) icon when the signed-in user may delete that file. It asks "Delete Consultation Form?" (or the row's type) before deleting, then shows a toast. The delete is the existing soft delete (`DELETE /api/v1/documents/{id}`): the row and the file on disk stay for audit, and the document's search chunks are removed.
+- **Doctor, own uploads only:** `DocumentsController.Delete` also accepts `clinical-care.edit`. A caller who has neither `records-compliance.delete` nor `patient-management.delete` gets `DocumentActor.OwnUploadsOnly`, and `DocumentService.DeleteAsync` refuses a document whose `UploadedByUserId` isn't the caller ("You can delete only documents you uploaded."). As before, such a caller is scoped to Patient documents.
+- **Admin and Super Admin, any:** a role with `records-compliance.delete` or `patient-management.delete` may delete any of them.
+- **Never the Receptionist:** `DeleteAsync` refuses a `ConsultationForm`, `PrescriptionForm` or `PreviousConsultation` document when the caller signed in as Receptionist (LoginType `receptionist`), whatever permissions the Receptionist role has ("Reception can't delete consultation uploads."). Other patient documents (photo, ID proof, reports) keep their existing rule.
+- The card hides the button by the same rules (`ConsultationUploads.canDelete`); the API is what enforces them.
+
+**Consequences**
+- No migration. Deploy the API and the web app together.
+- A doctor can also delete, through the API, any other Patient document they uploaded themselves; the screen offers it only on the consultation.
+- Unit tests: `DocumentServiceDeleteTests` (own upload, someone else's, any with a permission, Receptionist refused on a consultation upload but not on an ID proof) and `DocumentsControllerPermissionTests` (the doctor is held to own Patient uploads; a delete permission lifts it).
+- Not browser-verified.
+
 ### ADR-177: Upload buttons on the OPD consultation file scanned forms in the patient's own folder
 **Date:** 2026-12-04
 **Status:** Accepted (builds on ADR-130's patient-scoped documents and ADR-087's tenant file layout)
@@ -56,7 +76,7 @@ The user asked for three buttons in the empty space under Diagnosis on the OPD c
 **Consequences**
 - No migration. Deploy the API and the web app together.
 - The files zip (TenantFilesArchive) already walks subfolders, so patient folders are included. `migrate-tenant-files` counts patient-folder keys as already migrated instead of warning about them.
-- A doctor can attach any Patient document type through the API, not only these three. Deleting still needs `patient-management.delete` or `records-compliance.delete`, so a doctor can't remove a wrong upload; a Super Admin removes it from the patient's Documents tab.
+- A doctor can attach any Patient document type through the API, not only these three. Deleting still needs `patient-management.delete` or `records-compliance.delete`, so a doctor can't remove a wrong upload; a Super Admin removes it from the patient's Documents tab. (Superseded by ADR-178: the doctor may delete their own uploads from the consultation.)
 - Folders are named by the patient's id (a Guid), not the UHID: the id never changes and is safe as a folder name.
 
 ### ADR-176: The Super Admin chooses which Hospital Reference Data cards the Receptionist sees under Settings
