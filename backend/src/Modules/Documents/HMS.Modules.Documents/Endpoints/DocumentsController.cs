@@ -1,4 +1,4 @@
-using FluentValidation;
+﻿using FluentValidation;
 using FluentValidation.Results;
 using HMS.Modules.Documents.Application;
 using HMS.Modules.Documents.Contracts;
@@ -34,6 +34,7 @@ public class DocumentsController : ControllerBase
     private const string RecordsCreate = "records-compliance.create";
     private const string RecordsDelete = "records-compliance.delete";
     private const string PatientView = "patient-management.view";
+    private const string PatientDelete = "patient-management.delete";
 
     private static readonly IReadOnlySet<DocumentOwnerType> PatientOnly = new HashSet<DocumentOwnerType> { DocumentOwnerType.Patient };
 
@@ -174,11 +175,16 @@ public class DocumentsController : ControllerBase
     /// <response code="204">The document was soft-deleted.</response>
     /// <response code="403">The caller may not delete documents for this owner type.</response>
     /// <response code="404">No document was found, or it exists but the caller can't see it.</response>
-    [RequireAnyPermission(RecordsDelete, "patient-management.delete")]
+    // clinical-care.edit lets a doctor remove a wrong scan they uploaded from the OPD
+    // consultation (ADR-178). Without either delete permission, the caller is held to their own
+    // uploads, and (lacking records-compliance.delete) to Patient documents.
+    [RequireAnyPermission(RecordsDelete, PatientDelete, "clinical-care.edit")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _documentService.DeleteAsync(id, GetActor(RecordsDelete), cancellationToken);
+        var ownUploadsOnly = !User.HasPermission(RecordsDelete) && !User.HasPermission(PatientDelete);
+        var actor = GetActor(RecordsDelete) with { OwnUploadsOnly = ownUploadsOnly };
+        var result = await _documentService.DeleteAsync(id, actor, cancellationToken);
         return result.IsSuccess ? NoContent() : MapFailure(result.ErrorCode!, result.Error!);
     }
 

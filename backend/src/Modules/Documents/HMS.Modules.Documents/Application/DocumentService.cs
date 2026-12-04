@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using HMS.Modules.Documents.Application.Abstractions;
 using HMS.Modules.Documents.Application.Indexing;
 using HMS.Modules.Documents.Application.Mapping;
@@ -22,6 +22,16 @@ namespace HMS.Modules.Documents.Application;
 /// </summary>
 internal class DocumentService : IDocumentService
 {
+    // ADR-178: the three uploads on the OPD consultation (ADR-177).
+    private static readonly IReadOnlySet<DocumentType> ConsultationUploadTypes = new HashSet<DocumentType>
+    {
+        DocumentType.ConsultationForm,
+        DocumentType.PrescriptionForm,
+        DocumentType.PreviousConsultation,
+    };
+
+    private const string ReceptionistLoginType = "receptionist";
+
     private static readonly string[] AllowedContentTypes =
     [
         "application/pdf",
@@ -230,6 +240,20 @@ internal class DocumentService : IDocumentService
         if (!_accessPolicy.CanWrite(actor, document.OwnerType))
         {
             return Result.Failure(DocumentErrorCodes.Forbidden, "You do not have permission to delete documents for this record type.");
+        }
+
+        // ADR-178: the OPD consultation's uploads are never deleted from the front desk, whatever
+        // the Receptionist role's permissions say.
+        if (ConsultationUploadTypes.Contains(document.DocumentType)
+            && string.Equals(actor.LoginType, ReceptionistLoginType, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(DocumentErrorCodes.Forbidden, "Reception can't delete consultation uploads.");
+        }
+
+        // ADR-178: a doctor may delete only what they uploaded themselves.
+        if (actor.OwnUploadsOnly && (actor.UserId is null || document.UploadedByUserId != actor.UserId))
+        {
+            return Result.Failure(DocumentErrorCodes.Forbidden, "You can delete only documents you uploaded.");
         }
 
         // Soft delete only (US-6) — the file on disk is intentionally left in place. A hospital
