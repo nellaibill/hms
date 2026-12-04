@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using HMS.Modules.Identity;
+using HMS.Modules.Patients.Infrastructure;
 using HMS.Modules.Platform.Application.Abstractions;
 using HMS.Shared.Kernel;
 using Npgsql;
@@ -65,7 +66,7 @@ public sealed class TenantProvisioningService : ITenantProvisioner
             // Patients is a Mandatory module (always migrated regardless of EnabledFeatureKeys
             // — see TenantMigrationService), so both UHID sequences always exist by this point.
             // Sized once, here, to the Platform Admin's chosen boundary — the migration itself
-            // always creates them at its own default (1-40000 / 40001+); this is a one-time
+            // always creates them at its own default (1-40000 / 41000+); this is a one-time
             // provisioning-time adjustment, not a schema change, so it doesn't belong in the
             // shared migration set every tenant gets identically.
             await SizeImportedPatientSequencesAsync(tenantConnectionString, request.ImportedPatientCapacity, cancellationToken);
@@ -114,8 +115,11 @@ public sealed class TenantProvisioningService : ITenantProvisioner
             await alterImported.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        // ADR-187: new registrations start at 41000, or right after the imported range when a
+        // hospital reserves 41000 or more for imports.
+        var firstRegisteredUhid = PatientsDbContext.FirstRegisteredUhidFor(importedPatientCapacity);
         await using var alterUhid = new NpgsqlCommand(
-            $"ALTER SEQUENCE patients.uhid_seq RESTART WITH {importedPatientCapacity + 1}", connection);
+            $"ALTER SEQUENCE patients.uhid_seq RESTART WITH {firstRegisteredUhid}", connection);
         await alterUhid.ExecuteNonQueryAsync(cancellationToken);
     }
 

@@ -12,9 +12,21 @@ public class PatientsDbContext : DbContext
     public const string SchemaName = "patients";
     public const string UhidSequenceName = "uhid_seq";
 
+    /// <summary>ADR-187: the UHID number new registrations start at (P-2026-41000) — or right
+    /// after the imported-patient range, if a hospital reserves more than that (see
+    /// TenantProvisioningService). The numbers between the imported range (1-40000 by default)
+    /// and this are left unused.</summary>
+    public const long FirstRegisteredUhidNumber = 41000;
+
+    /// <summary>ADR-187: where a new hospital's registrations start, given how many UHIDs it
+    /// reserves for imported patients: 41000, or right after the imported range when that
+    /// range reaches 41000 or beyond.</summary>
+    public static long FirstRegisteredUhidFor(int importedPatientCapacity)
+        => Math.Max(FirstRegisteredUhidNumber, importedPatientCapacity + 1L);
+
     /// <summary>Reserved exclusively for bulk-imported patients (1-40000) — see
     /// PatientImportCommitBackgroundService and IPatientIdentifierGenerator.NextImportedUhidAsync.
-    /// Never overlaps with UhidSequenceName's 40001+ range.</summary>
+    /// Never overlaps with UhidSequenceName's 41000+ range.</summary>
     public const string ImportedUhidSequenceName = "imported_uhid_seq";
 
     /// <summary>The OP No series (OP visits) and the IP No series (IP, Emergency, Day Care and
@@ -54,11 +66,11 @@ public class PatientsDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PatientsDbContext).Assembly);
 
         // Backs the UHID business identifier with a real Postgres sequence —
-        // coordination-free and gap-tolerant, unlike a MAX(...)+1 query. Starts at 40001 (not
-        // 1) per a deliberate business decision — see the RestartUhidSequenceAt40001
-        // migration, which also restarts this sequence on every already-provisioned tenant,
-        // not just ones created fresh after this change.
-        modelBuilder.HasSequence<long>(UhidSequenceName, SchemaName).StartsAt(40001);
+        // coordination-free and gap-tolerant, unlike a MAX(...)+1 query. Starts at 41000 (not
+        // 1) per a deliberate business decision (ADR-187; 40001 before it) — see the
+        // StartRegisteredUhidAt41000 migration, which also moves this sequence forward on every
+        // already-provisioned tenant still below 41000, never backwards.
+        modelBuilder.HasSequence<long>(UhidSequenceName, SchemaName).StartsAt(FirstRegisteredUhidNumber);
 
         // Reserved exclusively for bulk-imported patients — MaxValue(40000) is the actual
         // enforcement of the imported-patient cap: Postgres itself refuses nextval() once

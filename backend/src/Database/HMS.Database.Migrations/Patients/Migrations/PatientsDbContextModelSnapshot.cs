@@ -31,7 +31,7 @@ namespace HMS.Database.Migrations.Patients.Migrations
             modelBuilder.HasSequence("op_number_seq", "patients");
 
             modelBuilder.HasSequence("uhid_seq", "patients")
-                .StartsAt(40001L);
+                .StartsAt(41000L);
 
             modelBuilder.Entity("HMS.Modules.Patients.Domain.Address", b =>
                 {
