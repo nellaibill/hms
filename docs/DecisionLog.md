@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-179: The Upload Document dialog offers six document types
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The Document Type list in the Upload Document dialog had eleven entries (ID Proof, Prescription, Report, Invoice, Consent Form, Insurance, Certificate, Other and ADR-177's three consultation forms). The user asked for only Consultation Form, Prescription Form, Previous Consultation Form, Investigation, Certificates and Other.
+
+**Decision**
+- The dialog (patient page and Document Management) lists only those six, in that order (`UPLOAD_DOCUMENT_TYPES`).
+- **Investigation** is the stored `Report` type and **Certificates** the stored `Certificate` type, renamed on screen only. Existing Report and Certificate documents now show as Investigation and Certificates.
+- The other types stay in the API and on screen: registration still files the patient's photo as `Other` and ID proof as `IdProof`, and older uploads keep their type. Document Management's type filter still lists all eleven so those can be found.
+- The HR employee-documents dialog has its own list and is unchanged.
+
+**Consequences**
+- Frontend only: no API change, no migration.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")
