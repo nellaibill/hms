@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-181: Billing Status column on OPD Billing Entry's patient list
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's "Recent visits" list (and its search results) shows each patient's last visit: consultant, department and appointment time. The user asked for a Billing Status column after Appointment Time, showing Paid or Not Paid, so the front desk can pick out patients who haven't paid.
+
+**Decision**
+- The patient list's `includeLastVisit` now also returns `lastVisitId` (`PatientResponse.LastVisitId`).
+- The new **Billing Status** column shows that visit's status, worked out exactly as OPD's Payment Status column (`useVisitPaymentStatusesQuery`, ADR-107/117/148): **Paid** (green); **Not Paid** (red) when the visit is billed and unpaid, or not billed yet (the tooltip says which; a ₹0 bill is saved as paid, so an unbilled visit really is unpaid); **On hold** while a discount waits for approval; **Bill cancelled**; "—" for a patient with no visit.
+- It loads each listed patient's bills, one request per patient on the page (at most 20), the same trade-off OPD's list already makes.
+
+**Consequences**
+- Deploy the API and the web app together. No migration.
+- Unit tests: `PatientServiceTests` (last visit id returned only with `includeLastVisit`).
+- Not browser-verified.
+
 ### ADR-180: Billing from Reception & Registration keeps Reception highlighted
 **Date:** 2026-12-04
 **Status:** Accepted
@@ -52,6 +69,8 @@ The Billing card on Reception & Registration opened `/finance/accounts/new`. The
 **Consequences**
 - Frontend only.
 - A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
+- Not browser-verified.
+
 ### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's third upload button)
