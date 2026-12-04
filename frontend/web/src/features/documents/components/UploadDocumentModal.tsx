@@ -12,7 +12,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { ACCEPT_ATTRIBUTE, ACCEPTED_EXTENSIONS_LABEL, DOCUMENT_TYPE_LABELS, ENTITY_TYPE_META, MAX_FILE_SIZE_MB } from '../constants';
 import { useUploadDocumentMutation } from '../hooks/useDocumentMutations';
 import { buildEntityOptions, isEntityPickerSupported, usePatientDirectory, useStaffDirectory } from '../hooks/useDirectories';
-import { DOCUMENT_TYPES, ENTITY_TYPES } from '../types';
+import { ENTITY_TYPES, UPLOAD_DOCUMENT_TYPES } from '../types';
 import { validateUploadForm, isUploadFormValid } from '../validation';
 import { FileTypeIcon } from './FileTypeIcon';
 import { formatFileSize } from '../utils/format';
@@ -205,7 +205,7 @@ export function UploadDocumentModal({
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
                 <SelectContent>
-                  {DOCUMENT_TYPES.map((type) => (
+                  {UPLOAD_DOCUMENT_TYPES.map((type) => (
                     <SelectItem key={type} value={type}>
                       {DOCUMENT_TYPE_LABELS[type]}
                     </SelectItem>

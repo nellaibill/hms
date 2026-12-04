@@ -1,5 +1,6 @@
 import { ClipboardList, CloudUpload, UserPlus, UserSearch, Wallet } from 'lucide-react';
 import { HubCard } from '@/components/HubCard';
+import { RECEPTION_BILLING_PATH } from '@/config/navigation';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '@/features/auth/RequirePermission';
@@ -25,7 +26,7 @@ const billingSection = {
   title: 'Billing',
   description: 'Create a new invoice — charges, payments, and insurance/TPA claim details.',
   icon: Wallet,
-  path: '/finance/accounts/new',
+  path: RECEPTION_BILLING_PATH,
   permission: 'finance-billing.view',
 };
 

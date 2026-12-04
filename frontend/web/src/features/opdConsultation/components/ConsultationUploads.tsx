@@ -1,6 +1,6 @@
 import type { DocumentResponse, DocumentType } from '@hms/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, History, Loader2, ScrollText } from 'lucide-react';
+import { FileText, FlaskConical, Loader2, ScrollText } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,12 +17,12 @@ import { patientDocumentsQueryKey } from '@/features/patients/hooks/usePatientDo
 import { useDeletePatientDocumentMutation } from '@/features/patients/hooks/usePatientMutations';
 import { documentsApi } from '@/services/apiClient';
 
-type ConsultationUploadType = Extract<DocumentType, 'ConsultationForm' | 'PrescriptionForm' | 'PreviousConsultation'>;
+type ConsultationUploadType = Extract<DocumentType, 'ConsultationForm' | 'PrescriptionForm' | 'Investigation'>;
 
 const UPLOAD_BUTTONS: { type: ConsultationUploadType; label: string; icon: React.ElementType }[] = [
   { type: 'ConsultationForm', label: 'Upload Consultation Form', icon: FileText },
   { type: 'PrescriptionForm', label: 'Upload Prescription Form', icon: ScrollText },
-  { type: 'PreviousConsultation', label: 'Upload Previous Consultation Form', icon: History },
+  { type: 'Investigation', label: 'Upload Investigations', icon: FlaskConical },
 ];
 
 // The same permissions DocumentsController.Upload accepts (ADR-130, ADR-177).
@@ -41,7 +41,7 @@ interface ConsultationUploadsProps {
 
 /**
  * ADR-177: the OPD consultation's three upload buttons — the scanned consultation form, the
- * prescription form, and an earlier consultation sheet the patient brought. Each one opens the
+ * prescription form, and the patient's investigations (ADR-179). Each one opens the
  * file picker and uploads the file at once as one of the patient's documents (owner = this
  * patient, filed under this visit), so it is stored in the patient's own folder and shows on the
  * patient page's Documents tab under this visit. Below the buttons, every document filed under
