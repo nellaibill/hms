@@ -54,9 +54,13 @@ internal class DepartmentRepository : IDepartmentRepository
 
     private static IQueryable<Department> ApplySort(IQueryable<Department> departments, string? sort)
     {
+        // ADR-186: with no sort asked for, departments come in the order they were added (the
+        // table's own order), not alphabetically: the hospital lists its main departments first
+        // (Obs & Gyn, Orthopaedics, General Medicine …). Ids are UUIDv7 (Department.Create), so
+        // id order is the order added. Every department dropdown and report filter uses this.
         if (string.IsNullOrWhiteSpace(sort))
         {
-            return departments.OrderBy(d => d.Name);
+            return departments.OrderBy(d => d.Id);
         }
 
         var descending = sort.StartsWith('-');
