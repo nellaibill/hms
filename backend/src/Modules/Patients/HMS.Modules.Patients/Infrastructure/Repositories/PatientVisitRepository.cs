@@ -214,7 +214,8 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.DepartmentId,
                 r.consultation.ConsultantId,
                 r.consultation.Status,
-                r.consultation.AutoCompletedFrom))
+                r.consultation.AutoCompletedFrom,
+                r.consultation.ConsultationTypeId))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -270,7 +271,8 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.DepartmentId,
                 r.consultation.ConsultantId,
                 r.consultation.Status,
-                r.consultation.AutoCompletedFrom))
+                r.consultation.AutoCompletedFrom,
+                r.consultation.ConsultationTypeId))
             .ToListAsync(cancellationToken);
     }
 
@@ -302,7 +304,8 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.DepartmentId,
                 r.consultation.ConsultantId,
                 r.consultation.Status,
-                r.consultation.AutoCompletedFrom))
+                r.consultation.AutoCompletedFrom,
+                r.consultation.ConsultationTypeId))
             .FirstOrDefaultAsync(cancellationToken);
     }
 

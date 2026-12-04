@@ -20,17 +20,20 @@ internal class OpdQueryService : IOpdQueryService
     private readonly IDepartmentService _departmentService;
     private readonly IConsultantService _consultantService;
     private readonly IAppointmentTypeService _appointmentTypeService;
+    private readonly IConsultationTypeService _consultationTypeService;
 
     public OpdQueryService(
         IPatientVisitRepository repository,
         IDepartmentService departmentService,
         IConsultantService consultantService,
-        IAppointmentTypeService appointmentTypeService)
+        IAppointmentTypeService appointmentTypeService,
+        IConsultationTypeService consultationTypeService)
     {
         _repository = repository;
         _departmentService = departmentService;
         _consultantService = consultantService;
         _appointmentTypeService = appointmentTypeService;
+        _consultationTypeService = consultationTypeService;
     }
 
     public async Task<PagedResult<OpdPatientListItem>> GetPatientListAsync(OpdPatientListQuery query, CancellationToken cancellationToken)
@@ -166,6 +169,14 @@ internal class OpdQueryService : IOpdQueryService
             appointmentTypeName = appointmentType.Value?.Name;
         }
 
+        // ADR-184: the OPD Patient List's Consultation Type column.
+        string? consultationTypeName = null;
+        if (row.ConsultationTypeId.HasValue)
+        {
+            var consultationType = await _consultationTypeService.GetByIdAsync(row.ConsultationTypeId.Value, cancellationToken);
+            consultationTypeName = consultationType.Value?.Name;
+        }
+
         return new OpdPatientListItem
         {
             ConsultationId = row.ConsultationId,
@@ -183,6 +194,8 @@ internal class OpdQueryService : IOpdQueryService
             DepartmentName = department.Value?.Name ?? string.Empty,
             ConsultantId = row.ConsultantId,
             ConsultantName = consultant.Value?.Name ?? string.Empty,
+            ConsultationTypeId = row.ConsultationTypeId,
+            ConsultationTypeName = consultationTypeName,
             Status = row.Status,
             AutoCompletedFrom = row.AutoCompletedFrom,
         };

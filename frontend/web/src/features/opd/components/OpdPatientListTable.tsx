@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
 import { billingEntryPathForConsult, invoicePathForConsult } from '../consultBillingLinks';
+import { consultationTypeLabel } from '../consultationTypeLabel';
 import { useCancelConsultationMutation } from '../hooks/useCancelConsultationMutation';
 import { useStartConsultationMutation } from '../hooks/useStartConsultationMutation';
 import { useOpdPatientListQuery } from '../hooks/useOpdPatientListQuery';
@@ -46,6 +47,24 @@ const PAGE_SIZE = 10;
 
 // Includes the date, not just the time — the From/To filter above can span more than one day,
 // so time alone can't tell two rows on different days apart.
+/** ADR-184: the line's consultation type by its kind; Priority stands out in red, the rest are plain. */
+function ConsultationTypeCell({ name }: { name?: string | null }) {
+  const type = consultationTypeLabel(name);
+  if (!type) return <span className="text-muted-foreground">—</span>;
+  if (type.priority) {
+    return (
+      <Badge variant="destructive" title={name ?? undefined}>
+        {type.label}
+      </Badge>
+    );
+  }
+  return (
+    <span className="text-foreground" title={name ?? undefined}>
+      {type.label}
+    </span>
+  );
+}
+
 function formatAppointmentDateTime(iso: string): string {
   return new Date(iso).toLocaleString('en-GB', {
     day: '2-digit',
@@ -173,6 +192,7 @@ export function OpdPatientListTable({ filters, page, onPageChange }: OpdPatientL
                       <th className="px-4 py-2.5">UHID</th>
                       <th className="px-4 py-2.5">Phone Number</th>
                       <th className="px-4 py-2.5">Consultant</th>
+                      <th className="px-4 py-2.5">Consultation Type</th>
                       <th className="px-4 py-2.5">Department</th>
                       <th className="px-4 py-2.5">Appointment Date &amp; Time</th>
                       <th className="px-4 py-2.5">Status</th>
@@ -193,6 +213,9 @@ export function OpdPatientListTable({ filters, page, onPageChange }: OpdPatientL
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted-foreground">{row.uhid}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">{row.phoneNumber}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">{row.consultantName}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <ConsultationTypeCell name={row.consultationTypeName} />
+                        </td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">{row.departmentName}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">{formatAppointmentDateTime(row.appointmentTime)}</td>
                         <td className="whitespace-nowrap px-4 py-3">
