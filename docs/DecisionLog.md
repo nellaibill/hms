@@ -38,7 +38,6 @@ _To be documented._
 ## Decisions
 
 ### ADR-181: Billing Status column on OPD Billing Entry's patient list
-### ADR-180: Billing from Reception & Registration keeps Reception highlighted
 **Date:** 2026-12-04
 **Status:** Accepted
 
@@ -53,6 +52,13 @@ OPD Billing Entry's "Recent visits" list (and its search results) shows each pat
 **Consequences**
 - Deploy the API and the web app together. No migration.
 - Unit tests: `PatientServiceTests` (last visit id returned only with `includeLastVisit`).
+- Not browser-verified.
+
+### ADR-180: Billing from Reception & Registration keeps Reception highlighted
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
 The Billing card on Reception & Registration opened `/finance/accounts/new`. The sidebar marks the item whose path the address starts with, so the highlight jumped to Accounts and Finance while the front desk was still on reception work.
 
 **Decision**
@@ -63,6 +69,8 @@ The Billing card on Reception & Registration opened `/finance/accounts/new`. The
 **Consequences**
 - Frontend only.
 - A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
+- Not browser-verified.
+
 ### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's third upload button)
