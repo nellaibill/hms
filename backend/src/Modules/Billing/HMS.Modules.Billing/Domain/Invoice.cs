@@ -130,7 +130,7 @@ internal class Invoice : Entity
             invoiceNumber.Trim(),
             patientId,
             visitId,
-            patientName.Trim(),
+            NameCase.Format(patientName.Trim()), // ADR-182
             patientUhid.Trim(),
             createdBy)
         {

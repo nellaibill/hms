@@ -1,12 +1,15 @@
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
-/** A new word starts after a space, a dot (initials like "S.Karthikeyan"), a hyphen or an apostrophe. */
-const WORD_BREAK = /[\s.'-]/;
+/** A new word starts after any character that isn't a letter or a digit: a space, a dot (initials
+ * like "S.Karthikeyan"), a hyphen, an apostrophe, a slash ("B/O"). The same rule as the server's
+ * NameCase and PostgreSQL's initcap (ADR-182), so a name reads the same however it was saved. */
+const WORD_BREAK = /[^\p{L}\p{Nd}]/u;
 
 /**
  * A patient's first/last name as Registration and Edit Patient keep it: every word starts with a
  * capital letter and the rest of it is small, however it was typed —
- * "kalaiselvi" / "KALAISELVI" → "Kalaiselvi", "s.KARTHIKEYAN" → "S.Karthikeyan".
+ * "kalaiselvi" / "KALAISELVI" → "Kalaiselvi", "s.KARTHIKEYAN" → "S.Karthikeyan", "b/o mariammal" →
+ * "B/O Mariammal".
  * Never changes the length (a character whose other case is longer is left alone), so the caret
  * can stay where it was while typing. Tamil script has no case and passes through unchanged.
  */

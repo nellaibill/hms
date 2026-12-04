@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-182: Patient names are kept in name case everywhere, including names already saved
+**Date:** 2026-12-04
+**Status:** Accepted (extends ADR-170, which fixed only the Registration and Edit Patient inputs)
+
+**Context**
+ADR-170 reformats a name as it's typed on Registration and Edit Patient, but names saved before it, and names that never pass through those inputs (bulk import, offline sync, the API), kept their case. OPD Billing Entry's Recent visits showed "Mrs SUDALAIAMMAL" and "Mr ESAKKI MUTHU" next to "Mrs Kalaiselvi Murugesan". The user asked that every patient name, on every page and report, start each word with a capital and keep the rest small.
+
+**Decision**
+- **One rule everywhere:** a new word starts after any character that isn't a letter or a digit; its first letter is capital and the rest small: "ESAKKI MUTHU" → "Esakki Muthu", "s.KARTHIKEYAN" → "S.Karthikeyan", "B/O MARIAMMAL" → "B/O Mariammal". This is PostgreSQL's `initcap`, the server's new `HMS.Shared.Kernel.NameCase` and the web app's `toNameCase` (whose word breaks widen from space, dot, hyphen and apostrophe to any non-letter, non-digit, so "B/O" stays capital). Tamil script has no case and is unchanged.
+- **Kept on save:** `Patient` stores first and last name this way on create and on Edit Patient, whatever sent them. New copies of the name are kept the same way: bills, lab orders, pharmacy indents, and pharmacy sales to a registered patient. A walk-in pharmacy customer's name ("Cash customer") stays as typed.
+- **Names already saved:** the `NameCasePatientNames` migrations rewrite `patients.patients` first/last name (Patients), the patient name on bills, discount requests and cancel requests (Billing), on lab orders (Laboratory), and on indents and on registered patients' sales and returns (Pharmacy). Rows already in name case are untouched; Down does nothing, since the old casing isn't kept.
+- Pages and reports read these stored names, so nothing on screen formats names itself.
+
+**Consequences**
+- Deploy the API and the web app, then run the Patients, Billing, Laboratory and Pharmacy Migrates on every hospital (and the on-prem Edge).
+- A name that needs a capital inside a word ("McDonald") can't be kept that way.
+- Unit tests: `NameCaseTests`, with expected values checked against PostgreSQL 18's `initcap`.
+- Not browser-verified; the migrations were not run against a database.
+
 ### ADR-181: Billing Status column on OPD Billing Entry's patient list
 **Date:** 2026-12-04
 **Status:** Accepted
