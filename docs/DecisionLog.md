@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-180: Billing from Reception & Registration keeps Reception highlighted
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The Billing card on Reception & Registration opened `/finance/accounts/new`. The sidebar marks the item whose path the address starts with, so the highlight jumped to Accounts and Finance while the front desk was still on reception work.
+
+**Decision**
+- The card opens the same OPD Billing Entry page at `/patients/registration/billing` (`RECEPTION_BILLING_PATH`), so the sidebar keeps Reception and Registration highlighted. The route sits with `/finance/accounts/new`, behind the same `finance-billing.view` gate.
+- Opened that way, the page's back link reads "Back to Reception & Registration" and goes to `/patients/registration`.
+- Every other way in (Accounts and Finance, the patient page's Billing panel, OPD's unpaid Consult) still opens `/finance/accounts/new`.
+
+**Consequences**
+- Frontend only.
+- A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")
