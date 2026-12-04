@@ -251,7 +251,7 @@ export function HospitalForm({ onSubmit, isSubmitting, submitLabel, apiError }: 
             type="number"
             register={register}
             errors={errors}
-            helpText="UHIDs 1 through this number are reserved for bulk-imported/legacy patients; new registrations start at 41000, or right after this number if it is 41000 or more. Cannot be changed once the hospital is created."
+            helpText="UHIDs 1 through this number are reserved for bulk-imported/legacy patients; new registrations start at 41001, or right after this number if it is more than 41000. Cannot be changed once the hospital is created."
           />
         </CardContent>
       </Card>

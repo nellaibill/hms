@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace HMS.Database.Migrations.Patients.Migrations
 {
     [DbContext(typeof(PatientsDbContext))]
-    [Migration("20261204164218_StartRegisteredUhidAt41000")]
-    partial class StartRegisteredUhidAt41000
+    [Migration("20261204164218_StartRegisteredUhidAt41001")]
+    partial class StartRegisteredUhidAt41001
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -34,7 +34,7 @@ namespace HMS.Database.Migrations.Patients.Migrations
             modelBuilder.HasSequence("op_number_seq", "patients");
 
             modelBuilder.HasSequence("uhid_seq", "patients")
-                .StartsAt(41000L);
+                .StartsAt(41001L);
 
             modelBuilder.Entity("HMS.Modules.Patients.Domain.Address", b =>
                 {

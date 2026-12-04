@@ -37,24 +37,24 @@ _To be documented._
 
 ## Decisions
 
-### ADR-187: New patient registrations start at UHID 41000
+### ADR-187: New patient registrations start at UHID 41001
 **Date:** 2026-12-04
 **Status:** Accepted
 
 **Context**
-UHIDs 1–40000 are reserved for imported (legacy) patients, and new registrations started right after them, at 40001. The user wants new registrations to start at 41000 instead (P-2026-41000), and that to be the default in the code, not only a one-off database change.
+UHIDs 1–40000 are reserved for imported (legacy) patients, and new registrations started right after them, at 40001. The user wants new registrations to start at 41001 instead (P-2026-41001), and that to be the default in the code, not only a one-off database change.
 
 **Decision**
-- `PatientsDbContext.FirstRegisteredUhidNumber` = 41000; the UHID sequence (`uhid_seq`) now starts there.
-- A new hospital's registrations start at 41000, or right after its imported range when that range reaches 41000 or beyond (`PatientsDbContext.FirstRegisteredUhidFor`, used by `TenantProvisioningService`). The default imported range (1–40000) is unchanged; 40001–40999 are left unused.
-- Patients migration `StartRegisteredUhidAt41000` moves an existing hospital's sequence forward to 41000 only if its next number is still below 41000. It never moves it backwards, since a hospital already past 41000 would otherwise be given UHIDs it has already used (EF's scaffolded `RestartSequence` would do exactly that, so it was replaced). Its Down only resets the recorded start, never the next number.
+- `PatientsDbContext.FirstRegisteredUhidNumber` = 41001; the UHID sequence (`uhid_seq`) now starts there.
+- A new hospital's registrations start at 41001, or right after its imported range when that range goes past 41000 (`PatientsDbContext.FirstRegisteredUhidFor`, used by `TenantProvisioningService`). The default imported range (1–40000) is unchanged; 40001–41000 are left unused.
+- Patients migration `StartRegisteredUhidAt41001` moves an existing hospital's sequence forward to 41001 only if its next number is still below 41001. It never moves it backwards, since a hospital already past 41001 would otherwise be given UHIDs it has already used (EF's scaffolded `RestartSequence` would do exactly that, so it was replaced). Its Down only resets the recorded start, never the next number.
 - The New Hospital form's Imported Patient Capacity help text says where registrations start.
 
 **Consequences**
-- Deploy the API and the web app, then run the Patients Migrate on each hospital. Before that Migrate runs, the one-off query `scripts/data-fixes/2026-12-04-lhs-uhid-start-41000.sql` does the same move (forward only); after it, running both does no harm.
-- Existing UHIDs don't change. A hospital still below 41000 (for example a test hospital at 40010) jumps to 41000 for its next registration.
-- Any later clean-up that restarts the UHID sequence should restart it at 41000, not 40001.
-- Unit test: `FirstRegisteredUhidTests` (41000, or after the imported range). The migration's SQL was checked on a throwaway sequence (40010 → 41000; 41500 left alone; Down leaves the next number). Not browser-verified.
+- Deploy the API and the web app, then run the Patients Migrate on each hospital. Before that Migrate runs, the one-off query `scripts/data-fixes/2026-12-04-lhs-uhid-start-41001.sql` does the same move (forward only); after it, running both does no harm.
+- Existing UHIDs don't change. A hospital still below 41001 (for example a test hospital at 40010) jumps to 41001 for its next registration.
+- Any later clean-up that restarts the UHID sequence should restart it at 41001, not 40001.
+- Unit test: `FirstRegisteredUhidTests` (41001, or after the imported range). The migration's SQL was checked on a throwaway sequence (40010 → 41001; a number past 41001 left alone; Down leaves the next number). Not browser-verified.
 
 ### ADR-186: Departments are listed in the order they were added, not alphabetically
 **Date:** 2026-12-04
