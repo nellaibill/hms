@@ -37,7 +37,6 @@ _To be documented._
 
 ## Decisions
 
-<<<<<<< HEAD
 ### ADR-180: Billing from Reception & Registration keeps Reception highlighted
 **Date:** 2026-12-04
 **Status:** Accepted
@@ -53,7 +52,6 @@ The Billing card on Reception & Registration opened `/finance/accounts/new`. The
 **Consequences**
 - Frontend only.
 - A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
-=======
 ### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's third upload button)
@@ -71,7 +69,6 @@ The Document Type list in the Upload Document dialog had eleven entries (ID Proo
 **Consequences**
 - Deploy the API and the web app together, then run the Documents Migrate. Until the Migrate runs, a stored `PreviousConsultation` row can't be read by the new API.
 - Unit test: `DocumentServiceUploadVisitTests` uploads an Investigation under its visit.
->>>>>>> origin/main
 - Not browser-verified.
 
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
