@@ -37,6 +37,28 @@ _To be documented._
 
 ## Decisions
 
+### ADR-177: Upload buttons on the OPD consultation file scanned forms in the patient's own folder
+**Date:** 2026-12-04
+**Status:** Accepted (builds on ADR-130's patient-scoped documents and ADR-087's tenant file layout)
+
+**Context**
+The user asked for three buttons in the empty space under Diagnosis on the OPD consultation: Upload Consultation Form, Upload Prescription Form and Upload Previous Consultation Form. Each uploads a file, with the existing document checks (images, PDF and the other document formats; never MP3, MP4 or other media). The file must go against the patient, into that patient's folder, and show in the list on the patient page.
+
+**Decision**
+- **Three new document types:** `ConsultationForm`, `PrescriptionForm` and `PreviousConsultation`, shown as "Consultation Form", "Prescription Form" and "Previous Consultation Form". The column is varchar(20) and stores the name, so there's no migration. "PreviousConsultation" is exactly 20 characters, and longer names won't fit.
+- **The Uploads card** (`ConsultationUploads`) sits under Diagnosis. Each button opens the file picker and uploads at once through the existing `POST /api/v1/documents`. The upload is filed with owner Patient (the consultation's patient), the button's type, and `VisitId` (the consultation's visit). The card shows how many of each type are on this visit and lists every document filed under the visit, with View/Download.
+- **Same checks as every document upload:** PDF, JPG, PNG, DOCX, XLSX, up to 10 MB (`validateDocumentFile`, shared with the Upload Document dialog). The server checks the declared type and the file's real signature again, so audio and video are refused either way.
+- **The patient's folder:** every document uploaded for a patient, whichever screen it came from, is now stored at `App_Data/Tenant/{tenantId}/documents/patients/{patientId}/{documentId}{ext}`. Its storage key carries that path with '/'. Other owner types keep the flat `documents/{documentId}{ext}`. Existing files aren't moved, and their bare keys still resolve.
+- **Doctors can upload:** `DocumentsController.Upload` also accepts `clinical-care.edit`. The Doctor role has only `clinical-care.*` and `patient-management.view`, so it was refused before. As with patient-management (ADR-130), a caller without `records-compliance.create` is scoped to Patient documents.
+- The card works on a completed consultation too, and for anyone who may add patient documents (the Receptionist included). It isn't shown to a user who can't view patient documents.
+- On the patient page, document types use the same labels, and uploaded prescription forms count towards Total Prescriptions.
+
+**Consequences**
+- No migration. Deploy the API and the web app together.
+- The files zip (TenantFilesArchive) already walks subfolders, so patient folders are included. `migrate-tenant-files` counts patient-folder keys as already migrated instead of warning about them.
+- A doctor can attach any Patient document type through the API, not only these three. Deleting still needs `patient-management.delete` or `records-compliance.delete`, so a doctor can't remove a wrong upload; a Super Admin removes it from the patient's Documents tab.
+- Folders are named by the patient's id (a Guid), not the UHID: the id never changes and is safe as a folder name.
+
 ### ADR-176: The Super Admin chooses which Hospital Reference Data cards the Receptionist sees under Settings
 **Date:** 2026-12-03
 **Status:** Accepted (changes ADR-150 for the Receptionist's sign-in; builds on ADR-120's switches and ADR-174)
