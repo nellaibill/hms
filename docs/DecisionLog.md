@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-183: OP Report shows a scan's doctor's share as its Consultant Cost
+**Date:** 2026-12-04
+**Status:** Accepted (changes ADR-166's "after ₹X doctor's share" note)
+
+**Context**
+On OP Report (All Services, Consultation and Procedure), a scan's Consultant Cost was "—", and its reporting doctor's share sat under the Hospital Cost as "after ₹4,000 doctor's share", because the reporting doctor isn't the billed consultant (ADR-166). The Radiology subtotal's Consultant Cost was "—" too. The user asked that any doctor's share show in the Consultant Cost column instead, as a display change only, with the sums adding up.
+
+**Decision**
+- **Consultant Cost = the doctor's part** (`consultantCostOf`): the consultant's share of a consultation or procedure as before, and now a scan's (or an injection's, ADR-172) doctor's share. A scan or injection with no doctor's share, and lab and file lines, still show "—".
+- The "after ₹X doctor's share" note under Hospital Cost is gone, on screen and in print. Hospital Cost is unchanged (what was billed less the doctor's part), so every line reads Charge = Consultant Cost + Hospital Cost + Discount.
+- The Radiology and Injection subtotals, the grand total, the Total Consultant Cost card and totals bar, the printout and the Excel export add the doctor's shares in.
+- Display only: nothing stored changes. The Radiology and Injection sub-reports keep their own Doctor's share column, and Profit Report, the Collection Summary and the Consultant report are unchanged.
+
+**Consequences**
+- Frontend only.
+- OP Report's Total Consultant Cost now includes the scans' reporting-doctor shares, which may belong to a doctor other than the one in the Consultant column.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")
