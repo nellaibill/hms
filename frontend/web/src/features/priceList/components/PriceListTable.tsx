@@ -18,8 +18,6 @@ interface PriceListTableProps {
   showEdit: boolean;
 }
 
-const RELATED_SHOWN = 3;
-
 /** One Price List tab's table (ADR-140). Columns follow the kind of service, like the tariff sheet. */
 export function PriceListTable({ rows, variant, grouped = false, emptyText, showProfit, showEdit }: PriceListTableProps) {
   if (rows.length === 0) {
@@ -220,18 +218,17 @@ function ProfitCells({ breakdown }: { breakdown: PriceRow['breakdown'] }) {
   );
 }
 
+/** Every package a test is in (or every test in a package), all shown — they wrap onto the next
+ * line rather than folding into a "+2" chip whose names only appeared on hover (4 Dec). */
 function RelatedChips({ names, emptyText }: { names: string[]; emptyText: string }) {
   if (names.length === 0) return <span className="text-xs text-muted-foreground">{emptyText}</span>;
-  const shown = names.slice(0, RELATED_SHOWN);
-  const more = names.length - shown.length;
   return (
-    <span className="flex flex-wrap gap-1" title={names.join(', ')}>
-      {shown.map((name) => (
+    <span className="flex flex-wrap gap-1">
+      {names.map((name) => (
         <span key={name} className="whitespace-nowrap rounded-md bg-muted px-2 py-0.5 text-xs text-foreground">
           {name}
         </span>
       ))}
-      {more > 0 && <span className="whitespace-nowrap rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">+{more}</span>}
     </span>
   );
 }
