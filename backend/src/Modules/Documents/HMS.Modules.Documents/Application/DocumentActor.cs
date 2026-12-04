@@ -1,4 +1,4 @@
-using HMS.Modules.Documents.Contracts;
+﻿using HMS.Modules.Documents.Contracts;
 
 namespace HMS.Modules.Documents.Application;
 
@@ -21,8 +21,17 @@ namespace HMS.Modules.Documents.Application;
 /// to Patient only when the caller got in through a patient-management permission rather than
 /// the records-compliance one, so e.g. a Receptionist can work with a patient's documents
 /// without also reaching Billing or Appointment ones.
+///
+/// <paramref name="OwnUploadsOnly"/> (ADR-178) limits a delete to documents this caller
+/// uploaded. DocumentsController sets it when the caller may delete only through
+/// clinical-care.edit (a doctor removing a wrong scan from the OPD consultation), not through
+/// records-compliance.delete or patient-management.delete.
 /// </summary>
-public record DocumentActor(Guid? UserId, string? LoginType, IReadOnlySet<DocumentOwnerType>? OwnerTypeScope = null)
+public record DocumentActor(
+    Guid? UserId,
+    string? LoginType,
+    IReadOnlySet<DocumentOwnerType>? OwnerTypeScope = null,
+    bool OwnUploadsOnly = false)
 {
     public static readonly DocumentActor Anonymous = new(null, null);
 }

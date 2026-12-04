@@ -1,8 +1,9 @@
-import type { DocumentType } from '@hms/shared';
+import type { DocumentResponse, DocumentType } from '@hms/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, History, Loader2, ScrollText } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ACCEPT_ATTRIBUTE, ACCEPTED_EXTENSIONS_LABEL, MAX_FILE_SIZE_MB } from '@/features/documents/constants';
@@ -13,6 +14,7 @@ import { PatientDocumentRow } from '@/features/patients/components/PatientDocume
 import { documentTypeLabel } from '@/features/patients/documentTypeLabel';
 import { usePatientDocumentsQuery } from '@/features/patients/hooks/usePatientDocumentsQuery';
 import { patientDocumentsQueryKey } from '@/features/patients/hooks/usePatientDocumentUrl';
+import { useDeletePatientDocumentMutation } from '@/features/patients/hooks/usePatientMutations';
 import { documentsApi } from '@/services/apiClient';
 
 type ConsultationUploadType = Extract<DocumentType, 'ConsultationForm' | 'PrescriptionForm' | 'PreviousConsultation'>;
@@ -26,6 +28,11 @@ const UPLOAD_BUTTONS: { type: ConsultationUploadType; label: string; icon: React
 // The same permissions DocumentsController.Upload accepts (ADR-130, ADR-177).
 const UPLOAD_PERMISSIONS = ['records-compliance.create', 'patient-management.create', 'patient-management.edit', 'clinical-care.edit'];
 
+// ADR-178: who may delete one of these uploads — the same rules DocumentsController.Delete and
+// DocumentService.DeleteAsync apply. The front desk never; a role with a delete permission
+// (Admin, Super Admin) any; a doctor (clinical-care.edit) only what they uploaded themselves.
+const DELETE_ANY_PERMISSIONS = ['records-compliance.delete', 'patient-management.delete'];
+
 interface ConsultationUploadsProps {
   patientId: string;
   /** The consultation's visit — every upload is filed under it. */
@@ -38,14 +45,24 @@ interface ConsultationUploadsProps {
  * file picker and uploads the file at once as one of the patient's documents (owner = this
  * patient, filed under this visit), so it is stored in the patient's own folder and shows on the
  * patient page's Documents tab under this visit. Below the buttons, every document filed under
- * this visit is listed with View/Download.
+ * this visit is listed with View/Download, and Delete for whoever may remove it (ADR-178).
  *
  * It works on a completed consultation too (a form is often scanned after the doctor finishes),
  * and for anyone who may add patient documents, not only the doctor.
  */
 export function ConsultationUploads({ patientId, visitId }: ConsultationUploadsProps) {
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const canUpload = UPLOAD_PERMISSIONS.some((key) => hasPermission(key));
+  const canDeleteAny = DELETE_ANY_PERMISSIONS.some((key) => hasPermission(key));
+  const canDelete = (document: DocumentResponse) =>
+    user?.role !== 'receptionist' &&
+    (canDeleteAny || (hasPermission('clinical-care.edit') && !!user && document.uploadedByUserId === user.id));
+  const deleteMutation = useDeletePatientDocumentMutation(patientId);
+  const [pendingDelete, setPendingDelete] = useState<DocumentResponse | null>(null);
+  const closeDeleteDialog = () => {
+    setPendingDelete(null);
+    deleteMutation.reset();
+  };
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -159,11 +176,51 @@ export function ConsultationUploads({ patientId, visitId }: ConsultationUploadsP
         ) : (
           <div className="flex flex-col divide-y divide-border">
             {visitDocuments.map((document) => (
-              <PatientDocumentRow key={document.id} document={document} />
+              <PatientDocumentRow key={document.id} document={document} onDelete={canDelete(document) ? setPendingDelete : undefined} />
             ))}
           </div>
         )}
       </div>
+
+      {pendingDelete && (
+        <Dialog open onOpenChange={(open) => !open && !deleteMutation.isPending && closeDeleteDialog()}>
+          <DialogContent role="alertdialog" aria-labelledby="delete-consultation-upload-title">
+            <DialogHeader>
+              <DialogTitle id="delete-consultation-upload-title">Delete {documentTypeLabel(pendingDelete.documentType)}?</DialogTitle>
+              <DialogDescription>
+                <strong className="text-foreground">{pendingDelete.originalFileName}</strong> will be removed from this visit and
+                from the patient's documents.
+              </DialogDescription>
+            </DialogHeader>
+            {deleteMutation.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {deleteMutation.error instanceof Error ? deleteMutation.error.message : 'Failed to delete the document.'}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={closeDeleteDialog} disabled={deleteMutation.isPending}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deleteMutation.isPending}
+                onClick={() =>
+                  deleteMutation.mutate(pendingDelete.id, {
+                    onSuccess: () => {
+                      // The Documents page lists under ['documents'] too.
+                      queryClient.invalidateQueries({ queryKey: ['documents'] });
+                      toast({ title: `${documentTypeLabel(pendingDelete.documentType)} deleted`, description: pendingDelete.originalFileName, variant: 'success' });
+                      closeDeleteDialog();
+                    },
+                  })
+                }
+              >
+                {deleteMutation.isPending ? 'Deleting…' : 'Delete'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using FluentAssertions;
 using FluentValidation;
 using FluentValidation.Results;
@@ -96,9 +96,9 @@ public class DocumentsControllerPermissionTests
     }
 
     [Fact]
-    public void Delete_OpensWithRecordsOrPatientDelete()
+    public void Delete_OpensWithRecordsOrPatientDeleteOrClinicalCareEdit()
     {
-        AnyOfKeys(nameof(DocumentsController.Delete)).Should().BeEquivalentTo("records-compliance.delete", "patient-management.delete");
+        AnyOfKeys(nameof(DocumentsController.Delete)).Should().BeEquivalentTo("records-compliance.delete", "patient-management.delete", "clinical-care.edit");
     }
 
     [Theory]
@@ -169,5 +169,28 @@ public class DocumentsControllerPermissionTests
         await _sut.Delete(Guid.NewGuid(), CancellationToken.None);
 
         await _service.Received(1).DeleteAsync(Arg.Any<Guid>(), Arg.Is<DocumentActor>(a => a.OwnerTypeScope == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_HoldsADoctorWithOnlyClinicalCareEditToOwnPatientUploads()
+    {
+        SetCaller("doctor", "clinical-care.edit", "patient-management.view");
+
+        await _sut.Delete(Guid.NewGuid(), CancellationToken.None);
+
+        await _service.Received(1).DeleteAsync(
+            Arg.Any<Guid>(),
+            Arg.Is<DocumentActor>(a => a.OwnUploadsOnly && a.OwnerTypeScope != null && a.OwnerTypeScope.SetEquals(new[] { DocumentOwnerType.Patient })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_LetsACallerWithPatientDeleteRemoveAnyonesUpload()
+    {
+        SetCaller("admin", "patient-management.delete", "clinical-care.edit");
+
+        await _sut.Delete(Guid.NewGuid(), CancellationToken.None);
+
+        await _service.Received(1).DeleteAsync(Arg.Any<Guid>(), Arg.Is<DocumentActor>(a => !a.OwnUploadsOnly), Arg.Any<CancellationToken>());
     }
 }
