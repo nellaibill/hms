@@ -383,6 +383,36 @@ public class PatientServiceTests
         result.TotalCount.Should().Be(1);
     }
 
+    // ADR-181: OPD Billing Entry's patient list shows the last visit's Billing Status, so it
+    // needs that visit's id.
+    [Fact]
+    public async Task GetPagedAsync_WithIncludeLastVisit_ReturnsTheLastVisitId()
+    {
+        var patient = NewPersistedPatient();
+        var visit = PatientVisit.Create(patient.Id, VisitType.OP, appointmentTypeId: null, createdBy: null);
+        _repository.GetPagedAsync(Arg.Any<PatientListQuery>(), Arg.Any<CancellationToken>())
+            .Returns((new List<Patient> { patient }, 1));
+        _repository.GetLastVisitsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, PatientVisit> { [patient.Id] = visit });
+
+        var result = await _sut.GetPagedAsync(new PatientListQuery { IncludeLastVisit = true }, CancellationToken.None);
+
+        result.Items.Single().LastVisitId.Should().Be(visit.Id);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WithoutIncludeLastVisit_LeavesTheLastVisitIdEmpty()
+    {
+        var patient = NewPersistedPatient();
+        _repository.GetPagedAsync(Arg.Any<PatientListQuery>(), Arg.Any<CancellationToken>())
+            .Returns((new List<Patient> { patient }, 1));
+
+        var result = await _sut.GetPagedAsync(new PatientListQuery(), CancellationToken.None);
+
+        result.Items.Single().LastVisitId.Should().BeNull();
+        await _repository.DidNotReceive().GetLastVisitsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task AddAllergyAsync_WhenPatientFound_AddsAllergyAndReturnsSuccess()
     {
