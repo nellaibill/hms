@@ -1,3 +1,5 @@
+using HMS.Modules.Documents.Contracts;
+
 namespace HMS.Modules.Documents.Application.Abstractions;
 
 /// <summary>
@@ -12,8 +14,9 @@ namespace HMS.Modules.Documents.Application.Abstractions;
 internal interface IDocumentFileStorage
 {
     /// <summary>Persists <paramref name="content"/> to disk in a single pass, computing its
-    /// SHA-256 checksum as it copies rather than re-reading the stream a second time.</summary>
-    Task<SavedFile> SaveAsync(Guid documentId, string fileName, Stream content, CancellationToken cancellationToken);
+    /// SHA-256 checksum as it copies rather than re-reading the stream a second time. The owner
+    /// decides the folder: a patient's documents go in that patient's own folder (ADR-177).</summary>
+    Task<SavedFile> SaveAsync(Guid documentId, DocumentOwnerType ownerType, Guid ownerId, string fileName, Stream content, CancellationToken cancellationToken);
 
     Task<Stream> OpenReadAsync(string storageKey, CancellationToken cancellationToken);
 

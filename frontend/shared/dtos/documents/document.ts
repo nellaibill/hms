@@ -21,7 +21,19 @@ export type DocumentOwnerType =
   | 'Vendor';
 
 /** Mirrors HMS.Modules.Documents.Contracts.DocumentType. */
-export type DocumentType = 'IdProof' | 'Prescription' | 'Report' | 'Invoice' | 'ConsentForm' | 'Insurance' | 'Certificate' | 'Other';
+export type DocumentType =
+  | 'IdProof'
+  | 'Prescription'
+  | 'Report'
+  | 'Invoice'
+  | 'ConsentForm'
+  | 'Insurance'
+  | 'Certificate'
+  | 'Other'
+  // ADR-177: the OPD consultation's upload buttons.
+  | 'ConsultationForm'
+  | 'PrescriptionForm'
+  | 'PreviousConsultation';
 
 /** Mirrors HMS.Modules.Documents.Contracts.DocumentClassification. */
 export type DocumentClassification = 'Public' | 'Internal' | 'Confidential' | 'Restricted';

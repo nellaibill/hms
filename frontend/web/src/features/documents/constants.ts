@@ -31,6 +31,9 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   Insurance: 'Insurance',
   Certificate: 'Certificate',
   Other: 'Other',
+  'Consultation Form': 'Consultation Form',
+  'Prescription Form': 'Prescription Form',
+  'Previous Consultation Form': 'Previous Consultation Form',
 };
 
 // Translates between this UI's display labels and HMS.Modules.Documents.Contracts.DocumentType's
@@ -45,6 +48,9 @@ export const DOCUMENT_TYPE_TO_API: Record<DocumentType, ApiDocumentType> = {
   Insurance: 'Insurance',
   Certificate: 'Certificate',
   Other: 'Other',
+  'Consultation Form': 'ConsultationForm',
+  'Prescription Form': 'PrescriptionForm',
+  'Previous Consultation Form': 'PreviousConsultation',
 };
 
 export const API_DOCUMENT_TYPE_TO_UI: Record<ApiDocumentType, DocumentType> = {
@@ -56,6 +62,9 @@ export const API_DOCUMENT_TYPE_TO_UI: Record<ApiDocumentType, DocumentType> = {
   Insurance: 'Insurance',
   Certificate: 'Certificate',
   Other: 'Other',
+  ConsultationForm: 'Consultation Form',
+  PrescriptionForm: 'Prescription Form',
+  PreviousConsultation: 'Previous Consultation Form',
 };
 
 export interface AllowedFileType {

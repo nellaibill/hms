@@ -25,13 +25,21 @@ export function validateUploadForm(values: DocumentUploadFormValues): UploadForm
 
   if (!values.file) {
     errors.file = VALIDATION_MESSAGES.fileRequired;
-  } else if (!ALLOWED_MIME_TYPES.includes(values.file.type)) {
-    errors.file = VALIDATION_MESSAGES.unsupportedFormat;
-  } else if (values.file.size > MAX_FILE_SIZE_BYTES) {
-    errors.file = VALIDATION_MESSAGES.fileTooLarge;
+  } else {
+    const fileError = validateDocumentFile(values.file);
+    if (fileError) errors.file = fileError;
   }
 
   return errors;
+}
+
+/** The file checks every document upload runs before sending — the allowed formats (PDF, JPG,
+ * PNG, DOCX, XLSX; never audio or video) and the size limit. The server checks the same again,
+ * plus the file's real content (FileSignatureValidator). Null when the file passes. */
+export function validateDocumentFile(file: File): string | null {
+  if (!ALLOWED_MIME_TYPES.includes(file.type)) return VALIDATION_MESSAGES.unsupportedFormat;
+  if (file.size > MAX_FILE_SIZE_BYTES) return VALIDATION_MESSAGES.fileTooLarge;
+  return null;
 }
 
 export function isUploadFormValid(errors: UploadFormErrors): boolean {

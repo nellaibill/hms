@@ -121,7 +121,7 @@ internal class DocumentService : IDocumentService
         }
 
         var documentId = Guid.CreateVersion7();
-        var saved = await _fileStorage.SaveAsync(documentId, fileName, content, cancellationToken);
+        var saved = await _fileStorage.SaveAsync(documentId, request.OwnerType, request.OwnerId, fileName, content, cancellationToken);
 
         var document = Document.Create(
             request.OwnerType,

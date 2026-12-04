@@ -129,9 +129,10 @@ public sealed class TenantFileStorageMigrator
     }
 
     /// <summary>
-    /// Documents: the stored `storage_key` column is only ever a bare filename
-    /// ("{documentId}{ext}") — DocumentFileStorage resolves the tenant folder itself from
-    /// ITenantContext at read/write time, so no DB rewrite is needed, only the physical move.
+    /// Documents: a pre-ADR-087 `storage_key` is only ever a bare filename ("{documentId}{ext}")
+    /// — DocumentFileStorage resolves the tenant folder itself from ITenantContext at read/write
+    /// time, so no DB rewrite is needed, only the physical move. Keys with a folder (a patient's
+    /// documents, ADR-177) were only ever written in the tenant layout and are never moved.
     /// </summary>
     private async Task MigrateDocumentsAsync(NpgsqlConnection connection, TenantInfo tenant, bool dryRun, CancellationToken cancellationToken)
     {
@@ -155,16 +156,18 @@ public sealed class TenantFileStorageMigrator
         int moved = 0, alreadyDone = 0, missing = 0;
         foreach (var storageKey in storageKeys)
         {
-            if (storageKey != Path.GetFileName(storageKey))
-            {
-                _logger.LogWarning("  Documents: storage key '{StorageKey}' is not a bare file name — left untouched.", storageKey);
-                continue;
-            }
-
-            var newPath = Path.Combine(targetFolder, storageKey);
+            // A patient's document (ADR-177, "patients/{patientId}/{file}") is written straight
+            // into the tenant layout, so it's found here and counted as already migrated.
+            var newPath = Path.Combine(targetFolder, storageKey.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(newPath))
             {
                 alreadyDone++;
+                continue;
+            }
+
+            if (storageKey != Path.GetFileName(storageKey))
+            {
+                _logger.LogWarning("  Documents: storage key '{StorageKey}' is not a bare file name — left untouched.", storageKey);
                 continue;
             }
 

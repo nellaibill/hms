@@ -33,7 +33,7 @@ public class DocumentServiceUploadVisitTests
         _patientChecker.OwnerType.Returns(DocumentOwnerType.Patient);
         _patientChecker.ExistsAsync(_patientId, Arg.Any<CancellationToken>()).Returns(true);
         _accessPolicy.CanWrite(Arg.Any<DocumentActor>(), Arg.Any<DocumentOwnerType>()).Returns(true);
-        _fileStorage.SaveAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>())
+        _fileStorage.SaveAsync(Arg.Any<Guid>(), Arg.Any<DocumentOwnerType>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>())
             .Returns(new SavedFile("documents/report.pdf", "checksum"));
         _tenantContext.IsResolved.Returns(true);
         _tenantContext.TenantId.Returns(Guid.NewGuid());
@@ -82,7 +82,7 @@ public class DocumentServiceUploadVisitTests
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(DocumentErrorCodes.InvalidVisit);
-        await _fileStorage.DidNotReceiveWithAnyArgs().SaveAsync(default, default!, default!, default);
+        await _fileStorage.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default!, default!, default);
         await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
@@ -104,5 +104,48 @@ public class DocumentServiceUploadVisitTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.VisitId.Should().BeNull();
         await _patientChecker.DidNotReceiveWithAnyArgs().HasVisitAsync(default, default, default);
+    }
+
+    // ADR-177: storage is told whose document it is, so it can file it in that patient's folder.
+    [Fact]
+    public async Task UploadAsync_PassesTheOwnerToFileStorage()
+    {
+        await UploadAsync(DocumentOwnerType.Patient, _patientId, visitId: null);
+
+        await _fileStorage.Received(1).SaveAsync(Arg.Any<Guid>(), DocumentOwnerType.Patient, _patientId, "report.pdf", Arg.Any<Stream>(), Arg.Any<CancellationToken>());
+    }
+
+    // ADR-177: the OPD consultation's three upload buttons.
+    [Theory]
+    [InlineData(DocumentType.ConsultationForm)]
+    [InlineData(DocumentType.PrescriptionForm)]
+    [InlineData(DocumentType.PreviousConsultation)]
+    public async Task UploadAsync_SavesAConsultationUploadUnderItsVisitWithItsType(DocumentType documentType)
+    {
+        _patientChecker.HasVisitAsync(_patientId, _visitId, Arg.Any<CancellationToken>()).Returns(true);
+        var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10 };
+        var request = new UploadDocumentRequest { OwnerType = DocumentOwnerType.Patient, OwnerId = _patientId, DocumentType = documentType, VisitId = _visitId };
+
+        var result = await _sut.UploadAsync(request, new MemoryStream(jpeg), "scan.jpg", "image/jpeg", jpeg.Length, new DocumentActor(Guid.NewGuid(), "doctor"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.DocumentType.Should().Be(documentType);
+        result.Value.VisitId.Should().Be(_visitId);
+    }
+
+    // Audio and video are refused, whichever button sent them.
+    [Theory]
+    [InlineData("audio/mpeg", "voice.mp3")]
+    [InlineData("video/mp4", "clip.mp4")]
+    public async Task UploadAsync_RefusesAudioAndVideo(string contentType, string fileName)
+    {
+        var bytes = new byte[] { 0x49, 0x44, 0x33, 0x04, 0x00, 0x00 };
+        var request = new UploadDocumentRequest { OwnerType = DocumentOwnerType.Patient, OwnerId = _patientId, DocumentType = DocumentType.ConsultationForm };
+
+        var result = await _sut.UploadAsync(request, new MemoryStream(bytes), fileName, contentType, bytes.Length, new DocumentActor(Guid.NewGuid(), "doctor"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(DocumentErrorCodes.InvalidFile);
+        await _fileStorage.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default!, default!, default);
     }
 }
