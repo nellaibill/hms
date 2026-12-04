@@ -22,6 +22,9 @@ export const DOCUMENT_TYPES = [
   'Insurance',
   'Certificate',
   'Other',
+  'Consultation Form',
+  'Prescription Form',
+  'Previous Consultation Form',
 ] as const;
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];

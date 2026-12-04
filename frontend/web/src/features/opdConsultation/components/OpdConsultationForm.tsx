@@ -16,6 +16,7 @@ import {
   Download,
   FlaskConical,
   ListChecks,
+  Paperclip,
   Plus,
   Pill,
   Printer,
@@ -622,6 +623,9 @@ interface OpdConsultationFormProps {
   onReopen: () => void;
   onPrint: () => void;
   onDownloadPdf: () => void;
+  /** The Uploads card's content (ConsultationUploads, ADR-177), shown under Diagnosis. It sits
+   * outside the read-only fieldset: a completed note can still get its scanned forms. */
+  uploads?: React.ReactNode;
 }
 
 /**
@@ -650,6 +654,7 @@ export function OpdConsultationForm({
   onReopen,
   onPrint,
   onDownloadPdf,
+  uploads,
 }: OpdConsultationFormProps) {
   const {
     control,
@@ -738,54 +743,64 @@ export function OpdConsultationForm({
         </p>
       )}
 
-      <fieldset disabled={readOnly} className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <div className="flex flex-col gap-6">
-          {hasFeature('opd-ambient-notes') && (
-            <SectionCard icon={Sparkles} title="Ambient Note (AI)">
-              <AiNoteDictationPanel consultationId={note.consultationId} setValue={setValue} disabled={readOnly} />
+      {/* One read-only fieldset per column, not one around the grid, so the Uploads card can sit
+          in the left column without being disabled along with the note. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-6">
+            {hasFeature('opd-ambient-notes') && (
+              <SectionCard icon={Sparkles} title="Ambient Note (AI)">
+                <AiNoteDictationPanel consultationId={note.consultationId} setValue={setValue} disabled={readOnly} />
+              </SectionCard>
+            )}
+
+            <SectionCard icon={Activity} title="Vitals">
+              <div className="flex flex-wrap gap-4">
+                <TextField id="heightCm" label="Height (cm)" registration={register('heightCm')} error={errors.heightCm?.message} required type="number" step="0.1" />
+                <TextField id="weightKg" label="Weight (kg)" registration={register('weightKg')} error={errors.weightKg?.message} required type="number" step="0.1" />
+                <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 100 }}>
+                  <Label>BMI</Label>
+                  <div className="flex h-10 items-center rounded-md border border-dashed border-input bg-muted px-3 text-sm text-muted-foreground">{bmi ?? '—'}</div>
+                </div>
+                <TextField id="pulseRate" label="PR (bpm)" registration={register('pulseRate')} error={errors.pulseRate?.message} type="number" step="1" />
+                <TextField id="bloodPressure" label="BP (mmHg)" registration={register('bloodPressure')} error={errors.bloodPressure?.message} placeholder="e.g. 120/80" />
+                <TextField id="temperatureF" label="Temperature (°F)" registration={register('temperatureF')} error={errors.temperatureF?.message} type="number" step="0.1" />
+                <TextField id="spO2Percent" label="SpO2 (%)" registration={register('spO2Percent')} error={errors.spO2Percent?.message} type="number" step="1" />
+              </div>
+            </SectionCard>
+
+            <SectionCard icon={ClipboardList} title="Clinical Assessment">
+              <TextAreaField
+                id="presentingComplaints"
+                label="Presenting Complaints"
+                registration={register('presentingComplaints')}
+                error={errors.presentingComplaints?.message}
+                required
+                rows={2}
+              />
+              <TextAreaField id="clinicalHistory" label="Clinical History" registration={register('clinicalHistory')} error={errors.clinicalHistory?.message} rows={2} />
+              <TextAreaField
+                id="examinationFindings"
+                label="Examination Findings"
+                registration={register('examinationFindings')}
+                error={errors.examinationFindings?.message}
+                rows={3}
+              />
+            </SectionCard>
+
+            <SectionCard icon={Stethoscope} title="Diagnosis">
+              <DiagnosisSection control={control} errors={errors} />
+            </SectionCard>
+          </fieldset>
+
+          {uploads && (
+            <SectionCard icon={Paperclip} title="Uploads">
+              {uploads}
             </SectionCard>
           )}
-
-          <SectionCard icon={Activity} title="Vitals">
-            <div className="flex flex-wrap gap-4">
-              <TextField id="heightCm" label="Height (cm)" registration={register('heightCm')} error={errors.heightCm?.message} required type="number" step="0.1" />
-              <TextField id="weightKg" label="Weight (kg)" registration={register('weightKg')} error={errors.weightKg?.message} required type="number" step="0.1" />
-              <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 100 }}>
-                <Label>BMI</Label>
-                <div className="flex h-10 items-center rounded-md border border-dashed border-input bg-muted px-3 text-sm text-muted-foreground">{bmi ?? '—'}</div>
-              </div>
-              <TextField id="pulseRate" label="PR (bpm)" registration={register('pulseRate')} error={errors.pulseRate?.message} type="number" step="1" />
-              <TextField id="bloodPressure" label="BP (mmHg)" registration={register('bloodPressure')} error={errors.bloodPressure?.message} placeholder="e.g. 120/80" />
-              <TextField id="temperatureF" label="Temperature (°F)" registration={register('temperatureF')} error={errors.temperatureF?.message} type="number" step="0.1" />
-              <TextField id="spO2Percent" label="SpO2 (%)" registration={register('spO2Percent')} error={errors.spO2Percent?.message} type="number" step="1" />
-            </div>
-          </SectionCard>
-
-          <SectionCard icon={ClipboardList} title="Clinical Assessment">
-            <TextAreaField
-              id="presentingComplaints"
-              label="Presenting Complaints"
-              registration={register('presentingComplaints')}
-              error={errors.presentingComplaints?.message}
-              required
-              rows={2}
-            />
-            <TextAreaField id="clinicalHistory" label="Clinical History" registration={register('clinicalHistory')} error={errors.clinicalHistory?.message} rows={2} />
-            <TextAreaField
-              id="examinationFindings"
-              label="Examination Findings"
-              registration={register('examinationFindings')}
-              error={errors.examinationFindings?.message}
-              rows={3}
-            />
-          </SectionCard>
-
-          <SectionCard icon={Stethoscope} title="Diagnosis">
-            <DiagnosisSection control={control} errors={errors} />
-          </SectionCard>
         </div>
 
-        <div className="flex flex-col gap-6">
+        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-6">
           <SectionCard icon={FlaskConical} title="Investigations">
             <InvestigationsSection control={control} register={register} registerPendingEntry={registerPendingEntry} />
           </SectionCard>
@@ -855,8 +870,8 @@ export function OpdConsultationForm({
               </div>
             </div>
           </SectionCard>
-        </div>
-      </fieldset>
+        </fieldset>
+      </div>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap justify-end gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         {!isCompleted && (

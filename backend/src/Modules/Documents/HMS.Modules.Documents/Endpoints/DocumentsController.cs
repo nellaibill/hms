@@ -56,7 +56,10 @@ public class DocumentsController : ControllerBase
     /// <response code="400">The request or file failed validation.</response>
     /// <response code="403">The caller may not upload documents for this owner type.</response>
     /// <response code="404">No record of the given owner type/id was found.</response>
-    [RequireAnyPermission(RecordsCreate, "patient-management.create", "patient-management.edit")]
+    // clinical-care.edit lets a doctor attach the scanned consultation form, prescription or an
+    // earlier consultation sheet from the OPD consultation (ADR-177). Like patient-management,
+    // it gives no records-compliance.create, so GetActor scopes the caller to Patient documents.
+    [RequireAnyPermission(RecordsCreate, "patient-management.create", "patient-management.edit", "clinical-care.edit")]
     [EnableRateLimiting(RateLimitingPolicyNames.Write)]
     [HttpPost]
     [Consumes("multipart/form-data")]

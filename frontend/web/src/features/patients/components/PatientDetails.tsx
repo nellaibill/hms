@@ -2,8 +2,6 @@ import { ALLERGY_TYPES, ALLERGY_SEVERITIES, type Allergy, type AllergySeverity, 
 import {
   CalendarClock,
   ClipboardList,
-  Download,
-  Eye,
   FileText,
   HeartPulse,
   Loader2,
@@ -11,7 +9,6 @@ import {
   Plus,
   Sparkles,
   Stethoscope,
-  Trash2,
   Upload,
   User,
   X,
@@ -35,7 +32,6 @@ import { useOpdConsultationsByPatientQuery } from '@/features/opdConsultation';
 import { useAuth } from '../../auth/AuthContext';
 import { modeOfArrivalChannelLabel } from '../arrivalChannelLabel';
 import { humanize } from '../humanize';
-import { openDocument } from '../openDocument';
 import { maritalStatusLabel } from '../maritalStatusLabel';
 import { maskIdNumber } from '../maskIdNumber';
 import { useAddPatientAllergyMutation, useDeletePatientDocumentMutation, useRemovePatientAllergyMutation } from '../hooks/usePatientMutations';
@@ -52,6 +48,7 @@ import { PatientNextScheduleTab } from './PatientNextScheduleTab';
 import { VisitNumberLabel } from './VisitNumberLabel';
 import { visitNumberText } from '../visitNumberText';
 import { PatientDocumentUpload } from './PatientDocumentUpload';
+import { PatientDocumentRow } from './PatientDocumentRow';
 import type { DocumentResponse, PatientVisit, VisitConsultation } from '@hms/shared';
 
 interface PatientDetailsProps {
@@ -143,22 +140,10 @@ function EmptyState({ icon: Icon, message }: { icon: React.ElementType; message:
   );
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function severityBadgeVariant(severity: AllergySeverity): BadgeProps['variant'] {
   if (severity === 'Severe') return 'destructive';
   if (severity === 'Moderate') return 'warning';
   return 'secondary';
-}
-
-function documentStatusBadgeVariant(status: DocumentResponse['status']): BadgeProps['variant'] {
-  if (status === 'Available') return 'success';
-  if (status === 'Pending') return 'warning';
-  return 'destructive';
 }
 
 /* ---------------------------------------------------------------------- Personal & Contact */
@@ -417,10 +402,12 @@ function AtAGlanceStrip({ patient }: { patient: Patient }) {
   // Requested/Cancelled admissions never actually admitted the patient.
   const admissionCount = admissionsQuery.data?.filter((a) => a.status === 'Admitted' || a.status === 'Discharged').length ?? 0;
   // A completed consultation's medicines form one prescription (a draft hasn't been issued yet);
-  // uploaded Prescription documents (e.g. an outside doctor's) count on top of those.
+  // uploaded Prescription documents (e.g. an outside doctor's) and prescription forms scanned on
+  // the OPD consultation (ADR-177) count on top of those.
   const writtenPrescriptionCount =
     consultationsQuery.data?.filter((c) => c.note.status === 'Completed' && c.note.prescriptions.length > 0).length ?? 0;
-  const prescriptionCount = writtenPrescriptionCount + (documents?.filter((doc) => doc.documentType === 'Prescription').length ?? 0);
+  const uploadedPrescriptionCount = documents?.filter((doc) => doc.documentType === 'Prescription' || doc.documentType === 'PrescriptionForm').length ?? 0;
+  const prescriptionCount = writtenPrescriptionCount + uploadedPrescriptionCount;
   const prescriptionsPending = documentsPending || (canViewClinical && consultationsQuery.isPending);
   const totalBills = billings?.reduce((sum, billing) => sum + billing.netAmount, 0) ?? 0;
   const outstanding =
@@ -582,56 +569,6 @@ function RecentVisitsCard({ patient, onViewAll }: { patient: Patient; onViewAll:
 
 /* --------------------------------------------------------------------- Recent Documents */
 
-/** `onDelete` is only passed where deleting is offered (the Documents tab, gated on
- * records-compliance.delete or patient-management.delete) — the Overview's Recent Documents card stays read-only. Delete is
- * offered for every status, so a Quarantined upload can be cleared too. */
-function DocumentRow({ document, onDelete }: { document: DocumentResponse; onDelete?: (document: DocumentResponse) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-2 py-1.5 text-sm">
-      <div className="min-w-0">
-        <p className="truncate font-medium text-foreground">{document.originalFileName}</p>
-        <p className="text-xs text-muted-foreground">
-          {humanize(document.documentType)} · {formatFileSize(document.sizeBytes)}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Badge variant={documentStatusBadgeVariant(document.status)} className="text-[10px]">
-          {document.status}
-        </Badge>
-        {document.status === 'Available' && (
-          <>
-            <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`View ${document.originalFileName}`} onClick={() => openDocument(document, 'view')}>
-              <Eye className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              aria-label={`Download ${document.originalFileName}`}
-              onClick={() => openDocument(document, 'download')}
-            >
-              <Download className="h-3.5 w-3.5" />
-            </Button>
-          </>
-        )}
-        {onDelete && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-destructive hover:text-destructive"
-            aria-label={`Delete ${document.originalFileName}`}
-            onClick={() => onDelete(document)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function RecentDocumentsCard({ patient, onViewAll }: { patient: Patient; onViewAll: () => void }) {
   const { data: documents, isPending } = usePatientDocumentsQuery(patient.id);
   const recent = [...(documents ?? [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -659,7 +596,7 @@ function RecentDocumentsCard({ patient, onViewAll }: { patient: Patient; onViewA
       ) : (
         <div className="flex flex-col divide-y divide-border">
           {recent.slice(0, 4).map((document) => (
-            <DocumentRow key={document.id} document={document} />
+            <PatientDocumentRow key={document.id} document={document} />
           ))}
         </div>
       )}
@@ -748,7 +685,7 @@ function VisitDocumentsSection({
       ) : (
         <div className="flex flex-col divide-y divide-border">
           {documents.map((document) => (
-            <DocumentRow key={document.id} document={document} onDelete={onDelete} />
+            <PatientDocumentRow key={document.id} document={document} onDelete={onDelete} />
           ))}
         </div>
       )}
@@ -858,7 +795,7 @@ function PatientDocumentsTab({ patient }: { patient: Patient }) {
                 </div>
                 <div className="flex flex-col divide-y divide-border">
                   {unlinkedDocuments.map((document) => (
-                    <DocumentRow key={document.id} document={document} onDelete={canDelete ? setPendingDelete : undefined} />
+                    <PatientDocumentRow key={document.id} document={document} onDelete={canDelete ? setPendingDelete : undefined} />
                   ))}
                 </div>
               </section>

@@ -38,6 +38,12 @@ public enum DocumentType
     Insurance = 5,
     Certificate = 6,
     Other = 7,
+
+    // ADR-177: the OPD consultation's own upload buttons. The column is varchar(20), so a
+    // name here must stay within 20 characters ("PreviousConsultation" is exactly 20).
+    ConsultationForm = 8,
+    PrescriptionForm = 9,
+    PreviousConsultation = 10,
 }
 
 /// <summary>

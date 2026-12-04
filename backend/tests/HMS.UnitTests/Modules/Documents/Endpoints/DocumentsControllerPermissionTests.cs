@@ -66,12 +66,33 @@ public class DocumentsControllerPermissionTests
     }
 
     [Fact]
-    public void Upload_OpensWithRecordsCreateOrPatientCreateOrEdit()
+    public void Upload_OpensWithRecordsCreatePatientCreateOrEditOrClinicalEdit()
     {
         // Registration attaches a photo/ID proof right after creating the patient (create);
-        // the patient page attaches visit documents later (edit).
+        // the patient page attaches visit documents later (edit); the doctor attaches scanned
+        // forms from the OPD consultation (clinical-care.edit, ADR-177).
         AnyOfKeys(nameof(DocumentsController.Upload))
-            .Should().BeEquivalentTo("records-compliance.create", "patient-management.create", "patient-management.edit");
+            .Should().BeEquivalentTo("records-compliance.create", "patient-management.create", "patient-management.edit", "clinical-care.edit");
+    }
+
+    [Fact]
+    public async Task Upload_ScopesADoctorWithOnlyClinicalCareToPatientDocuments()
+    {
+        SetCaller("doctor", "clinical-care.view", "clinical-care.edit", "patient-management.view");
+        var file = new FormFile(new MemoryStream([1, 2, 3]), 0, 3, "file", "consultation-form.jpg") { Headers = new HeaderDictionary(), ContentType = "image/jpeg" };
+        var request = new UploadDocumentRequest { OwnerType = DocumentOwnerType.Patient, OwnerId = Guid.NewGuid(), DocumentType = DocumentType.ConsultationForm, VisitId = Guid.NewGuid() };
+
+        var result = await _sut.Upload(file, request, CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+        await _service.Received(1).UploadAsync(
+            request,
+            Arg.Any<Stream>(),
+            "consultation-form.jpg",
+            "image/jpeg",
+            3,
+            Arg.Is<DocumentActor>(a => a.LoginType == "doctor" && a.OwnerTypeScope != null && a.OwnerTypeScope.SetEquals(new[] { DocumentOwnerType.Patient })),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

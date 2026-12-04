@@ -9,6 +9,7 @@ import { branding } from '@/config/branding';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import {
+  ConsultationUploads,
   exportOpdConsultationPdf,
   MarkPatientDialog,
   OpdConsultationForm,
@@ -20,6 +21,7 @@ import {
   useOpdConsultationQuery,
   useReopenOpdConsultationMutation,
   useSaveOpdConsultationDraftMutation,
+  useCanViewPatientDocuments,
   useUnmarkPatientMutation,
 } from '@/features/opdConsultation';
 
@@ -33,6 +35,7 @@ export default function OpdConsultationPage() {
   const { consultationId } = useParams<{ consultationId: string }>();
   const { toast } = useToast();
   const { hasPermission } = useAuth();
+  const canViewDocuments = useCanViewPatientDocuments();
   const [showReopenDialog, setShowReopenDialog] = useState(false);
   const [showMarkDialog, setShowMarkDialog] = useState(false);
 
@@ -182,6 +185,7 @@ export default function OpdConsultationPage() {
           onReopen={() => setShowReopenDialog(true)}
           onPrint={handlePrint}
           onDownloadPdf={handleDownloadPdf}
+          uploads={canViewDocuments ? <ConsultationUploads patientId={header.patientId} visitId={header.visitId} /> : undefined}
         />
       </div>
 
