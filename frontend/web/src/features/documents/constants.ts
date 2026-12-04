@@ -25,7 +25,7 @@ export const ENTITY_TYPE_META: Record<EntityType, EntityTypeMeta> = {
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   'ID Proof': 'ID Proof',
   Prescription: 'Prescription',
-  Investigation: 'Investigation',
+  Report: 'Report',
   Invoice: 'Invoice',
   'Consent Form': 'Consent Form',
   Insurance: 'Insurance',
@@ -33,7 +33,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   Other: 'Other',
   'Consultation Form': 'Consultation Form',
   'Prescription Form': 'Prescription Form',
-  'Previous Consultation Form': 'Previous Consultation Form',
+  Investigation: 'Investigation',
 };
 
 // Translates between this UI's display labels and HMS.Modules.Documents.Contracts.DocumentType's
@@ -42,7 +42,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
 export const DOCUMENT_TYPE_TO_API: Record<DocumentType, ApiDocumentType> = {
   'ID Proof': 'IdProof',
   Prescription: 'Prescription',
-  Investigation: 'Report',
+  Report: 'Report',
   Invoice: 'Invoice',
   'Consent Form': 'ConsentForm',
   Insurance: 'Insurance',
@@ -50,13 +50,13 @@ export const DOCUMENT_TYPE_TO_API: Record<DocumentType, ApiDocumentType> = {
   Other: 'Other',
   'Consultation Form': 'ConsultationForm',
   'Prescription Form': 'PrescriptionForm',
-  'Previous Consultation Form': 'PreviousConsultation',
+  Investigation: 'Investigation',
 };
 
 export const API_DOCUMENT_TYPE_TO_UI: Record<ApiDocumentType, DocumentType> = {
   IdProof: 'ID Proof',
   Prescription: 'Prescription',
-  Report: 'Investigation',
+  Report: 'Report',
   Invoice: 'Invoice',
   ConsentForm: 'Consent Form',
   Insurance: 'Insurance',
@@ -64,7 +64,7 @@ export const API_DOCUMENT_TYPE_TO_UI: Record<ApiDocumentType, DocumentType> = {
   Other: 'Other',
   ConsultationForm: 'Consultation Form',
   PrescriptionForm: 'Prescription Form',
-  PreviousConsultation: 'Previous Consultation Form',
+  Investigation: 'Investigation',
 };
 
 export interface AllowedFileType {

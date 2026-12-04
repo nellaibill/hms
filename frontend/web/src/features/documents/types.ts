@@ -19,12 +19,12 @@ export type EntityType = (typeof ENTITY_TYPES)[number];
 export const DOCUMENT_TYPES = [
   'Consultation Form',
   'Prescription Form',
-  'Previous Consultation Form',
   'Investigation',
   'Certificates',
   'Other',
   'ID Proof',
   'Prescription',
+  'Report',
   'Invoice',
   'Consent Form',
   'Insurance',
@@ -32,13 +32,11 @@ export const DOCUMENT_TYPES = [
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-/** The types offered in the Upload Document dialog: only these six, in this order (user's list,
- * 4 Dec 2026). "Investigation" is the stored Report type and "Certificates" the stored
- * Certificate type. */
+/** The types offered in the Upload Document dialog: only these five, in this order (ADR-179).
+ * "Certificates" is the stored Certificate type. */
 export const UPLOAD_DOCUMENT_TYPES = [
   'Consultation Form',
   'Prescription Form',
-  'Previous Consultation Form',
   'Investigation',
   'Certificates',
   'Other',
