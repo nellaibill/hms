@@ -51,6 +51,10 @@ public record PatientResponse
     public Guid? LastVisitDepartmentId { get; init; }
     public Guid? LastVisitConsultantId { get; init; }
     public DateTime? LastVisitAppointmentTime { get; init; }
+
+    /// <summary>The most recent visit itself (ADR-181), set under the same rule as the fields
+    /// above, so OPD Billing Entry's patient list can show that visit's Billing Status.</summary>
+    public Guid? LastVisitId { get; init; }
 }
 
 public record AddressResponse

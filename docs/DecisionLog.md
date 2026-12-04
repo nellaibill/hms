@@ -55,6 +55,78 @@ On OP Report (All Services, Consultation and Procedure), a scan's Consultant Cos
 - OP Report's Total Consultant Cost now includes the scans' reporting-doctor shares, which may belong to a doctor other than the one in the Consultant column.
 - Not browser-verified.
 
+### ADR-182: Patient names are kept in name case everywhere, including names already saved
+**Date:** 2026-12-04
+**Status:** Accepted (extends ADR-170, which fixed only the Registration and Edit Patient inputs)
+
+**Context**
+ADR-170 reformats a name as it's typed on Registration and Edit Patient, but names saved before it, and names that never pass through those inputs (bulk import, offline sync, the API), kept their case. OPD Billing Entry's Recent visits showed "Mrs SUDALAIAMMAL" and "Mr ESAKKI MUTHU" next to "Mrs Kalaiselvi Murugesan". The user asked that every patient name, on every page and report, start each word with a capital and keep the rest small.
+
+**Decision**
+- **One rule everywhere:** a new word starts after any character that isn't a letter or a digit; its first letter is capital and the rest small: "ESAKKI MUTHU" → "Esakki Muthu", "s.KARTHIKEYAN" → "S.Karthikeyan", "B/O MARIAMMAL" → "B/O Mariammal". This is PostgreSQL's `initcap`, the server's new `HMS.Shared.Kernel.NameCase` and the web app's `toNameCase` (whose word breaks widen from space, dot, hyphen and apostrophe to any non-letter, non-digit, so "B/O" stays capital). Tamil script has no case and is unchanged.
+- **Kept on save:** `Patient` stores first and last name this way on create and on Edit Patient, whatever sent them. New copies of the name are kept the same way: bills, lab orders, pharmacy indents, and pharmacy sales to a registered patient. A walk-in pharmacy customer's name ("Cash customer") stays as typed.
+- **Names already saved:** the `NameCasePatientNames` migrations rewrite `patients.patients` first/last name (Patients), the patient name on bills, discount requests and cancel requests (Billing), on lab orders (Laboratory), and on indents and on registered patients' sales and returns (Pharmacy). Rows already in name case are untouched; Down does nothing, since the old casing isn't kept.
+- Pages and reports read these stored names, so nothing on screen formats names itself.
+
+**Consequences**
+- Deploy the API and the web app, then run the Patients, Billing, Laboratory and Pharmacy Migrates on every hospital (and the on-prem Edge).
+- A name that needs a capital inside a word ("McDonald") can't be kept that way.
+- Unit tests: `NameCaseTests`, with expected values checked against PostgreSQL 18's `initcap`.
+- Not browser-verified; the migrations were not run against a database.
+
+### ADR-181: Billing Status column on OPD Billing Entry's patient list
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's "Recent visits" list (and its search results) shows each patient's last visit: consultant, department and appointment time. The user asked for a Billing Status column after Appointment Time, showing Paid or Not Paid, so the front desk can pick out patients who haven't paid.
+
+**Decision**
+- The patient list's `includeLastVisit` now also returns `lastVisitId` (`PatientResponse.LastVisitId`).
+- The new **Billing Status** column shows that visit's status, worked out exactly as OPD's Payment Status column (`useVisitPaymentStatusesQuery`, ADR-107/117/148): **Paid** (green); **Not Paid** (red) when the visit is billed and unpaid, or not billed yet (the tooltip says which; a ₹0 bill is saved as paid, so an unbilled visit really is unpaid); **On hold** while a discount waits for approval; **Bill cancelled**; "—" for a patient with no visit.
+- It loads each listed patient's bills, one request per patient on the page (at most 20), the same trade-off OPD's list already makes.
+
+**Consequences**
+- Deploy the API and the web app together. No migration.
+- Unit tests: `PatientServiceTests` (last visit id returned only with `includeLastVisit`).
+- Not browser-verified.
+
+### ADR-180: Billing from Reception & Registration keeps Reception highlighted
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The Billing card on Reception & Registration opened `/finance/accounts/new`. The sidebar marks the item whose path the address starts with, so the highlight jumped to Accounts and Finance while the front desk was still on reception work.
+
+**Decision**
+- The card opens the same OPD Billing Entry page at `/patients/registration/billing` (`RECEPTION_BILLING_PATH`), so the sidebar keeps Reception and Registration highlighted. The route sits with `/finance/accounts/new`, behind the same `finance-billing.view` gate.
+- Opened that way, the page's back link reads "Back to Reception & Registration" and goes to `/patients/registration`.
+- Every other way in (Accounts and Finance, the patient page's Billing panel, OPD's unpaid Consult) still opens `/finance/accounts/new`.
+
+**Consequences**
+- Frontend only.
+- A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
+- Not browser-verified.
+
+### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
+**Date:** 2026-12-04
+**Status:** Accepted (amends ADR-177's third upload button)
+
+**Context**
+The Document Type list in the Upload Document dialog had eleven entries (ID Proof, Prescription, Report, Invoice, Consent Form, Insurance, Certificate, Other and ADR-177's three consultation forms). The user first asked for only Consultation Form, Prescription Form, Previous Consultation Form, Investigation, Certificates and Other. They then said the hospital doesn't upload previous consultation forms: the third button on the OPD consultation's Uploads card is for investigations, and every reference to it should say so.
+
+**Decision**
+- **One type, renamed:** the `DocumentType` member `PreviousConsultation` is now `Investigation` (same number, 10), shown as "Investigation". The OPD consultation's third button reads **Upload Investigations** (flask icon). It is still one of the consultation uploads, so ADR-178's delete rules cover it (never the Receptionist).
+- **Existing rows:** the column stores the member's name, so the Documents migration `RenamePreviousConsultationToInvestigation` rewrites `PreviousConsultation` rows to `Investigation`.
+- **The dialog** (patient page and Document Management) lists only Consultation Form, Prescription Form, Investigation, Certificates and Other, in that order (`UPLOAD_DOCUMENT_TYPES`). **Certificates** is the stored `Certificate` type, renamed on screen only.
+- The other types stay in the API and on screen: registration still files the patient's photo as `Other` and ID proof as `IdProof`, and older uploads keep their type (an old `Report` still shows as Report). Document Management's type filter still lists all eleven so those can be found.
+- The HR employee-documents dialog has its own list and is unchanged.
+
+**Consequences**
+- Deploy the API and the web app together, then run the Documents Migrate. Until the Migrate runs, a stored `PreviousConsultation` row can't be read by the new API.
+- Unit test: `DocumentServiceUploadVisitTests` uploads an Investigation under its visit.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")

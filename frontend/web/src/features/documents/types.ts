@@ -13,21 +13,34 @@ export const ENTITY_TYPES = [
 
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
+/** Every type a stored document can have, for showing and filtering documents. Registration
+ * still files the patient's ID proof as "ID Proof" and the photo as "Other", and older uploads
+ * keep their type, so none of these can go. */
 export const DOCUMENT_TYPES = [
+  'Consultation Form',
+  'Prescription Form',
+  'Investigation',
+  'Certificates',
+  'Other',
   'ID Proof',
   'Prescription',
   'Report',
   'Invoice',
   'Consent Form',
   'Insurance',
-  'Certificate',
-  'Other',
-  'Consultation Form',
-  'Prescription Form',
-  'Previous Consultation Form',
 ] as const;
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
+/** The types offered in the Upload Document dialog: only these five, in this order (ADR-179).
+ * "Certificates" is the stored Certificate type. */
+export const UPLOAD_DOCUMENT_TYPES = [
+  'Consultation Form',
+  'Prescription Form',
+  'Investigation',
+  'Certificates',
+  'Other',
+] as const satisfies readonly DocumentType[];
 
 export type DocumentStatusFilter = 'All' | 'Active' | 'Archived';
 

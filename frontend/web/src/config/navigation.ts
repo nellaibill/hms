@@ -353,6 +353,11 @@ export function findHiddenMenuForPath(pathname: string, hiddenMenus: readonly st
   );
 }
 
+/** Reception & Registration's Billing card opens the OPD billing page here, not at
+ * /finance/accounts/new, so the sidebar keeps Reception and Registration highlighted while the
+ * front desk bills (ADR-180). Same page, same finance-billing.view gate. */
+export const RECEPTION_BILLING_PATH = '/patients/registration/billing';
+
 /** Every leaf route in the tree — the single source routes.tsx generates pages from. */
 export function getAllLeaves(): NavLeaf[] {
   return navigationTree;
