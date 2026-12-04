@@ -115,11 +115,11 @@ public class DocumentServiceUploadVisitTests
         await _fileStorage.Received(1).SaveAsync(Arg.Any<Guid>(), DocumentOwnerType.Patient, _patientId, "report.pdf", Arg.Any<Stream>(), Arg.Any<CancellationToken>());
     }
 
-    // ADR-177: the OPD consultation's three upload buttons.
+    // ADR-177: the OPD consultation's three upload buttons (ADR-179: Investigation).
     [Theory]
     [InlineData(DocumentType.ConsultationForm)]
     [InlineData(DocumentType.PrescriptionForm)]
-    [InlineData(DocumentType.PreviousConsultation)]
+    [InlineData(DocumentType.Investigation)]
     public async Task UploadAsync_SavesAConsultationUploadUnderItsVisitWithItsType(DocumentType documentType)
     {
         _patientChecker.HasVisitAsync(_patientId, _visitId, Arg.Any<CancellationToken>()).Returns(true);
