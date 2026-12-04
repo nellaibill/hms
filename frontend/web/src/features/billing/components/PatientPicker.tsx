@@ -1,10 +1,15 @@
 import type { Patient } from '@hms/shared';
 import { Loader2, Search } from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConsultantName } from '@/components/ConsultantName';
 import { DepartmentName } from '@/components/DepartmentName';
+import {
+  useVisitPaymentStatusesQuery,
+  type OpdVisitPaymentStatusDisplay,
+} from '@/features/opd/hooks/useVisitPaymentStatusesQuery';
 import { PatientListToolbar, emptyPatientSearchFilters, usePatientsQuery, type PatientSearchFilters } from '@/features/patients';
 import { cn } from '@/lib/utils';
 import { Pagination } from './Pagination';
@@ -24,14 +29,41 @@ function formatAppointmentTime(iso?: string | null): string {
   return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
+/** ADR-181: the last visit's Billing Status in the front desk's words: Paid, or Not Paid whether
+ * the visit is still unbilled or billed and unpaid (a ₹0 bill is saved as paid, so an unbilled
+ * visit really is unpaid). Worked out per visit exactly as OPD's Payment Status column. */
+const BILLING_STATUS: Record<
+  OpdVisitPaymentStatusDisplay,
+  { label: string; variant: 'secondary' | 'warning' | 'success' | 'outline' | 'destructive'; title?: string }
+> = {
+  Paid: { label: 'Paid', variant: 'success' },
+  Pending: { label: 'Not Paid', variant: 'destructive', title: 'Billed, payment not collected yet' },
+  NotBilled: { label: 'Not Paid', variant: 'destructive', title: 'Not billed yet' },
+  OnHold: { label: 'On hold', variant: 'warning', title: 'A discount on this visit’s bill is waiting for approval' },
+  Cancelled: { label: 'Bill cancelled', variant: 'secondary', title: 'This visit’s bill was cancelled' },
+  Loading: { label: '…', variant: 'outline' },
+  Unavailable: { label: 'Unavailable', variant: 'outline', title: 'Could not load billing for this visit — refresh to retry' },
+};
+
+function BillingStatusBadge({ status }: { status: OpdVisitPaymentStatusDisplay }) {
+  const { label, variant, title } = BILLING_STATUS[status];
+  return (
+    <Badge variant={variant} title={title}>
+      {label}
+    </Badge>
+  );
+}
+
 /** A real `<table>` (header + aligned columns) rather than a flex row list — the previous
  * flex layout let each field's own content width push everything else out of vertical
  * alignment (a longer name shifted its row's UHID/Select out of line with the row above).
  * Shared by both the "Recent visits" default list and the search results below. Department/
- * Consultant/Appointment Time come from the patient's most recent visit (see
+ * Consultant/Appointment Time/Billing Status come from the patient's most recent visit (see
  * Patient.lastVisit* — populated because both queries below pass includeLastVisit: true), so
- * reception can tell at a glance which visit they're about to bill without opening it first. */
+ * reception can tell at a glance which visit they're about to bill, and whether it's paid,
+ * without opening it first. */
 function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (patient: Patient) => void }) {
+  const { getStatus } = useVisitPaymentStatusesQuery(items.filter((patient) => patient.lastVisitId).map((patient) => patient.id));
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <div className="overflow-x-auto">
@@ -45,6 +77,7 @@ function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (
               <th className="px-4 py-2">Consultant</th>
               <th className="px-4 py-2">Department</th>
               <th className="px-4 py-2">Appointment Time</th>
+              <th className="px-4 py-2">Billing Status</th>
               <th className="px-4 py-2 text-right">Action</th>
             </tr>
           </thead>
@@ -68,6 +101,9 @@ function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (
                   {patient.lastVisitDepartmentId ? <DepartmentName departmentId={patient.lastVisitDepartmentId} /> : '—'}
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{formatAppointmentTime(patient.lastVisitAppointmentTime)}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
+                  {patient.lastVisitId ? <BillingStatusBadge status={getStatus(patient.id, patient.lastVisitId)} /> : '—'}
+                </td>
                 <td className="px-4 py-2.5 text-right">
                   <Button size="sm" onClick={() => onSelect(patient)}>
                     Select

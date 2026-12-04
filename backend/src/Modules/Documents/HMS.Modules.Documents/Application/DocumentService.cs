@@ -22,12 +22,12 @@ namespace HMS.Modules.Documents.Application;
 /// </summary>
 internal class DocumentService : IDocumentService
 {
-    // ADR-178: the three uploads on the OPD consultation (ADR-177).
+    // ADR-178: the three uploads on the OPD consultation (ADR-177, ADR-179).
     private static readonly IReadOnlySet<DocumentType> ConsultationUploadTypes = new HashSet<DocumentType>
     {
         DocumentType.ConsultationForm,
         DocumentType.PrescriptionForm,
-        DocumentType.PreviousConsultation,
+        DocumentType.Investigation,
     };
 
     private const string ReceptionistLoginType = "receptionist";

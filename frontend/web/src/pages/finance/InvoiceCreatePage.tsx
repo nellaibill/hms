@@ -1,12 +1,13 @@
 import { ApiError, NetworkError, type Patient } from '@hms/shared';
 import { FilePlus2, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useBlocker, useSearchParams } from 'react-router-dom';
+import { useBlocker, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageBanner } from '@/components/PageBanner';
+import { RECEPTION_BILLING_PATH } from '@/config/navigation';
 import {
   BillingStep,
   BillingVisitCard,
@@ -67,6 +68,8 @@ function describeSaveError(error: unknown): string {
  * forking it, so the two entry points can never drift out of sync.
  */
 export default function InvoiceCreatePage() {
+  // Opened from Reception & Registration's Billing card (ADR-180): the way back is Reception.
+  const openedFromReception = useLocation().pathname === RECEPTION_BILLING_PATH;
   const [patient, setPatient] = useState<Patient | null>(null);
   // A patient still flagged requiresDataVerification (placeholder data from bulk import) is
   // never allowed to become `patient` — billing would carry that bad data into the invoice.
@@ -427,8 +430,8 @@ export default function InvoiceCreatePage() {
         icon={FilePlus2}
         title="OPD Billing Entry"
         subtitle="Bill an existing patient's visit — Consultation, Radiology, Laboratory, or Procedure."
-        backTo="/finance/accounts"
-        backLabel="Back to Accounts and Finance"
+        backTo={openedFromReception ? '/patients/registration' : '/finance/accounts'}
+        backLabel={openedFromReception ? 'Back to Reception & Registration' : 'Back to Accounts and Finance'}
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
