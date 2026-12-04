@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-186: Departments are listed in the order they were added, not alphabetically
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+Every department dropdown and report filter listed departments alphabetically (Anaesthesiology first, Urosurgery last). The hospital's department table is in its own order, with the main departments first (Obs & Gyn, Orthopaedics, General Medicine & Endocrinology, General Surgery …), and the user asked for that order everywhere, with no alphabetical sorting.
+
+**Decision**
+- The department list API (`DepartmentRepository`), when no sort is asked for, now returns departments in the order they were added: by id, which is UUIDv7 (`Department.Create`), so id order is the order added and the same order pgAdmin shows for the table.
+- Every department dropdown and filter already takes the API's order, so they all follow it with no web change: Registration, Billing, OPD, IPD, HR, Calendar, the report filters (OP Report, Profit Report, Collection Summary and the rest) and Patient Reports.
+- An explicit sort (`name`, `code`, `updatedAt`, as the Departments master screen's column headers ask for) still works as before.
+
+**Consequences**
+- API only; no web change, no migration.
+- A new department goes to the end of the list. To move one, there is no order field yet; that would need a Priority like consultants have.
+- Not browser-verified. Checked against the local lhs table: id order matches the table order the user showed.
+
 ### ADR-185: Report filters' Department and Consultant can be searched
 **Date:** 2026-12-04
 **Status:** Accepted
