@@ -192,7 +192,7 @@ internal class LabOrder : Entity
             labOrderNumber.Trim(),
             invoiceId,
             patientId,
-            patientName.Trim(),
+            NameCase.Format(patientName.Trim()), // ADR-182
             patientUhid.Trim(),
             visitId,
             null,
@@ -233,7 +233,7 @@ internal class LabOrder : Entity
             labOrderNumber.Trim(),
             null,
             patientId,
-            patientName.Trim(),
+            NameCase.Format(patientName.Trim()), // ADR-182
             patientUhid.Trim(),
             null,
             admissionId,
