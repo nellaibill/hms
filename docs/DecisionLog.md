@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
+**Date:** 2026-12-04
+**Status:** Accepted (amends ADR-177's third upload button)
+
+**Context**
+The Document Type list in the Upload Document dialog had eleven entries (ID Proof, Prescription, Report, Invoice, Consent Form, Insurance, Certificate, Other and ADR-177's three consultation forms). The user first asked for only Consultation Form, Prescription Form, Previous Consultation Form, Investigation, Certificates and Other. They then said the hospital doesn't upload previous consultation forms: the third button on the OPD consultation's Uploads card is for investigations, and every reference to it should say so.
+
+**Decision**
+- **One type, renamed:** the `DocumentType` member `PreviousConsultation` is now `Investigation` (same number, 10), shown as "Investigation". The OPD consultation's third button reads **Upload Investigations** (flask icon). It is still one of the consultation uploads, so ADR-178's delete rules cover it (never the Receptionist).
+- **Existing rows:** the column stores the member's name, so the Documents migration `RenamePreviousConsultationToInvestigation` rewrites `PreviousConsultation` rows to `Investigation`.
+- **The dialog** (patient page and Document Management) lists only Consultation Form, Prescription Form, Investigation, Certificates and Other, in that order (`UPLOAD_DOCUMENT_TYPES`). **Certificates** is the stored `Certificate` type, renamed on screen only.
+- The other types stay in the API and on screen: registration still files the patient's photo as `Other` and ID proof as `IdProof`, and older uploads keep their type (an old `Report` still shows as Report). Document Management's type filter still lists all eleven so those can be found.
+- The HR employee-documents dialog has its own list and is unchanged.
+
+**Consequences**
+- Deploy the API and the web app together, then run the Documents Migrate. Until the Migrate runs, a stored `PreviousConsultation` row can't be read by the new API.
+- Unit test: `DocumentServiceUploadVisitTests` uploads an Investigation under its visit.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")

@@ -30,10 +30,10 @@ export type DocumentType =
   | 'Insurance'
   | 'Certificate'
   | 'Other'
-  // ADR-177: the OPD consultation's upload buttons.
+  // ADR-177: the OPD consultation's upload buttons (ADR-179: Investigation was PreviousConsultation).
   | 'ConsultationForm'
   | 'PrescriptionForm'
-  | 'PreviousConsultation';
+  | 'Investigation';
 
 /** Mirrors HMS.Modules.Documents.Contracts.DocumentClassification. */
 export type DocumentClassification = 'Public' | 'Internal' | 'Confidential' | 'Restricted';

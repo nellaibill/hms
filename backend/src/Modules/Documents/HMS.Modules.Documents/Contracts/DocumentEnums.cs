@@ -40,10 +40,14 @@ public enum DocumentType
     Other = 7,
 
     // ADR-177: the OPD consultation's own upload buttons. The column is varchar(20), so a
-    // name here must stay within 20 characters ("PreviousConsultation" is exactly 20).
+    // name here must stay within 20 characters.
     ConsultationForm = 8,
     PrescriptionForm = 9,
-    PreviousConsultation = 10,
+
+    // ADR-179: was PreviousConsultation ("Previous Consultation Form"). The hospital uploads
+    // investigations there, so it was renamed and the stored rows rewritten by the Documents
+    // migration RenamePreviousConsultationToInvestigation.
+    Investigation = 10,
 }
 
 /// <summary>
