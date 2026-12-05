@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-188: Cancelled Bills report in OP Accounts
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+The user wanted a report of cancelled bills. The only place they showed on their own was the Cancellation Requests tab (ADR-106), which is the Super Admin's approval queue: its Approved filter lists them, but with no date range, no totals, and no print or export. All Invoices and Recent Bills mix cancelled bills in with the rest, and OP Report, Collection Summary and Profit Report leave them out.
+
+**Decision**
+- New `GET api/v1/billing/cancelled-bills?from&to` (`finance-billing.view`): every approved cancellation request decided in the period (From inclusive, To exclusive, at most 366 days, the same limits as Collection Summary), oldest first, with the bill it cancelled. A row carries the request's snapshot (bill number, patient, UHID, net amount, refund = `PaidAmount`, reason, requested by/at, approved by/at, notes), plus the bill's date, its consultants (`BilledConsultantId`, each once) and its kinds of charge. A consultant's own login sees only bills with a line billed to them (`GetScopedConsultantId`), as Collection Summary does.
+- "Cancelled" means an approved cancellation request. A bill cancelled while cancellation approval is switched off (ADR-136) still has one, approved at once against the requester, so it is listed too, flagged `autoApproved` and shown as "(approval off)". A bill voided directly, with no request, is not a cancellation and is not listed.
+- New **Cancelled Bills** tab in OP Accounts, after Collection Summary (`/finance/accounts/op/reports/cancelled`). Only OP bills can be cancelled (ADR-106), so IP and Lab Accounts have no such tab. It has the date range (by the day the bill was cancelled, IST), a Consultant filter and a search (bill no, patient, UHID, reason, staff); cards for the count, bill amount and refunded total; the table (Cancelled On, Bill No, Bill Date, Patient/UHID, Doctor, Bill Amount, Refunded, Reason, Requested By, Approved By) with a totals row; and Print plus CSV, Excel and PDF export.
+- Shown only once Settings → Reports Visibility turns on the new **Cancelled Bills** switch (`cancelledBills`, ADR-120/151), like the other Accounts tabs.
+
+**Consequences**
+- API and web; no migration. The Reports Visibility key is new, so the tab stays hidden at every hospital until a Super Admin turns it on.
+- Not browser-verified: unit tests cover the API (period limits, row contents, the auto-approved flag, consultant scoping, a missing bill), and the web app passes type and lint checks.
+
 ### ADR-186: Departments are listed in the order they were added, not alphabetically
 **Date:** 2026-12-04
 **Status:** Accepted

@@ -169,6 +169,7 @@ export const ACCOUNTS_REPORTS = [
   'allInvoices',
   'cancellationRequests',
   'discountRequests',
+  'cancelledBills',
   'incomeExpense',
   'laboratory',
   'radiology',
@@ -188,6 +189,10 @@ export const ACCOUNTS_REPORT_LABELS: Record<AccountsReport, { label: string; des
   discountRequests: {
     label: 'Discount Requests',
     description: "Discounts waiting for a Super Admin's approval. Turn on when Billing Approvals asks for discount approval.",
+  },
+  cancelledBills: {
+    label: 'Cancelled Bills',
+    description: 'Every OP bill cancelled in a period, with the refund, the reason and who approved it, in OP Accounts.',
   },
   incomeExpense: { label: 'Income & Expense', description: 'Income against expenses for the period, by category.' },
   laboratory: { label: 'Laboratory', description: 'Revenue, cost and profit for billed lab tests.' },

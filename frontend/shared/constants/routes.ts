@@ -327,6 +327,9 @@ export const API_ROUTES = {
       approve: (id: string) => `/api/v1/billing/revert-requests/${id}/approve`,
       reject: (id: string) => `/api/v1/billing/revert-requests/${id}/reject`,
     },
+    /** GET ?from&to (ISO instants, to exclusive) — bills whose cancellation was approved in the
+     * period, oldest first (ADR-188). */
+    cancelledBills: '/api/v1/billing/cancelled-bills',
     /** Mirrors HMS.Modules.Billing.Endpoints.InvoiceDiscountRequestsController (ADR-109). */
     discountRequests: {
       base: '/api/v1/billing/discount-requests',

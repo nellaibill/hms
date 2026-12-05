@@ -54,6 +54,25 @@ internal class InvoiceRevertRequestRepository : IInvoiceRevertRequestRepository
     public Task<int> CountPendingAsync(CancellationToken cancellationToken)
         => _dbContext.InvoiceRevertRequests.CountAsync(r => r.Status == InvoiceRevertRequestStatus.Pending, cancellationToken);
 
+    public async Task<IReadOnlyList<(InvoiceRevertRequest Request, Invoice? Invoice)>> GetApprovedBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
+    {
+        var requests = await _dbContext.InvoiceRevertRequests
+            .AsNoTracking()
+            .Where(r => r.Status == InvoiceRevertRequestStatus.Approved && r.DecidedAt >= fromUtc && r.DecidedAt < toUtc)
+            .OrderBy(r => r.DecidedAt)
+            .ToListAsync(cancellationToken);
+        if (requests.Count == 0) return [];
+
+        var invoiceIds = requests.Select(r => r.InvoiceId).Distinct().ToList();
+        var invoices = await _dbContext.Invoices
+            .AsNoTracking()
+            .Include(i => i.Items)
+            .Where(i => invoiceIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+        return requests.Select(r => (r, invoices.GetValueOrDefault(r.InvoiceId))).ToList();
+    }
+
     public async Task<IReadOnlyList<string>> GetRecentReasonsAsync(int take, CancellationToken cancellationToken)
         => await _dbContext.InvoiceRevertRequests
             .AsNoTracking()

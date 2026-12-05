@@ -300,6 +300,36 @@ export interface InvoiceRevertStatusResponse {
   requests: InvoiceRevertRequestResponse[];
 }
 
+/** Mirrors HMS.Modules.Billing.Contracts.CancelledBillResponse — one cancelled OP bill for the
+ * Cancelled Bills report (ADR-188): an approved cancellation request with the bill it cancelled. */
+export interface CancelledBillResponse {
+  revertRequestId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  /** When the bill was made; null only if the bill can no longer be found. */
+  billedAt?: string | null;
+  patientId: string;
+  patientName: string;
+  patientUhid: string;
+  /** The bill's net amount when cancellation was asked for. */
+  netAmount: number;
+  /** What had been collected on the bill when it was cancelled — the refund owed. */
+  refundedAmount: number;
+  reason: string;
+  requestedByName?: string | null;
+  requestedAt: string;
+  /** Who approved it — the requester themself when cancellation approval is off (autoApproved). */
+  cancelledByName?: string | null;
+  cancelledAt: string;
+  decisionNotes?: string | null;
+  /** Cancelled at once because cancellation approval is switched off (ADR-136). */
+  autoApproved: boolean;
+  /** The consultants the bill's lines were billed to, each once. */
+  consultantIds: string[];
+  /** The kinds of charge on the bill, each once. */
+  billingTypes: BillingType[];
+}
+
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceRevertRequestListQuery. */
 export interface InvoiceRevertRequestListQuery {
   page?: number;

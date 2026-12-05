@@ -20,6 +20,11 @@ internal interface IInvoiceRevertRequestRepository
 
     Task<int> CountPendingAsync(CancellationToken cancellationToken);
 
+    /// <summary>Approved requests decided in [<paramref name="fromUtc"/>, <paramref name="toUtc"/>),
+    /// oldest decision first, each with the invoice it cancelled (lines included; null if the
+    /// invoice is gone) — the Cancelled Bills report (ADR-188).</summary>
+    Task<IReadOnlyList<(InvoiceRevertRequest Request, Invoice? Invoice)>> GetApprovedBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
     /// <summary>Whether this invoice has a revert request still waiting for a decision — while
     /// it does, the bill takes no payment (ADR-118).</summary>
     Task<bool> HasPendingAsync(Guid invoiceId, CancellationToken cancellationToken);
