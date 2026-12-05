@@ -59,6 +59,14 @@ public interface IInvoiceService
 
     Task<Result<InvoiceResponse>> VoidAsync(Guid id, VoidInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>Edits a saved bill (ADR-193) — see <see cref="UpdateInvoiceRequest"/> for what can
+    /// change and when. The bill keeps its number; every edit is written to the Activity Log, and
+    /// the bill's lab order follows it.</summary>
+    Task<Result<InvoiceResponse>> UpdateAsync(Guid id, UpdateInvoiceRequest request, BillingActor actor, CancellationToken cancellationToken);
+
+    /// <summary>Whether the bill can be edited now, and how far (ADR-193).</summary>
+    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>The Procedures List — every BillingType.Procedure invoice line item, paged/
     /// filtered, with PaymentStatus doubling as this line's status column (there's no
     /// dedicated procedure-order entity to base a richer status on — see
@@ -83,7 +91,7 @@ public interface IInvoiceService
     Task<BillingDashboardSummaryResponse> GetDashboardSummaryAsync(int months, string? consultantId, CancellationToken cancellationToken);
 }
 
-internal class InvoiceService : IInvoiceService
+internal partial class InvoiceService : IInvoiceService
 {
     private readonly IInvoiceRepository _repository;
     private readonly IPaymentRepository _paymentRepository;
@@ -102,6 +110,7 @@ internal class InvoiceService : IInvoiceService
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
     private readonly ILogger<InvoiceService> _logger;
+    private readonly TimeProvider _clock;
 
     /// <summary>Shared with InvoiceDiscountService.</summary>
     internal const string DiscountsDisabledMessage = "Discounts are switched off for this hospital.";
@@ -123,7 +132,8 @@ internal class InvoiceService : IInvoiceService
         IConsultationTypeService consultationTypeService,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
-        ILogger<InvoiceService> logger)
+        ILogger<InvoiceService> logger,
+        TimeProvider? clock = null)
     {
         _repository = repository;
         _paymentRepository = paymentRepository;
@@ -142,6 +152,7 @@ internal class InvoiceService : IInvoiceService
         _activityLog = activityLog;
         _billingSettings = billingSettings;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>"Created invoice INV-2026-000288 for Ramesh Anandh (P-2026-040148) — ₹1,300.00, paid"
@@ -790,28 +801,7 @@ internal class InvoiceService : IInvoiceService
                     source = visitResult.Value!.VisitType.ToString();
                 }
 
-                var lines = invoice.Items
-                    .Where(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology)
-                    .Select(i =>
-                    {
-                        Guid.TryParse(i.ServiceId, out var serviceId);
-                        Guid.TryParse(i.DepartmentId, out var departmentId);
-                        // ConsultantId is cleared once the line is paid (and the invoice is paid
-                        // in this same request), so fall back to BilledConsultantId — otherwise
-                        // every lab/radiology order raised from a paid invoice loses its consultant.
-                        Guid.TryParse(i.ConsultantId ?? i.BilledConsultantId, out var consultantId);
-
-                        return new CreateLabOrderLineRequest
-                        {
-                            InvoiceLineItemId = i.Id,
-                            ServiceId = i.PackageId is null && serviceId != Guid.Empty ? serviceId : null,
-                            PackageId = i.PackageId,
-                            DepartmentId = departmentId != Guid.Empty ? departmentId : null,
-                            ConsultantId = consultantId != Guid.Empty ? consultantId : null,
-                        };
-                    })
-                    .Where(l => l.ServiceId is not null || l.PackageId is not null)
-                    .ToList();
+                var lines = LabOrderLines(invoice);
 
                 if (lines.Count > 0)
                 {
@@ -845,6 +835,32 @@ internal class InvoiceService : IInvoiceService
 
         return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber });
     }
+
+    /// <summary>The bill's Laboratory/Radiology lines as lab order lines — what the lab order
+    /// raised from it (CreateAsync) or kept in step with it (UpdateAsync) should hold.</summary>
+    private static List<CreateLabOrderLineRequest> LabOrderLines(Invoice invoice)
+        => invoice.Items
+            .Where(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology)
+            .Select(i =>
+            {
+                Guid.TryParse(i.ServiceId, out var serviceId);
+                Guid.TryParse(i.DepartmentId, out var departmentId);
+                // ConsultantId is cleared once the line is paid (and the invoice is paid
+                // in this same request), so fall back to BilledConsultantId — otherwise
+                // every lab/radiology order raised from a paid invoice loses its consultant.
+                Guid.TryParse(i.ConsultantId ?? i.BilledConsultantId, out var consultantId);
+
+                return new CreateLabOrderLineRequest
+                {
+                    InvoiceLineItemId = i.Id,
+                    ServiceId = i.PackageId is null && serviceId != Guid.Empty ? serviceId : null,
+                    PackageId = i.PackageId,
+                    DepartmentId = departmentId != Guid.Empty ? departmentId : null,
+                    ConsultantId = consultantId != Guid.Empty ? consultantId : null,
+                };
+            })
+            .Where(l => l.ServiceId is not null || l.PackageId is not null)
+            .ToList();
 
     public async Task<Result<InvoiceResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {

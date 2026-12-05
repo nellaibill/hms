@@ -16,6 +16,7 @@ import {
   isConsultationEntryActive,
   LabDetailsCard,
   PatientPicker,
+  PatientTodaysBillsCard,
   RecordPaymentDialog,
   VoidInvoiceDialog,
   defaultBillingFormValues,
@@ -406,6 +407,22 @@ export default function InvoiceCreatePage() {
     setSavedInvoice((previous) => ({ ...updated, opNumber: updated.opNumber ?? previous?.opNumber }));
   }
 
+  // Edit Bill on the bill just saved (ADR-193). A bill moved to another patient takes the page
+  // with it, so "Billing for" names who the bill is now for.
+  const [movedToPatientId, setMovedToPatientId] = useState<string | undefined>();
+  const { data: movedToPatient } = usePatientQuery(movedToPatientId);
+  useEffect(() => {
+    if (!movedToPatient || movedToPatient.id !== movedToPatientId) return;
+    setPatient(movedToPatient);
+    setChosenVisitId(null);
+    setMovedToPatientId(undefined);
+  }, [movedToPatient, movedToPatientId]);
+
+  function handleEdited(updated: Billing) {
+    setSavedInvoice((previous) => ({ ...updated, opNumber: updated.opNumber ?? previous?.opNumber }));
+    if (patient && updated.patientId !== patient.id) setMovedToPatientId(updated.patientId);
+  }
+
   function handleConfirmVoid(reason: string) {
     if (!savedInvoice) return;
     voidInvoiceMutation.mutate(
@@ -468,6 +485,10 @@ export default function InvoiceCreatePage() {
                 />
               )}
 
+              {/* ADR-193: a bill saved earlier today with the wrong consultant or patient is put
+                  right from here, through its Edit Bill button. */}
+              {!shownInvoice && !invoicesPending && !invoicesFailed && <PatientTodaysBillsCard invoices={patientInvoices ?? []} />}
+
               {!shownInvoice && !visitsPending && !invoicesPending && !visitsFailed && !invoicesFailed && (
                 <BillingVisitCard
                   patientId={patient.id}
@@ -501,14 +522,26 @@ export default function InvoiceCreatePage() {
                         <TabsTrigger value="lab-details">Lab Details</TabsTrigger>
                       </TabsList>
                       <TabsContent value="summary" className="mt-4">
-                        <InvoiceDetailCard billing={shownInvoice} onRecordPayment={setItemPendingPayment} onVoidInvoice={() => setIsVoiding(true)} onPaid={handlePaid} />
+                        <InvoiceDetailCard
+                          billing={shownInvoice}
+                          onRecordPayment={setItemPendingPayment}
+                          onVoidInvoice={() => setIsVoiding(true)}
+                          onPaid={handlePaid}
+                          onEdited={handleEdited}
+                        />
                       </TabsContent>
                       <TabsContent value="lab-details" className="mt-4">
                         <LabDetailsCard billing={shownInvoice} />
                       </TabsContent>
                     </Tabs>
                   ) : (
-                    <InvoiceDetailCard billing={shownInvoice} onRecordPayment={setItemPendingPayment} onVoidInvoice={() => setIsVoiding(true)} onPaid={handlePaid} />
+                    <InvoiceDetailCard
+                          billing={shownInvoice}
+                          onRecordPayment={setItemPendingPayment}
+                          onVoidInvoice={() => setIsVoiding(true)}
+                          onPaid={handlePaid}
+                          onEdited={handleEdited}
+                        />
                   )}
                   <div className="flex justify-end">
                     <Button onClick={handleBillAnotherPatient}>Bill Another Patient</Button>

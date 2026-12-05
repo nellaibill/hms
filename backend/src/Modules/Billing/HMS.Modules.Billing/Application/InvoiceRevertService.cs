@@ -76,7 +76,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
 
     /// <summary>The hospital-local calendar day a UTC instant falls on — "today" is judged in
     /// India Standard Time, not UTC, which trails it by 5½ hours (same rule as PharmacyClock).</summary>
-    private static DateOnly HospitalDate(DateTime utc)
+    internal static DateOnly HospitalDate(DateTime utc)
         => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), MonthlySeries.HospitalTimeZone));
 
     // Best-effort audit write (never throws - see IActivityLogService); runs only after the

@@ -28,6 +28,24 @@ public interface ILabOrderService
     /// comment).</summary>
     Task<Result<LabOrderResponse>> CreateFromInvoiceAsync(CreateLabOrderFromInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// ADR-193: brings an invoice's lab order in line with the bill after it was edited.
+    /// <paramref name="request"/> carries the bill as it is now — its patient and visit, and
+    /// every Laboratory/Radiology line still on it. Tests for lines no longer there, or changed
+    /// to another test, come off the order; lines new to it get their tests added; a line whose
+    /// consultant changed passes that on. The order moves with the bill to another patient. An
+    /// order left with no tests is deleted, and a bill with no order yet gets one (as
+    /// CreateFromInvoiceAsync). A test the lab has started on is never taken off — Billing
+    /// refuses that edit first (see GetStartedInvoiceLinesAsync). Best-effort for Billing, like
+    /// CreateFromInvoiceAsync.
+    /// </summary>
+    Task<Result> SyncFromInvoiceAsync(CreateLabOrderFromInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-193: the invoice lines whose tests the lab has started on (a sample collected
+    /// or any later step). Billing won't change, remove or move those lines. Empty when the
+    /// invoice has no lab order.</summary>
+    Task<IReadOnlyCollection<Guid>> GetStartedInvoiceLinesAsync(Guid invoiceId, CancellationToken cancellationToken);
+
     /// <summary>The IPD counterpart to CreateFromInvoiceAsync — called by
     /// IPD.Application.IPDLabOrderService when a ward doctor places a lab order directly on an
     /// admission, no invoice required (see Domain/LabOrder.cs's CreateForAdmission for why
@@ -99,9 +117,52 @@ internal class LabOrderService : ILabOrderService
             return Result<LabOrderResponse>.Success(await ToOrderResponseAsync(existing, cancellationToken));
         }
 
+        var resolved = await ResolveInvoiceLineSpecsAsync(request.Lines, cancellationToken);
+        if (!resolved.IsSuccess)
+        {
+            return Result<LabOrderResponse>.Failure(resolved.ErrorCode!, resolved.Error!);
+        }
+
+        var itemSpecs = resolved.Value!;
+
+        if (itemSpecs.Count == 0)
+        {
+            return Result<LabOrderResponse>.Failure(
+                LaboratoryErrorCodes.EmptyOrder,
+                "No laboratory or radiology items could be resolved from the supplied invoice lines.");
+        }
+
+        var labOrderNumber = await _numberGenerator.NextLabOrderNumberAsync(cancellationToken);
+
+        var order = LabOrder.Create(
+            labOrderNumber,
+            request.InvoiceId,
+            request.PatientId,
+            request.PatientName,
+            request.PatientUhid,
+            request.VisitId,
+            request.Source,
+            itemSpecs,
+            actorId);
+
+        await _repository.AddAsync(order, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<LabOrderResponse>.Success(await ToOrderResponseAsync(order, cancellationToken));
+    }
+
+    /// <summary>
+    /// The tests for invoice lines: a package line expands into one test per Laboratory/Radiology
+    /// service in it, a service line is that one test. A package that can't be found, or a
+    /// package member that can't, is skipped with a warning; a service line that isn't a
+    /// laboratory or radiology service fails. Shared by CreateFromInvoiceAsync and
+    /// SyncFromInvoiceAsync.
+    /// </summary>
+    private async Task<Result<List<LabOrderItemSpec>>> ResolveInvoiceLineSpecsAsync(IEnumerable<CreateLabOrderLineRequest> lines, CancellationToken cancellationToken)
+    {
         var itemSpecs = new List<LabOrderItemSpec>();
 
-        foreach (var line in request.Lines)
+        foreach (var line in lines)
         {
             if (line.PackageId is { } packageId)
             {
@@ -149,7 +210,7 @@ internal class LabOrderService : ILabOrderService
                 var serviceResult = await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken);
                 if (!serviceResult.IsSuccess || serviceResult.Value!.ServiceType is not (DiagnosticTestServiceType.Laboratory or DiagnosticTestServiceType.Radiology))
                 {
-                    return Result<LabOrderResponse>.Failure(
+                    return Result<List<LabOrderItemSpec>>.Failure(
                         LaboratoryErrorCodes.InvalidServiceOrPackage,
                         $"Service '{serviceId}' could not be resolved as a laboratory or radiology service.");
                 }
@@ -165,30 +226,109 @@ internal class LabOrderService : ILabOrderService
             }
         }
 
-        if (itemSpecs.Count == 0)
+        return Result<List<LabOrderItemSpec>>.Success(itemSpecs);
+    }
+
+    public async Task<Result> SyncFromInvoiceAsync(CreateLabOrderFromInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByInvoiceIdAsync(request.InvoiceId, cancellationToken);
+        if (order is null)
         {
-            return Result<LabOrderResponse>.Failure(
-                LaboratoryErrorCodes.EmptyOrder,
-                "No laboratory or radiology items could be resolved from the supplied invoice lines.");
+            if (request.Lines.Count == 0)
+            {
+                return Result.Success();
+            }
+
+            var created = await CreateFromInvoiceAsync(request, actorId, cancellationToken);
+            return created.IsSuccess ? Result.Success() : Result.Failure(created.ErrorCode!, created.Error!);
         }
 
-        var labOrderNumber = await _numberGenerator.NextLabOrderNumberAsync(cancellationToken);
+        var linesById = request.Lines
+            .GroupBy(l => l.InvoiceLineItemId)
+            .ToDictionary(g => g.Key, g => g.First());
+        var itemsByLine = order.Items
+            .Where(i => i.InvoiceLineItemId is not null)
+            .GroupBy(i => i.InvoiceLineItemId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
-        var order = LabOrder.Create(
-            labOrderNumber,
-            request.InvoiceId,
-            request.PatientId,
-            request.PatientName,
-            request.PatientUhid,
-            request.VisitId,
-            request.Source,
-            itemSpecs,
-            actorId);
+        var linesToAdd = new List<CreateLabOrderLineRequest>();
+        foreach (var (lineId, items) in itemsByLine)
+        {
+            if (linesById.TryGetValue(lineId, out var line) && IsSameTest(items, line))
+            {
+                foreach (var item in items)
+                {
+                    item.ChangeReferral(line.DepartmentId, line.ConsultantId, actorId);
+                }
 
-        await _repository.AddAsync(order, cancellationToken);
+                continue;
+            }
+
+            // The line is gone from the bill, or now bills another test.
+            foreach (var item in items)
+            {
+                if (item.IsStarted)
+                {
+                    _logger.LogWarning(
+                        "Laboratory: '{TestName}' on lab order '{LabOrderNumber}' was already started, so it stays although its invoice line '{InvoiceLineItemId}' was changed or removed.",
+                        item.TestName, order.LabOrderNumber, lineId);
+                    continue;
+                }
+
+                order.RemoveItem(item.Id, actorId);
+            }
+
+            if (line is not null)
+            {
+                linesToAdd.Add(line);
+            }
+        }
+
+        linesToAdd.AddRange(request.Lines.Where(l => !itemsByLine.ContainsKey(l.InvoiceLineItemId)));
+        if (linesToAdd.Count > 0)
+        {
+            var resolved = await ResolveInvoiceLineSpecsAsync(linesToAdd, cancellationToken);
+            if (!resolved.IsSuccess)
+            {
+                return Result.Failure(resolved.ErrorCode!, resolved.Error!);
+            }
+
+            if (resolved.Value!.Count > 0)
+            {
+                order.AddItems(resolved.Value, actorId);
+            }
+        }
+
+        order.ChangePatient(request.PatientId, request.PatientName, request.PatientUhid, request.VisitId, request.Source, actorId);
+
+        // Nothing left to test: delete the order, so a later edit that bills a test again
+        // raises a fresh one (the unique InvoiceId index only counts orders not deleted).
+        if (order.Items.Count == 0)
+        {
+            order.SoftDelete(actorId);
+        }
+
         await _repository.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
 
-        return Result<LabOrderResponse>.Success(await ToOrderResponseAsync(order, cancellationToken));
+    /// <summary>Whether a line's tests on the order are still the test the line bills: the same
+    /// package for a package line, the same single service for a service line.</summary>
+    private static bool IsSameTest(IReadOnlyCollection<LabOrderItem> items, CreateLabOrderLineRequest line)
+        => line.PackageId is { } packageId
+            ? items.All(i => i.PackageId == packageId)
+            : line.ServiceId is { } serviceId && items.All(i => i.PackageId is null && i.ServiceId == serviceId);
+
+    public async Task<IReadOnlyCollection<Guid>> GetStartedInvoiceLinesAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
+        return order is null
+            ? []
+            : order.Items
+                .Where(i => i.IsStarted && i.InvoiceLineItemId is not null)
+                .Select(i => i.InvoiceLineItemId!.Value)
+                .Distinct()
+                .ToList();
     }
 
     /// <summary>Mirrors CreateFromInvoiceAsync's service/package resolution, with one

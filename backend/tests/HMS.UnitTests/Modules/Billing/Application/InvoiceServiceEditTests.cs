@@ -1,0 +1,383 @@
+using FluentAssertions;
+using HMS.Modules.ActivityLog.Application;
+using HMS.Modules.ActivityLog.Contracts;
+using HMS.Modules.Billing.Application;
+using HMS.Modules.Billing.Application.Abstractions;
+using HMS.Modules.Billing.Contracts;
+using HMS.Modules.Billing.Domain;
+using HMS.Modules.Laboratory.Application;
+using HMS.Modules.Laboratory.Contracts;
+using HMS.Modules.Masters.Application;
+using HMS.Modules.Patients.Application;
+using HMS.Modules.Patients.Contracts;
+using HMS.Shared.Kernel;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Xunit;
+
+namespace HMS.UnitTests.Modules.Billing.Application;
+
+/// <summary>ADR-193: editing a saved bill.</summary>
+public class InvoiceServiceEditTests
+{
+    private readonly IInvoiceRepository _repository = Substitute.For<IInvoiceRepository>();
+    private readonly IInvoiceRevertRequestRepository _revertRequestRepository = Substitute.For<IInvoiceRevertRequestRepository>();
+    private readonly IPatientService _patientService = Substitute.For<IPatientService>();
+    private readonly IPatientVisitService _patientVisitService = Substitute.For<IPatientVisitService>();
+    private readonly ILabOrderService _labOrderService = Substitute.For<ILabOrderService>();
+    private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
+    private readonly FakeClock _clock = new();
+    private readonly InvoiceService _sut;
+
+    private readonly Guid _patientId = Guid.NewGuid();
+    private readonly Guid _visitId = Guid.NewGuid();
+    private readonly BillingActor _receptionist = new(Guid.NewGuid(), "reception1", IsSuperAdmin: false);
+
+    public InvoiceServiceEditTests()
+    {
+        _sut = new InvoiceService(
+            _repository,
+            Substitute.For<IPaymentRepository>(),
+            Substitute.For<IInvoiceDiscountRequestRepository>(),
+            _revertRequestRepository,
+            Substitute.For<IInvoiceNumberGenerator>(),
+            _patientService,
+            _patientVisitService,
+            _labOrderService,
+            Substitute.For<IDiagnosticTestService>(),
+            Substitute.For<IDiagnosticServiceService>(),
+            Substitute.For<IDiagnosticPackageService>(),
+            Substitute.For<IConsultantService>(),
+            Substitute.For<IDepartmentService>(),
+            Substitute.For<IConsultationTypeService>(),
+            _activityLog,
+            Substitute.For<IBillingSettingsService>(),
+            Substitute.For<ILogger<InvoiceService>>(),
+            _clock);
+
+        GivenVisit(_patientId, _visitId);
+        _labOrderService.GetStartedInvoiceLinesAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Guid>());
+        _labOrderService.SyncFromInvoiceAsync(Arg.Any<CreateLabOrderFromInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Result.Success());
+    }
+
+    private void GivenVisit(Guid patientId, Guid visitId, VisitType visitType = VisitType.OP)
+    {
+        _patientService.GetByIdAsync(patientId, Arg.Any<CancellationToken>()).Returns(Result<PatientResponse>.Success(new PatientResponse()));
+        _patientVisitService.GetByIdAsync(patientId, visitId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitId = visitId, PatientId = patientId, VisitType = visitType }));
+    }
+
+    private static InvoiceLineItemSpec Consultation(string consultantId = "dr-karthikeyan", decimal price = 500m, decimal? unitCost = null) =>
+        new(BillingType.Consultation, "general-medicine", consultantId, null, null, 1, price, 0m, false, null, UnitCost: unitCost);
+
+    private static InvoiceLineItemSpec Injection(decimal price = 150m) =>
+        new(BillingType.Injection, null, "dr-karthikeyan", null, null, 1, price, 0m, false, null);
+
+    private static InvoiceLineItemSpec LabTest(Guid serviceId) =>
+        new(BillingType.Laboratory, null, "dr-karthikeyan", serviceId.ToString(), null, 1, 300m, 0m, false, null);
+
+    /// <summary>A bill made just now for Kavin Murugesan's OP visit.</summary>
+    private Invoice GivenBill(bool paid = false, params InvoiceLineItemSpec[] lines)
+    {
+        var invoice = Invoice.Create("INV-2026-57", _patientId, _visitId, "Kavin Murugesan", "41012", lines.Length > 0 ? lines : [Consultation()], createdBy: null, VisitType.OP);
+        if (paid)
+        {
+            foreach (var line in invoice.Items.ToList())
+            {
+                invoice.MarkItemPaid(line.Id, null);
+            }
+        }
+
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        return invoice;
+    }
+
+    /// <summary>The bill as it is saved — the edit request a form opened on it starts from.</summary>
+    private UpdateInvoiceRequest AsSaved(Invoice invoice) => new()
+    {
+        PatientId = invoice.PatientId,
+        VisitId = invoice.VisitId,
+        PatientName = invoice.PatientName,
+        PatientUhid = invoice.PatientUhid,
+        Items = invoice.Items.Select(Row).ToList(),
+    };
+
+    private static UpdateInvoiceLineItemRequest Row(InvoiceLineItem line) => new()
+    {
+        Id = line.Id,
+        BillingType = line.BillingType,
+        DepartmentId = line.DepartmentId,
+        ConsultantId = line.ConsultantId ?? line.BilledConsultantId,
+        ServiceId = line.ServiceId,
+        PackageId = line.PackageId,
+        Quantity = line.Quantity,
+        UnitPrice = line.UnitPrice,
+    };
+
+    [Fact]
+    public async Task UpdateAsync_OnAnUnpaidBill_ChangesTheConsultantAndPriceAndKeepsTheBillNumber()
+    {
+        var invoice = GivenBill();
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi", UnitPrice = 700m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.InvoiceNumber.Should().Be("INV-2026-57");
+        result.Value.NetAmount.Should().Be(700m);
+        var line = result.Value.Items.Single();
+        line.ConsultantId.Should().Be("dr-ramalakshmi");
+        line.BilledConsultantId.Should().Be("dr-ramalakshmi");
+        await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r => r.Action == ActivityLogActions.Update && r.Description.Contains("Edited invoice INV-2026-57") && r.Description.Contains("₹700")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnUnpaidBill_AddsNewLinesAndRemovesLinesLeftOut()
+    {
+        var invoice = GivenBill(paid: false, Consultation(), Injection());
+        var consultation = invoice.Items.Single(i => i.BillingType == BillingType.Consultation);
+        var request = AsSaved(invoice) with
+        {
+            Items =
+            [
+                Row(consultation),
+                new UpdateInvoiceLineItemRequest { BillingType = BillingType.File, Quantity = 1, UnitPrice = 50m },
+            ],
+        };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Select(i => i.BillingType).Should().BeEquivalentTo([BillingType.Consultation, BillingType.File]);
+        result.Value.NetAmount.Should().Be(550m);
+        invoice.Items.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LeavesALineThatComesBackUnchangedWithItsCost()
+    {
+        var invoice = GivenBill(paid: false, Consultation(unitCost: 300m));
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items, new UpdateInvoiceLineItemRequest { BillingType = BillingType.File, Quantity = 1, UnitPrice = 50m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Single(i => i.BillingType == BillingType.Consultation).UnitCost.Should().Be(300m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_ChangesOnlyTheConsultantAndTheBillStaysPaid()
+    {
+        var invoice = GivenBill(paid: true);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        result.Value.NetAmount.Should().Be(500m);
+        var line = result.Value.Items.Single();
+        line.BilledConsultantId.Should().Be("dr-ramalakshmi");
+        line.ConsultantId.Should().BeNull("a paid line keeps its current consultant cleared (ADR-048)");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_RefusesAnAmountChange()
+    {
+        var invoice = GivenBill(paid: true);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { UnitPrice = 300m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_RefusesRemovingALine()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), Injection());
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0]] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_MovesThePaidBillToAnotherPatientsVisit()
+    {
+        var invoice = GivenBill(paid: true);
+        var otherPatientId = Guid.NewGuid();
+        var otherVisitId = Guid.NewGuid();
+        GivenVisit(otherPatientId, otherVisitId, VisitType.Emergency);
+        var request = AsSaved(invoice) with { PatientId = otherPatientId, VisitId = otherVisitId, PatientName = "mary jebakani", PatientUhid = "41013" };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.PatientId.Should().Be(otherPatientId);
+        result.Value.VisitId.Should().Be(otherVisitId);
+        result.Value.PatientName.Should().Be("Mary Jebakani");
+        result.Value.PatientUhid.Should().Be("41013");
+        invoice.EncounterType.Should().Be(VisitType.Emergency);
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r => r.Description.Contains("moved from Kavin Murugesan (41012) to Mary Jebakani (41013)")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesMovingToAVisitThatIsNotThePatients()
+    {
+        var invoice = GivenBill();
+        var request = AsSaved(invoice) with { VisitId = Guid.NewGuid() };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.InvalidVisit);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesYesterdaysBill()
+    {
+        var invoice = GivenBill();
+        _clock.UtcNow = DateTimeOffset.UtcNow.AddDays(1);
+
+        var result = await _sut.UpdateAsync(invoice.Id, AsSaved(invoice), _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+        result.Error.Should().Contain("Only today's bills");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesABillWithACancellationWaiting()
+    {
+        var invoice = GivenBill();
+        _revertRequestRepository.HasPendingAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, AsSaved(invoice), _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesABillWithADiscount()
+    {
+        var invoice = GivenBill();
+        invoice.ApplyDiscount([(invoice.Items.Single().Id, 100m)], "superadmin", null);
+
+        var result = await _sut.UpdateAsync(invoice.Id, AsSaved(invoice), _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+        result.Error.Should().Contain("discount");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesALineIdThatIsNotOnTheBill()
+    {
+        var invoice = GivenBill();
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { Id = Guid.NewGuid() }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.LineItemNotFound);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithNothingChanged_SavesNothing()
+    {
+        var invoice = GivenBill();
+
+        var result = await _sut.UpdateAsync(invoice.Id, AsSaved(invoice), _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _activityLog.DidNotReceive().LogAsync(Arg.Any<ActivityLogRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesRemovingALabLineWhoseSampleIsCollected()
+    {
+        var invoice = GivenBill(paid: false, Consultation(), LabTest(Guid.NewGuid()));
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([labLine.Id]);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(i => i.Id != labLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.LabAlreadyStarted);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesMovingABillWhoseSampleIsCollected()
+    {
+        var invoice = GivenBill(paid: false, LabTest(Guid.NewGuid()));
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([invoice.Items.Single().Id]);
+        var otherPatientId = Guid.NewGuid();
+        GivenVisit(otherPatientId, otherPatientId);
+        var request = AsSaved(invoice) with { PatientId = otherPatientId, VisitId = otherPatientId, PatientName = "Mary Jebakani", PatientUhid = "41013" };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.LabAlreadyStarted);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithALabLine_UpdatesTheLabOrderFromTheEditedBill()
+    {
+        var serviceId = Guid.NewGuid();
+        var invoice = GivenBill(paid: false, Consultation(), LabTest(serviceId));
+        var consultation = invoice.Items.Single(i => i.BillingType == BillingType.Consultation);
+        var request = AsSaved(invoice);
+        request = request with { Items = [Row(consultation)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _labOrderService.Received(1).SyncFromInvoiceAsync(
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.InvoiceId == invoice.Id && r.Lines.Count == 0),
+            _receptionist.UserId,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAPaidBill_SaysTheAmountsAreLocked()
+    {
+        var invoice = GivenBill(paid: true);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeTrue();
+        result.Value.AmountsLocked.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAVoidedBill_SaysWhyItCantBeEdited()
+    {
+        var invoice = GivenBill();
+        invoice.Void("Billed twice", null);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.Reason.Should().Contain("voided");
+    }
+
+    private sealed class FakeClock : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+}

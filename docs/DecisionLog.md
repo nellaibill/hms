@@ -37,6 +37,35 @@ _To be documented._
 
 ## Decisions
 
+### ADR-193: A bill made today can be edited in place
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+A bill saved with the wrong consultant, for the wrong patient, or with a wrong line could only be put right by cancelling it (a Super Admin approves, ADR-106) and billing again under a new number. The user asked for a way to edit a bill from OPD Billing Entry (`/patients/registration/billing`): consultant, patient, amount and so on. The user's choices were:
+- anyone who can bill may edit;
+- only today's bills;
+- no amount change once the bill is paid;
+- changing the patient moves the bill to another patient.
+
+**Decision**
+- **Which bills.** `PUT api/v1/billing/invoices/{id}` (finance-billing.create) edits a bill in place, and the bill keeps its number. Only the bills a cancellation can be asked for qualify: OP and Emergency counter bills made today (hospital time, ADR-147), not voided or cancelled. A bill with a discount (applied or waiting) or with a cancellation request waiting is left alone, because both are decisions already taken on the bill as it stands. `GET …/{id}/edit-status` says whether a bill can be edited and why not.
+- **Paid bill.** Once anything on the bill is paid, the amounts are locked. Every line must come back billed exactly as before, and only its consultant and department may change. A consultation's new consultant must offer its consultation type. Its stored cost becomes the new consultant's share (ADR-153), so the reports pay the new consultant. `BilledConsultantId` follows the change; `ConsultantId` stays cleared on a paid line (ADR-048).
+- **Unpaid bill.** While nothing is paid, lines can be changed, added and removed. They are checked and priced exactly as a new bill's lines (consultation fee, consultant's types, bedside amount, doctor's charge). A line that comes back unchanged keeps its stored cost; a changed line is costed again from today's Masters. A removed line is soft-deleted, so it drops out of the bill and every report but stays on record. No discount and no payment are taken in an edit.
+- **Moving the bill.** The bill can move to another patient, onto one of that patient's OP or Emergency visits or onto no visit. Its encounter type follows the visit. The new visit gets its OP No if its consultation is now paid (ADR-103). The visit the bill left keeps any OP No it was already given.
+- **Lab and scan lines.** The bill's lab order follows it. Laboratory's `SyncFromInvoiceAsync` moves the order to the new patient and passes on consultant changes. It takes off tests for removed or changed lines, adds tests for new lines, and deletes an order left with no tests. Once the lab has collected a sample for a line, that line can't be changed or removed (its consultant still can), and the bill can't move to another patient.
+- **Audit.** Every edit is written to the Activity Log as an Update, with the bill before and after. For example: "Edited invoice INV-2026-57: moved from Kavin Murugesan (41012) to Mary Jebakani (41013); Consultation consultant Dr. S. Karthikeyan → Dr. M. Ramalakshmi".
+- **Web.**
+  - Edit Bill on the bill card (after saving on OPD Billing Entry, and on the invoice page) opens one dialog. It has a consultant per line, plus Change patient with a visit picker.
+  - On an unpaid bill, the dialog can also change a line's quantity or remove a line. Prices stay as billed, so an edit is never a way round discount approval (ADR-109).
+  - OPD Billing Entry lists the picked patient's bills made today, each with Edit Bill.
+  - The dialog has no adding or swapping of services, though the API takes them. The billing form always takes full payment, so nearly every bill is already paid by the time it's edited.
+
+**Consequences**
+- Changing a bill's consultant doesn't change the visit's consultant, which the OPD queue reads. The bill and reports follow the edit; the visit record doesn't.
+- Lines removed in an edit are soft-deleted rows (`invoice_line_items.is_deleted`). Every reader goes through EF's query filter, so none sees them. `Invoice.Items` and `LabOrder.Items` leave out removed rows in memory too.
+- No database migration. The API, Laboratory module and web change together, and the `@hms/shared` package needs a rebuild.
+
 ### ADR-192: OPD consultation note has no required fields
 **Date:** 2026-12-05
 **Status:** Accepted
