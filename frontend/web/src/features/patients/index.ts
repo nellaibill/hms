@@ -22,3 +22,4 @@ export * from './hooks/usePatientsForReportQuery';
 export * from './hooks/usePatientsQuery';
 export * from './hooks/usePatientVisitsForReportQuery';
 export * from './hooks/usePatientVisitsQuery';
+export * from './visitBilling';

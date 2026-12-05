@@ -1,5 +1,5 @@
 import type { OpdConsultationStatus, OpdPatientListItem } from '@hms/shared';
-import { Eye, Loader2, LogOut, Stethoscope } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Loader2, LogOut, Stethoscope } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { appointmentSortParam, toggleAppointmentSort, type AppointmentSortOrder } from '../appointmentSort';
 import { billingEntryPathForConsult, invoicePathForConsult } from '../consultBillingLinks';
 import { consultationTypeLabel } from '../consultationTypeLabel';
 import { useCancelConsultationMutation } from '../hooks/useCancelConsultationMutation';
@@ -79,12 +80,15 @@ interface OpdPatientListTableProps {
   filters: OpdFilterValues;
   page: number;
   onPageChange: (page: number) => void;
+  /** Appointment Date & Time order — its column heading switches it. */
+  sort: AppointmentSortOrder;
+  onSortChange: (sort: AppointmentSortOrder) => void;
 }
 
 /** OPD Patient List tab — the module's primary view: every OPD consultation queued for the
  * selected date range, with a "Consult"/"View" action per row depending on where the
  * consultation is in its Waiting -> CheckedIn -> InConsultation -> Completed lifecycle. */
-export function OpdPatientListTable({ filters, page, onPageChange }: OpdPatientListTableProps) {
+export function OpdPatientListTable({ filters, page, onPageChange, sort, onSortChange }: OpdPatientListTableProps) {
   const navigate = useNavigate();
   const startConsultation = useStartConsultationMutation();
   const cancelConsultation = useCancelConsultationMutation();
@@ -92,6 +96,7 @@ export function OpdPatientListTable({ filters, page, onPageChange }: OpdPatientL
   const { data, isPending, isPlaceholderData, isError, error } = useOpdPatientListQuery({
     page,
     pageSize: PAGE_SIZE,
+    sort: appointmentSortParam(sort),
     from: toRangeStart(filters.from),
     to: toRangeEnd(filters.to),
     departmentId: filters.departmentId,
@@ -194,7 +199,18 @@ export function OpdPatientListTable({ filters, page, onPageChange }: OpdPatientL
                       <th className="px-4 py-2.5">Consultant</th>
                       <th className="px-4 py-2.5">Consultation Type</th>
                       <th className="px-4 py-2.5">Department</th>
-                      <th className="px-4 py-2.5">Appointment Date &amp; Time</th>
+                      <th className="px-4 py-2.5" aria-sort={sort === 'oldest' ? 'ascending' : 'descending'}>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          title={sort === 'oldest' ? 'Oldest first. Click for newest first.' : 'Newest first. Click for oldest first.'}
+                          onClick={() => onSortChange(toggleAppointmentSort(sort))}
+                        >
+                          Appointment Date &amp; Time
+                          {sort === 'oldest' ? <ArrowUp className="h-3.5 w-3.5" aria-hidden /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden />}
+                          <span className="sr-only">{sort === 'oldest' ? '(oldest first)' : '(newest first)'}</span>
+                        </button>
+                      </th>
                       <th className="px-4 py-2.5">Status</th>
                       <th className="px-4 py-2.5">Payment Status</th>
                       <th className="px-4 py-2.5">Action</th>

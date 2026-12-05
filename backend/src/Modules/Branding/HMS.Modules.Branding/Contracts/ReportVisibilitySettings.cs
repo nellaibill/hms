@@ -24,6 +24,9 @@ public static class AccountsReportKeys
     public const string CancellationRequests = "cancellationRequests";
     public const string DiscountRequests = "discountRequests";
 
+    /// <summary>Cancelled Bills — every approved OP bill cancellation in a period (ADR-188).</summary>
+    public const string CancelledBills = "cancelledBills";
+
     /// <summary>Patient Reports — registrations and visits for a period — moved into Accounts and
     /// Finance from its own sidebar menu (ADR-151).</summary>
     public const string PatientReports = "patientReports";
@@ -35,7 +38,7 @@ public static class AccountsReportKeys
     public const string Pharmacy = "pharmacy";
 
     public static readonly IReadOnlyList<string> All =
-        [RecentBills, AllInvoices, CancellationRequests, DiscountRequests, IncomeExpense, Laboratory, Radiology, Consultant, Pharmacy, PatientReports];
+        [RecentBills, AllInvoices, CancellationRequests, DiscountRequests, CancelledBills, IncomeExpense, Laboratory, Radiology, Consultant, Pharmacy, PatientReports];
 
     public static bool IsValid(string? value) => value is not null && All.Contains(value);
 }

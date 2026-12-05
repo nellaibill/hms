@@ -49,6 +49,18 @@ public class OpdPatientListQuery : PagedRequest
     public OpdConsultationStatus? Status { get; set; }
 }
 
+/// <summary>The OPD Patient List's order, set by OpdPatientListQuery.Sort (docs/ApiStandards.md:
+/// a field name, "-" for descending). Newest appointment first unless the list asks for oldest
+/// first; any other value keeps the newest-first default.</summary>
+public static class OpdPatientListSort
+{
+    public const string AppointmentTimeOldestFirst = "appointmentTime";
+    public const string AppointmentTimeNewestFirst = "-appointmentTime";
+
+    public static bool IsOldestFirst(string? sort) =>
+        string.Equals(sort?.Trim(), AppointmentTimeOldestFirst, StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>One row per consultant, for the OPD Consultation List tab — counts across every
 /// consultation of theirs matching the query's date range/department, broken down by queue
 /// status.</summary>

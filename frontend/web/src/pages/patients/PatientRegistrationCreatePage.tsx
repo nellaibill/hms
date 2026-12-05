@@ -1,4 +1,4 @@
-import type { Allergy, AllergyInput, CreatePatientRequest, Patient, PatientRegistrationCoreUiFormValues, PatientRegistrationUiFormValues } from '@hms/shared';
+import type { Allergy, AllergyInput, CreatePatientRequest, Patient, PatientRegistrationCoreUiFormValues, PatientRegistrationUiFormValues, PatientVisit } from '@hms/shared';
 import { Loader2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/toast-context';
 import { PageBanner } from '@/components/PageBanner';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '../../features/auth/RequirePermission';
 import {
   PatientRegistrationForm,
@@ -18,6 +19,8 @@ import {
   useUploadPatientIdProofMutation,
   useUploadPatientPhotoMutation,
   type StagedDocuments,
+  billingPathAfterVisit,
+  VISIT_BILLING_PERMISSION,
 } from '../../features/patients';
 import { toDisplayError } from '../../features/patients/apiErrorDisplay';
 import {
@@ -118,6 +121,14 @@ export default function PatientRegistrationCreatePage() {
   const createVisitMutation = useCreatePatientVisitMutation();
   const { requirements: fieldRequirements } = usePatientFieldRequirements();
   const { toast } = useToast();
+  const { hasPermission } = useAuth();
+  const canBill = hasPermission(VISIT_BILLING_PERMISSION);
+
+  // Once the first visit is saved, reception goes straight to billing it (ADR-189) — an OP or
+  // Emergency visit, for someone who can bill — else to the new patient's page, as before.
+  function afterVisitPath(patientId: string, visit: PatientVisit): string {
+    return (canBill ? billingPathAfterVisit(patientId, visit) : null) ?? `/patients/registration/${patientId}`;
+  }
 
   // Set once "Save and proceed to Registration" (Medical Information tab) successfully saves
   // the patient — lets a second click of that button (after going back and editing tabs 1-3)
@@ -239,6 +250,7 @@ export default function PatientRegistrationCreatePage() {
       const payload = toRequest(values, documents);
       const payloadJson = JSON.stringify(payload);
       let patientId = savedPatient.id;
+      let visit: PatientVisit;
       try {
         if (payloadJson !== lastSavedPayloadJson) {
           const patient = await updateMutation.mutateAsync({
@@ -249,13 +261,13 @@ export default function PatientRegistrationCreatePage() {
           setLastSavedPayloadJson(payloadJson);
           patientId = patient.id;
         }
-        await createVisitMutation.mutateAsync({ id: patientId, request: toCreatePatientVisitRequest(values.registration) });
+        visit = await createVisitMutation.mutateAsync({ id: patientId, request: toCreatePatientVisitRequest(values.registration) });
       } catch {
         // Surfaced via the existing apiError prop — stay on the form.
         return;
       }
       markSaved();
-      navigate(`/patients/registration/${patientId}`);
+      navigate(afterVisitPath(patientId, visit));
       return;
     }
 
@@ -271,9 +283,9 @@ export default function PatientRegistrationCreatePage() {
       setSavedPatient(patient);
       setLastSavedPayloadJson(JSON.stringify(toRequest(values, documents)));
       uploadStagedDocuments(patient.id, documents);
-      await createVisitMutation.mutateAsync({ id: patient.id, request: toCreatePatientVisitRequest(values.registration) });
+      const visit = await createVisitMutation.mutateAsync({ id: patient.id, request: toCreatePatientVisitRequest(values.registration) });
       markSaved();
-      navigate(`/patients/registration/${patient.id}`);
+      navigate(afterVisitPath(patient.id, visit));
     } catch {
       // Surfaced via the existing apiError prop — stay on the form.
     }

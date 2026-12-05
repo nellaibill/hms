@@ -48,6 +48,7 @@ export type AccountsReportKeyDto =
   | 'allInvoices'
   | 'cancellationRequests'
   | 'discountRequests'
+  | 'cancelledBills'
   | 'incomeExpense'
   | 'laboratory'
   | 'radiology'

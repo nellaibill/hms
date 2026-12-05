@@ -5,6 +5,7 @@ import type {
   ApproveInvoiceRevertRequest,
   BillingApprovalSettings,
   BillingDashboardSummary,
+  CancelledBillResponse,
   CollectionPaymentResponse,
   CreateInvoiceDiscountRequest,
   CreateInvoiceRequest,
@@ -149,6 +150,13 @@ export class BillingApi {
       items: response.data,
       meta: response.meta as PaginationMeta,
     };
+  }
+
+  /** Bills whose cancellation was approved between two instants (to exclusive) — the Cancelled
+   * Bills report (ADR-188). */
+  async getCancelledBills(from: string, to: string): Promise<CancelledBillResponse[]> {
+    const response = await this.client.get<CancelledBillResponse[]>(API_ROUTES.billing.cancelledBills, { query: { from, to } });
+    return response.data;
   }
 
   async getPendingRevertRequestCount(): Promise<number> {

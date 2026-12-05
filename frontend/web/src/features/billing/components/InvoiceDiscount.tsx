@@ -424,7 +424,8 @@ interface PaymentRow {
 function CollectPaymentDialog({ billing, onPaid, onCancel }: { billing: Billing; onPaid: (updated: Billing) => void; onCancel: () => void }) {
   const due = amountDue(billing);
   const mutation = usePayInvoiceMutation();
-  const [rows, setRows] = useState<PaymentRow[]>(due > 0 ? [{ method: '', amount: String(due), referenceNumber: '' }] : []);
+  // The first row starts as Cash, the counter's usual mode; a row added after it starts blank.
+  const [rows, setRows] = useState<PaymentRow[]>(due > 0 ? [{ method: 'Cash', amount: String(due), referenceNumber: '' }] : []);
 
   const total = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const problem =

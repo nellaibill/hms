@@ -195,8 +195,14 @@ internal class PatientVisitRepository : IPatientVisitRepository
 
         var totalCount = await rows.CountAsync(cancellationToken);
 
-        var items = await rows
-            .OrderByDescending(r => r.consultation.AppointmentTime)
+        // Newest appointment first, or oldest first when the list asks (OpdPatientListSort). The
+        // id breaks ties between lines booked at the same moment, so no row shows on two pages.
+        var ordered = OpdPatientListSort.IsOldestFirst(query.Sort)
+            ? rows.OrderBy(r => r.consultation.AppointmentTime)
+            : rows.OrderByDescending(r => r.consultation.AppointmentTime);
+
+        var items = await ordered
+            .ThenBy(r => r.consultation.Id)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(r => new OpdPatientListRow(

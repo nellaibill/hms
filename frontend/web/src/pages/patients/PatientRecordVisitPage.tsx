@@ -7,7 +7,14 @@ import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '../../features/auth/RequirePermission';
-import { RecordVisitForm, useCreatePatientVisitMutation, usePatientQuery } from '../../features/patients';
+import {
+  billingPathAfterVisit,
+  RecordVisitForm,
+  useCreatePatientVisitMutation,
+  usePatientQuery,
+  VISIT_BILLING_PERMISSION,
+  VISIT_TO_BILLING_TOAST_MS,
+} from '../../features/patients';
 import { toDisplayError } from '../../features/patients/apiErrorDisplay';
 import { toRecordVisitRequest } from '../../features/patients/bridging';
 import type { RecordVisitFormValues } from '../../features/patients/recordVisitFormSchema';
@@ -17,8 +24,11 @@ import type { RecordVisitFormValues } from '../../features/patients/recordVisitF
  * Patient Registration wizard's own Registration Details tab: there is no patient to create
  * here, so this page is just that one tab's fields on their own, submitting straight to
  * POST /api/v1/patients/{id}/visits for the patient already loaded by :id. An OP visit then
- * returns to the patient; any other encounter type ("Proceed with admission") continues to IPD's
- * New Admission screen with this patient and the visit's department/consultant pre-filled. */
+ * opens billing for this patient with the new visit chosen (ADR-189); any other encounter type
+ * ("Proceed with admission") continues to IPD's New Admission screen with this patient and the
+ * visit's department/consultant pre-filled. An Emergency visit that isn't admitted is billed too;
+ * without billing rights, or for an IP/Day Care/Observation visit that isn't admitted here, the
+ * page returns to the patient. */
 export default function PatientRecordVisitPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -31,6 +41,7 @@ export default function PatientRecordVisitPage() {
   // Mirrors the New Admission route's own guards (ipd feature, clinical-care view + create). Without
   // them a non-OP visit is still saved, just not followed by the admission screen.
   const canAdmit = hasFeature('ipd') && hasPermission('clinical-care.view') && hasPermission('clinical-care.create');
+  const canBill = hasPermission(VISIT_BILLING_PERMISSION);
 
   // Reached by typing/bookmarking this URL directly for a patient still flagged
   // Patient.requiresDataVerification — PatientSummaryCard's Add Visit button already blocks
@@ -78,6 +89,8 @@ export default function PatientRecordVisitPage() {
         onSuccess: (visit) => {
           const isOp = visit.visitType === 'OP';
           const proceedToAdmission = !isOp && canAdmit;
+          // Straight to billing the visit just added (ADR-189), else back to the patient.
+          const billingPath = !proceedToAdmission && canBill ? billingPathAfterVisit(id as string, visit) : null;
           // Only an Emergency visit is numbered as it's saved — this toast is where reception
           // first sees its IP No. An OP visit gets its OP No once the consultation fee is paid
           // (ADR-103); an IP/Day Care/Observation visit its IP No once the advance on its
@@ -94,6 +107,8 @@ export default function PatientRecordVisitPage() {
                 ? `A new visit was added to UHID ${uhid}.${numberNote}`
                 : `A new visit was added to UHID ${uhid}.${numberNote} Your account can't create IPD admissions — the IPD desk can admit the patient.`,
             variant: 'success',
+            // Shorter when billing opens: it would otherwise sit over Collect Payment.
+            ...(billingPath ? { durationMs: VISIT_TO_BILLING_TOAST_MS } : {}),
           });
           markSaved();
           if (proceedToAdmission) {
@@ -107,7 +122,7 @@ export default function PatientRecordVisitPage() {
             if (visit.visitType === 'Emergency') params.set('admissionType', 'Emergency');
             navigate(`/clinical/ipd/admissions/new?${params.toString()}`);
           } else {
-            navigate(`/patients/registration/${id}`);
+            navigate(billingPath ?? `/patients/registration/${id}`);
           }
         },
       },

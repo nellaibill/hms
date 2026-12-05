@@ -67,6 +67,7 @@ const InvoiceLedgerPage = lazy(() => import('../pages/finance/InvoiceLedgerPage'
 const PharmacyBillsPage = lazy(() => import('../pages/finance/PharmacyBillsPage'));
 const AllInvoicesPage = lazy(() => import('../pages/finance/AllInvoicesPage'));
 const RevertRequestsPage = lazy(() => import('../pages/finance/RevertRequestsPage'));
+const CancelledBillsReportPage = lazy(() => import('../pages/finance/CancelledBillsReportPage'));
 const DiscountRequestsPage = lazy(() => import('../pages/finance/DiscountRequestsPage'));
 const InvoiceDetailPage = lazy(() => import('../pages/finance/InvoiceDetailPage'));
 const InvoiceCreatePage = lazy(() => import('../pages/finance/InvoiceCreatePage'));
@@ -456,6 +457,7 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   opReport: <ProfitReportPage />,
   dayWiseProfit: <DayWiseProfitReportPage />,
   collectionSummary: <CollectionSummaryReportPage />,
+  cancelledBills: <CancelledBillsReportPage />,
   consultant: <ConsultantReportPage />,
   pharmacyBills: <PharmacyBillsPage />,
   pharmacyReport: <PharmacyFinanceReportPage />,
