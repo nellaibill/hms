@@ -347,7 +347,7 @@ export const billingFormSchema = z
     procedure: serviceArraySchema().default([]),
     injection: simpleServiceArraySchema().default([]),
     file: simpleServiceArraySchema().default([]),
-    payments: z.array(paymentSplitSchema).default([{ method: undefined, amount: 0, referenceNumber: '' }]),
+    payments: z.array(paymentSplitSchema).default([{ method: 'Cash', amount: 0, referenceNumber: '' }]),
     discount: billingDiscountSchema.nullable().default(null),
   })
   .superRefine((data, ctx) => {
@@ -464,11 +464,16 @@ export const emptySimpleServiceRow: SimpleServiceBillingRowFormValues = {
   discountApprovedBy: '',
 };
 
+/** An "add another payment" row: no mode until one is picked, so an abandoned extra row is
+ * caught by "Payment mode is required" instead of riding along as Cash. */
 export const emptyPaymentSplit: PaymentSplitFormValues = {
   method: undefined,
   amount: 0,
   referenceNumber: '',
 };
+
+/** The bill's first payment row starts as Cash, the counter's usual mode; it can be changed. */
+export const defaultPaymentSplit: PaymentSplitFormValues = { ...emptyPaymentSplit, method: 'Cash' };
 
 export const defaultBillingFormValues: BillingFormValues = {
   consultation: [{ ...emptyConsultation }],
@@ -480,6 +485,6 @@ export const defaultBillingFormValues: BillingFormValues = {
   // Billing now (ConsultationFileCharges in ConsultationBillingCard.tsx) and only appears once
   // the user explicitly clicks "Add File Billing", not as a pre-populated blank row.
   file: [],
-  payments: [{ ...emptyPaymentSplit }],
+  payments: [{ ...defaultPaymentSplit }],
   discount: null,
 };
