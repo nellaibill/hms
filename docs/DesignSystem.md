@@ -173,7 +173,7 @@ Persistent, page/section-level, non-blocking. Variants: Info / Success / Warning
 
 ## 16. Toast
 
-Transient, corner-anchored (bottom-right desktop / bottom-center mobile), auto-dismiss at 8 seconds minimum for informational toasts (exceeds WCAG 2.2.1's requirement that timing be adjustable — user can also hover/focus to pause the dismiss timer). **Toasts never carry the only copy of a critical/blocking message** — critical events use the Alert or Dialog components instead, since toasts are inherently missable. Announced via an `aria-live="polite"` region (`aria-live="assertive"` only for error toasts). Stack vertically, most-recent on top, max 3 visible with "+N more" overflow.
+Transient, corner-anchored (bottom-right desktop / bottom-center mobile), auto-dismiss at 8 seconds minimum for informational toasts (exceeds WCAG 2.2.1's requirement that timing be adjustable — user can also hover/focus to pause the dismiss timer). **Toasts never carry the only copy of a critical/blocking message** — critical events use the Alert or Dialog components instead, since toasts are inherently missable. Announced via an `aria-live="polite"` region (`aria-live="assertive"` only for error toasts). Stack vertically, most-recent on top, max 3 visible with "+N more" overflow. Hovering or focusing pauses the countdown and leaving resumes the time that was left (at least 1 second), rather than restarting it. **Exception:** the "Visit recorded" toast shown as saving a visit opens billing stays 2 seconds, because it sits over the billing summary's Collect Payment button and the billing page itself shows the visit (`VISIT_TO_BILLING_TOAST_MS`).
 
 ## 17. Dialogs
 

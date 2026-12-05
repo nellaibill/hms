@@ -19,3 +19,8 @@ export function billingPathAfterVisit(patientId: string, visit: Pick<PatientVisi
 /** The permission the billing page needs to save a bill — without it reception stays on the
  * patient, as before (there's nothing they could do on the billing page). */
 export const VISIT_BILLING_PERMISSION = 'finance-billing.create';
+
+/** How long the "Visit recorded" toast stays when saving the visit opens billing: shorter than
+ * the usual 8s (docs/DesignSystem.md §16 exception), since it sits over the billing summary's
+ * Collect Payment button and the billing page already shows the visit. */
+export const VISIT_TO_BILLING_TOAST_MS = 2000;

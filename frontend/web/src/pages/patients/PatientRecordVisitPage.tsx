@@ -7,7 +7,14 @@ import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '../../features/auth/RequirePermission';
-import { billingPathAfterVisit, RecordVisitForm, useCreatePatientVisitMutation, usePatientQuery, VISIT_BILLING_PERMISSION } from '../../features/patients';
+import {
+  billingPathAfterVisit,
+  RecordVisitForm,
+  useCreatePatientVisitMutation,
+  usePatientQuery,
+  VISIT_BILLING_PERMISSION,
+  VISIT_TO_BILLING_TOAST_MS,
+} from '../../features/patients';
 import { toDisplayError } from '../../features/patients/apiErrorDisplay';
 import { toRecordVisitRequest } from '../../features/patients/bridging';
 import type { RecordVisitFormValues } from '../../features/patients/recordVisitFormSchema';
@@ -82,6 +89,8 @@ export default function PatientRecordVisitPage() {
         onSuccess: (visit) => {
           const isOp = visit.visitType === 'OP';
           const proceedToAdmission = !isOp && canAdmit;
+          // Straight to billing the visit just added (ADR-189), else back to the patient.
+          const billingPath = !proceedToAdmission && canBill ? billingPathAfterVisit(id as string, visit) : null;
           // Only an Emergency visit is numbered as it's saved — this toast is where reception
           // first sees its IP No. An OP visit gets its OP No once the consultation fee is paid
           // (ADR-103); an IP/Day Care/Observation visit its IP No once the advance on its
@@ -98,6 +107,8 @@ export default function PatientRecordVisitPage() {
                 ? `A new visit was added to UHID ${uhid}.${numberNote}`
                 : `A new visit was added to UHID ${uhid}.${numberNote} Your account can't create IPD admissions — the IPD desk can admit the patient.`,
             variant: 'success',
+            // Shorter when billing opens: it would otherwise sit over Collect Payment.
+            ...(billingPath ? { durationMs: VISIT_TO_BILLING_TOAST_MS } : {}),
           });
           markSaved();
           if (proceedToAdmission) {
@@ -111,8 +122,6 @@ export default function PatientRecordVisitPage() {
             if (visit.visitType === 'Emergency') params.set('admissionType', 'Emergency');
             navigate(`/clinical/ipd/admissions/new?${params.toString()}`);
           } else {
-            // Straight to billing the visit just added (ADR-189), else back to the patient.
-            const billingPath = canBill ? billingPathAfterVisit(id as string, visit) : null;
             navigate(billingPath ?? `/patients/registration/${id}`);
           }
         },
