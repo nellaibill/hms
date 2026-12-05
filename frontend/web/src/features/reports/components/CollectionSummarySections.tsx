@@ -33,7 +33,8 @@ interface CollectionSummarySectionsProps {
   /** A sub-report of one kind of service (ADR-164): the day-wise table drops its head columns and
    * the head-wise summary is left out, since every row would be the same head. */
   singleHead?: boolean;
-  /** False leaves the consultant summary out: Injection, whose lines have no consultant. */
+  /** False leaves the consultant summary out. Every sub-report shows it now that an injection is
+   * billed under a consultant (ADR-191). */
   showConsultants?: boolean;
   /** False leaves the Consultant Amount column out: Lab, which pays no consultant (ADR-168). */
   showConsultantAmount?: boolean;

@@ -94,9 +94,9 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
   }));
   const [attempted, setAttempted] = useState<ReadonlySet<BillingType>>(new Set());
 
-  // Remembers the last consultant picked in Radiology/Laboratory/Procedure Billing (the three
-  // categories with a per-row Consultant field — Injection has none, Consultation's is locked
-  // to the visit's own department/consultant), so the next row added in any of those three
+  // Remembers the last consultant picked in Radiology/Laboratory/Procedure/Injection Billing
+  // (the categories with a per-row Consultant field — Injection's since ADR-191; Consultation's
+  // is locked to the visit's own department/consultant), so the next row added in any of them
   // starts pre-filled with the same consultant instead of asking reception to reselect them
   // for every line item on the same visit. Plain component state (not part of the RHF form —
   // it's a UI convenience, not billing data) that lives only as long as this BillingStep
@@ -183,7 +183,13 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
             defaultConsultantId={lastConsultantId}
             onConsultantSelected={setLastConsultantId}
           />
-          <InjectionBillingCard expanded={expanded.Injection} onToggle={() => toggleCategory('Injection')} hasError={hasFieldError('Injection')} />
+          <InjectionBillingCard
+            expanded={expanded.Injection}
+            onToggle={() => toggleCategory('Injection')}
+            hasError={hasFieldError('Injection')}
+            defaultConsultantId={lastConsultantId}
+            onConsultantSelected={setLastConsultantId}
+          />
         </div>
         <BillingSummaryCard onSave={onSave} isSaving={isSaving} saveError={saveError} saveErrorDetails={saveErrorDetails} />
       </div>

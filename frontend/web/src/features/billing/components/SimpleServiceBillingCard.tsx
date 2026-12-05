@@ -4,10 +4,11 @@ import type { ReactNode } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/features/patients/components/FormSection';
 import { isSimpleServiceEntryActive } from '../billingActivity';
 import { formatCurrency } from '../billingCalculations';
-import { getServicePrice, isOthersServiceId, othersServiceOption, type BillingService } from '../billingCatalog';
+import { getServicePrice, isOthersServiceId, othersServiceOption, type BillingService, type ServiceConsultant } from '../billingCatalog';
 import { emptySimpleServiceRow, type BillingFormValues, type SimpleServiceBillingCategory } from '../billingValidation';
 import { ChargeDisplay } from './ChargeDisplay';
 import { CollapsibleCard } from './CollapsibleCard';
@@ -30,13 +31,21 @@ interface SimpleServiceBillingCardProps {
    * instead), kept as an override point rather than removed since nothing about the shape
    * changed, only which category still renders through this particular card. */
   serviceFieldLabel?: string;
+  /** Shows a Consultant field on each row, as Radiology Billing has (ADR-191, Injection). Left
+   * out, the rows have no consultant. */
+  consultants?: ServiceConsultant[];
+  /** The last consultant picked in another billing card (see BillingStep) — fills a row's
+   * Consultant once its service is chosen, if it has none yet. */
+  defaultConsultantId?: string;
+  /** Reports a row's consultant the moment it's picked, so BillingStep can remember it. */
+  onConsultantSelected?: (consultantId: string) => void;
 }
 
 /**
  * Shared implementation behind InjectionBillingCard — a stripped-down sibling of
- * ServiceBillingCard for categories with no consultant/doctor involved: a list of
- * Service -> auto-priced charge -> discount rows, no Consultant field at all (per the user's
- * requirement — Injection billing never asks who administered it).
+ * ServiceBillingCard: Service -> auto-priced charge rows, without Radiology/Procedure's rate,
+ * bedside and doctor's-charge fields. Injection rows also pick a Consultant, the way Radiology
+ * rows do (ADR-191; `consultants`).
  */
 export function SimpleServiceBillingCard({
   category,
@@ -49,6 +58,9 @@ export function SimpleServiceBillingCard({
   hasError,
   isLoadingServices = false,
   serviceFieldLabel = 'Service',
+  consultants,
+  defaultConsultantId,
+  onConsultantSelected,
 }: SimpleServiceBillingCardProps) {
   const { control } = useFormContext<BillingFormValues>();
   const { fields, append, remove } = useFieldArray({ control, name: category });
@@ -89,6 +101,9 @@ export function SimpleServiceBillingCard({
           isLast={index === fields.length - 1}
           isLoadingServices={isLoadingServices}
           serviceFieldLabel={serviceFieldLabel}
+          consultants={consultants}
+          defaultConsultantId={defaultConsultantId}
+          onConsultantSelected={onConsultantSelected}
         />
       ))}
     </CollapsibleCard>
@@ -104,6 +119,9 @@ interface SimpleServiceBillingRowProps {
   isLast: boolean;
   isLoadingServices: boolean;
   serviceFieldLabel: string;
+  consultants?: ServiceConsultant[];
+  defaultConsultantId?: string;
+  onConsultantSelected?: (consultantId: string) => void;
 }
 
 function SimpleServiceBillingRow({
@@ -115,11 +133,15 @@ function SimpleServiceBillingRow({
   isLast,
   isLoadingServices,
   serviceFieldLabel,
+  consultants,
+  defaultConsultantId,
+  onConsultantSelected,
 }: SimpleServiceBillingRowProps) {
   const {
     control,
     setValue,
     watch,
+    getValues,
     formState: { errors },
   } = useFormContext<BillingFormValues>();
   const basePath = `${category}.${index}` as const;
@@ -149,6 +171,16 @@ function SimpleServiceBillingRow({
     // `services`/`basePath` are stable per row instance — only the selected service should recompute the price.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId, services, setValue]);
+
+  useEffect(() => {
+    // As in ServiceBillingCard: fills an empty Consultant with the remembered one (the visit's
+    // doctor, or the last consultant picked) once a service is chosen — never on a blank row,
+    // which a consultant alone would mark as in use — and never over one already picked.
+    if (consultants && serviceId && defaultConsultantId && !getValues(`${basePath}.consultantId`)) {
+      setValue(`${basePath}.consultantId`, defaultConsultantId, { shouldValidate: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId]);
 
   const serviceOptions = [
     ...services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name })),
@@ -182,6 +214,39 @@ function SimpleServiceBillingRow({
             )}
           />
         </Field>
+        {consultants && (
+          <Field
+            label="Consultant"
+            htmlFor={`${basePath}-consultant`}
+            error={rowErrors?.consultantId?.message}
+            className="flex min-w-[200px] flex-1 flex-col gap-1"
+          >
+            <Controller
+              name={`${basePath}.consultantId`}
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={field.value || undefined}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    onConsultantSelected?.(value);
+                  }}
+                >
+                  <SelectTrigger id={`${basePath}-consultant`} aria-label="Consultant">
+                    <SelectValue placeholder="Select consultant" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {consultants.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </Field>
+        )}
         {!isOthers && <ChargeDisplay id={`${basePath}-charge`} amount={charge} />}
         {showRemove && (
           <Button
@@ -196,7 +261,7 @@ function SimpleServiceBillingRow({
           </Button>
         )}
       </div>
-      {/* No doctor on an injection: its whole cost is the hospital's running cost. */}
+      {/* An "Others" injection takes no doctor's charge: its whole cost is the hospital's running cost. */}
       {isOthers && <OthersItemFields basePath={basePath} withDoctorCharge={false} />}
     </div>
   );

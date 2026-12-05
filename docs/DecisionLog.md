@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-191: Injection Billing asks for the consultant, as Radiology Billing does
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's Injection Billing rows had no Consultant field: the card was built on the rule that injection billing never asks who gave it, and an injection line went to the server with no consultant. Radiology, Laboratory and Procedure rows each name one. The user asked for a Consultant field on injection rows like Radiology Billing's.
+
+**Decision**
+- Each Injection Billing row has a required Consultant dropdown next to Service, the same control and message as Radiology's ("Consultant is required"). It is filled with the remembered consultant once a service is picked: the visit's doctor, or the last consultant picked in Radiology, Laboratory, Procedure or Injection. Picking one in an injection row is remembered for the next row too. A row with only a consultant counts as in use and asks for a service.
+- The shared row (`SimpleServiceBillingCard`) shows the field only when given `consultants`, so File Charges, the card's other user, stays without one. The row schema has `consultantId` for both, and only the injection array requires it.
+- The line is saved with that `consultantId` (so `BilledConsultantId` too). The server already accepted a consultant on any line, so there is no API or database change.
+- The consultant is who the injection is billed under, as a scan's consultant is the referring doctor. **Payouts don't change.** An injection still pays its billed consultant no share (ADR-166). Its doctor's share (ADR-172, Intra-articular ₹1,000) still shows on the Collection Summary's "Injection doctor" row and as its OP Report Consultant Cost (ADR-183).
+- The Injection sub-reports of OP Report, Profit Report, Day-wise Profit and Collection Summary now show the Consultant column, filter and consultant summary, as Radiology's do. Injection lines billed before this read "No consultant". Consultant logins now see the injection lines billed under them, as they see their scans.
+
+**Consequences**
+- Web only. The printed bill and bill detail now name the injection's consultant under the service, as they do for a scan.
+- If the hospital wants an injection's doctor's share paid to the consultant picked here instead of the "Injection doctor" row, that is a separate change to the reports.
+- Not browser-verified. Type and lint checks pass.
+
 ### ADR-190: New patients' address starts on Tamil Nadu / Tirunelveli
 **Date:** 2026-12-05
 **Status:** Accepted

@@ -14,8 +14,9 @@ public enum BillingType
     Laboratory,
     Procedure,
 
-    /// <summary>Injections administered during a visit — no consultant/doctor involved, just a
-    /// priced service (see Masters' DiagnosticTestServiceType.Injection).</summary>
+    /// <summary>Injections administered during a visit — a priced service (see Masters'
+    /// DiagnosticTestServiceType.Injection), billed under a consultant as a scan is (ADR-191;
+    /// lines billed before that have none). The consultant gets no share of it.</summary>
     Injection,
 
     /// <summary>File/documentation charges (General Blue File, ANC File…) — no consultant/

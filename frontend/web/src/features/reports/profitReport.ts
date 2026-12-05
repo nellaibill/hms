@@ -34,7 +34,7 @@ export interface ProfitReportRow {
   serviceLabel: string;
   departmentId?: string;
   /** Set whenever the underlying line item had a consultant at billing time — every billing
-   * type except Injection/File (no doctor involved there). Sourced from `billedConsultantId`,
+   * type except File, and Injection before ADR-191. Sourced from `billedConsultantId`,
    * not `consultantId` (see InvoiceLineItemResponse.billedConsultantId's own doc comment), so
    * this stays populated even after the line item is paid. */
   billedConsultantId?: string;
@@ -132,7 +132,8 @@ export interface OpSubReport {
   hideCost?: boolean;
   /** Only consultation lines carry a department. */
   showDepartment: boolean;
-  /** Injection lines have no consultant. */
+  /** The Consultant column and filter. Every sub-report has them now that an injection is billed
+   * under a consultant (ADR-191); an older injection line reads "No consultant". */
   showConsultant: boolean;
   /** Collection Summary leaves its Consultant Amount out: Lab pays no consultant anything
    * (ADR-168), so the column would only ever read ₹0. */
@@ -199,7 +200,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     showCostSplit: true,
     hideCost: true,
     showDepartment: false,
-    showConsultant: false,
+    showConsultant: true,
   },
 };
 
@@ -217,8 +218,9 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
 
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
  * cost is the hospital's running cost (and, for a scan, the reporting doctor's share), and
- * Injection and File (ADR-166), which are billed without a consultant and whose cost is the
- * hospital's running cost (and, for an injection, the doctor's share that gives it, ADR-172).
+ * Injection and File (ADR-166), whose cost is the hospital's running cost (and, for an
+ * injection, the doctor's share that gives it, ADR-172). An injection's billed consultant
+ * (ADR-191) gets no share of it, as a scan's doesn't.
  * Every other billing type keeps its cost as the consultant's share. */
 const NO_CONSULTANT_SHARE: readonly string[] = ['Laboratory', 'Radiology', 'Injection', 'File'];
 

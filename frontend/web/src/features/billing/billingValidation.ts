@@ -148,15 +148,18 @@ export const serviceBillingSchema = z
   });
 
 /**
- * Injection/File rows — same shape as serviceBillingSchema minus consultantId: neither category
- * involves a doctor/consultant, just a priced service picked off the shared DiagnosticTest
- * catalog (Masters' DiagnosticTestServiceType.Injection/File).
+ * Injection/File rows — a priced service picked off the shared DiagnosticTest catalog (Masters'
+ * DiagnosticTestServiceType.Injection/File), without Radiology/Procedure's rate, bedside and
+ * doctor's-charge fields. An injection row names its consultant, as a Radiology row does
+ * (ADR-191; required by simpleServiceArraySchema for injections); a file row never has one.
  */
 export const simpleServiceBillingSchema = z
   .object({
     serviceId: z.string().default(''),
-    /** ADR-162: an "Others - Specify" injection's name and running cost (it has no doctor). */
+    /** ADR-162: an "Others - Specify" injection's name and running cost (it has no doctor's charge). */
     ...othersFields,
+    /** Injection only (ADR-191): the consultant the injection is billed under; '' on a file row. */
+    consultantId: z.string().default(''),
     charge: z.number().min(0).default(0),
     quantity: z.number().int().min(1).default(1),
     discount: z.number().min(0).default(0),
@@ -247,11 +250,15 @@ function serviceArraySchema() {
 }
 
 /** Injection/File array — same duplicate-service check as serviceArraySchema, keyed off the
- * same serviceId field (these rows just lack consultantId). */
-function simpleServiceArraySchema() {
+ * same serviceId field. With `requireConsultant` (Injection, ADR-191) each row in use needs a
+ * consultant, as a Radiology row does. */
+function simpleServiceArraySchema({ requireConsultant = false }: { requireConsultant?: boolean } = {}) {
   return z.array(simpleServiceBillingSchema).superRefine((rows, ctx) => {
     const firstIndexById = new Map<string, number>();
     rows.forEach((row, index) => {
+      if (requireConsultant && isSimpleServiceEntryActive(row) && !row.consultantId) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'consultantId'], message: 'Consultant is required' });
+      }
       // ADR-162: several "Others - Specify" rows are different items, not a repeat.
       if (!row.serviceId || isOthersServiceId(row.serviceId)) return;
       if (!firstIndexById.has(row.serviceId)) {
@@ -345,7 +352,7 @@ export const billingFormSchema = z
     radiology: serviceArraySchema().default([]),
     laboratory: laboratoryArraySchema().default([]),
     procedure: serviceArraySchema().default([]),
-    injection: simpleServiceArraySchema().default([]),
+    injection: simpleServiceArraySchema({ requireConsultant: true }).default([]),
     file: simpleServiceArraySchema().default([]),
     payments: z.array(paymentSplitSchema).default([{ method: 'Cash', amount: 0, referenceNumber: '' }]),
     discount: billingDiscountSchema.nullable().default(null),
@@ -409,7 +416,8 @@ export type PaymentSplitFormValues = z.infer<typeof paymentSplitSchema>;
 export type BillingDiscountFormValues = z.infer<typeof billingDiscountSchema>;
 /** Radiology/Procedure only now — Laboratory forked off to its own schema/row shape above. */
 export type ServiceBillingCategory = 'radiology' | 'procedure';
-/** Injection/File — same row shape as each other, minus consultantId (see simpleServiceBillingSchema). */
+/** Injection/File — same row shape as each other (see simpleServiceBillingSchema); only an
+ * injection row fills in consultantId. */
 export type SimpleServiceBillingCategory = 'injection' | 'file';
 
 export const emptyConsultation: ConsultationBillingFormValues = {
@@ -457,6 +465,7 @@ export const emptySimpleServiceRow: SimpleServiceBillingRowFormValues = {
   serviceId: '',
   customName: '',
   runningCost: null,
+  consultantId: '',
   charge: 0,
   quantity: 1,
   discount: 0,
