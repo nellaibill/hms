@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-195: Laboratory Billing picks a test or a package from one list
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+Each Laboratory Billing row had a Test Type switch (Individual / Packages) above its picker, and the picker listed only the chosen kind. Receptionists found it confusing: they didn't know which to choose first, and a package was invisible while Individual was on. The user asked to remove the switch and list tests and packages together in one dropdown.
+
+**Decision**
+- `LaboratoryBillingCard` has no Test Type switch. Its "Test Name / Package Name" picker lists every active lab test, then every active package. Tests come in name order, as `useDiagnosticServices` sorts them, and packages in name order, as the packages query asks for them.
+- A package reads "ANC Profile (Package) — ₹4,000", so it can be told apart from a test of the same name. Typing "package" in the search lists every package, and "test" every test.
+- The placeholder reads "Select a test or package" and the search box "Search tests and packages…".
+- Picking still records the kind through the `svc:`/`pkg:` option value, so a row can switch from a test to a package and back. The price follows the pick. A row that already holds a package shows it selected.
+
+**Consequences**
+- Frontend only. No API or form change: rows keep `itemType` and `itemId`.
+
 ### ADR-194: Reports filter on several billing types at once, and a consultation's Service reads "Regular" or "Priority"
 **Date:** 2026-12-05
 **Status:** Accepted (amends ADR-127, ADR-126)
