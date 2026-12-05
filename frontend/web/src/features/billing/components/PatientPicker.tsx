@@ -61,7 +61,8 @@ function BillingStatusBadge({ status }: { status: OpdVisitPaymentStatusDisplay }
  * Consultant/Appointment Time/Billing Status come from the patient's most recent visit (see
  * Patient.lastVisit* — populated because both queries below pass includeLastVisit: true), so
  * reception can tell at a glance which visit they're about to bill, and whether it's paid,
- * without opening it first. */
+ * without opening it first. The Action (Select) column comes first, so the button stays in view
+ * at the row's start however wide the other columns make the table. */
 function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (patient: Patient) => void }) {
   const { getStatus } = useVisitPaymentStatusesQuery(items.filter((patient) => patient.lastVisitId).map((patient) => patient.id));
   return (
@@ -70,6 +71,7 @@ function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (
         <table className="w-full text-sm">
           <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
             <tr>
+              <th className="px-4 py-2">Action</th>
               <th className="px-4 py-2">Patient</th>
               <th className="px-4 py-2">Age / Gender</th>
               <th className="px-4 py-2">UHID</th>
@@ -78,12 +80,16 @@ function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (
               <th className="px-4 py-2">Department</th>
               <th className="px-4 py-2">Appointment Time</th>
               <th className="px-4 py-2">Billing Status</th>
-              <th className="px-4 py-2 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {items.map((patient, index) => (
               <tr key={patient.id} className={cn('hover:bg-accent/60', index % 2 === 1 && 'bg-muted/40')}>
+                <td className="px-4 py-2.5">
+                  <Button size="sm" onClick={() => onSelect(patient)}>
+                    Select
+                  </Button>
+                </td>
                 <td className="whitespace-nowrap px-4 py-2.5">
                   <PatientNameLink patientId={patient.id}>
                     {patient.title} {patient.firstName} {patient.lastName}
@@ -103,11 +109,6 @@ function PatientPickerTable({ items, onSelect }: { items: Patient[]; onSelect: (
                 <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{formatAppointmentTime(patient.lastVisitAppointmentTime)}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
                   {patient.lastVisitId ? <BillingStatusBadge status={getStatus(patient.id, patient.lastVisitId)} /> : '—'}
-                </td>
-                <td className="px-4 py-2.5 text-right">
-                  <Button size="sm" onClick={() => onSelect(patient)}>
-                    Select
-                  </Button>
                 </td>
               </tr>
             ))}
