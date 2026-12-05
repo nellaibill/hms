@@ -26,7 +26,8 @@ export interface CollectionReportRow {
   hospitalAmount: number | null;
   /** The doctor's part of a scan (ADR-167) or injection (ADR-172) payment: all of `amount` is the
    * doctor's, shown on the "Scan doctor" or "Injection doctor" row rather than under the billed
-   * consultant (for a scan usually the referring one; an injection has none). */
+   * consultant (for a scan usually the referring one; for an injection, ADR-191, the one picked
+   * at billing, or none on an older line). */
   performingDoctor?: PerformingDoctor;
 }
 
@@ -88,7 +89,7 @@ export function getCollectionRows(payments: CollectionPayment[]): CollectionRepo
     const performingDoctor: PerformingDoctor | undefined =
       item.billingType === 'Radiology' ? 'scan' : item.billingType === 'Injection' ? 'injection' : undefined;
     // ADR-167/172: a scan's or an injection's doctor's share is the doctor's, as on OP Report
-    // (ADR-166), but not the billed consultant's (ADR-141; an injection has none) — so it becomes
+    // (ADR-166), but not the billed consultant's (ADR-141/191) — so it becomes
     // its own row, on the "Scan doctor" or "Injection doctor" line, and the rest stays the
     // hospital's under the billed consultant. A scan's split is unknown until it is costed; an
     // injection with no cost set is all the hospital's (ADR-166), as below.

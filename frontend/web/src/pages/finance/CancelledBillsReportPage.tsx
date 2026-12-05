@@ -51,7 +51,7 @@ function formatDate(iso: string | null | undefined): string {
   return formatReportDateFromIso(iso ?? undefined) || '—';
 }
 
-/** The bill's doctors, each by name — "—" for a bill with no consultant (an injection, say). */
+/** The bill's doctors, each by name — "—" for a bill with no consultant (a file-only bill, say). */
 function doctorLabel(bill: CancelledBillResponse): string {
   return bill.consultantIds.length === 0 ? '—' : bill.consultantIds.map((id) => resolveRecordLabel('consultant', id)).join(', ');
 }

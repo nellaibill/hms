@@ -5,10 +5,9 @@ using HMS.Shared.Kernel;
 namespace HMS.Modules.OpdConsultation.Application.Validators;
 
 /// <summary>
-/// Format checks only — no required fields here, since this same request shape backs both
-/// SaveDraft (nothing required) and Complete (PresentingComplaints/HeightCm/WeightKg required,
-/// enforced by OpdConsultationService.CompleteAsync directly — see that method's own comment on
-/// why a second FluentValidation validator for this same request type would collide in DI).
+/// Format checks only — no required fields here. This same request shape backs both SaveDraft
+/// and Complete, and neither requires any field (Complete's PresentingComplaints/HeightCm/WeightKg
+/// requirement was removed by ADR-192).
 /// </summary>
 internal class SaveOpdConsultationRequestValidator : AbstractValidator<SaveOpdConsultationRequest>
 {

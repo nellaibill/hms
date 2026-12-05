@@ -182,16 +182,22 @@ public class OpdConsultationServiceTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WithoutRequiredFields_ReturnsMissingRequiredFields()
+    public async Task CompleteAsync_WithNothingFilledIn_Completes()
     {
+        // ADR-192: no field is required to complete — not presenting complaints, height or weight.
         var consultationId = Guid.NewGuid();
         var note = OpdConsultationNote.Create(consultationId, Guid.NewGuid(), Guid.NewGuid(), createdBy: null);
         _repository.GetByConsultationIdAsync(consultationId, Arg.Any<CancellationToken>()).Returns(note);
+        _opdQueryService.TransitionAsync(consultationId, "complete", Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<VisitConsultationResponse>.Success(new VisitConsultationResponse()));
 
         var result = await _sut.CompleteAsync(consultationId, new SaveOpdConsultationRequest(), actorId: null, CancellationToken.None);
 
-        result.IsSuccess.Should().BeFalse();
-        result.ErrorCode.Should().Be(OpdConsultationErrorCodes.MissingRequiredFieldsForCompletion);
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Status.Should().Be(OpdConsultationNoteStatus.Completed);
+        result.Value!.PresentingComplaints.Should().BeNull();
+        result.Value!.HeightCm.Should().BeNull();
+        result.Value!.WeightKg.Should().BeNull();
     }
 
     [Fact]
@@ -210,7 +216,7 @@ public class OpdConsultationServiceTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WithRequiredFields_CompletesAndTransitionsTheOwningConsultation()
+    public async Task CompleteAsync_WithANote_CompletesAndTransitionsTheOwningConsultation()
     {
         var consultationId = Guid.NewGuid();
         var note = OpdConsultationNote.Create(consultationId, Guid.NewGuid(), Guid.NewGuid(), createdBy: null);

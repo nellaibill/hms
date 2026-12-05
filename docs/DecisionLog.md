@@ -37,6 +37,42 @@ _To be documented._
 
 ## Decisions
 
+### ADR-192: OPD consultation note has no required fields
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+On the OPD consultation page (`/clinical/opd/consultations/:id`), Save Draft needed nothing, but Complete Consultation refused a note without Presenting Complaints, Height and Weight. Those three fields were marked with a red `*`. The rule was checked in the web form (`completeOpdConsultationSchema`) and again on the server (`OpdConsultationService.CompleteAsync`, error `OPD_CONSULTATION.MISSING_REQUIRED_FIELDS`). The user asked for the mandatory fields to be removed.
+
+**Decision**
+- No field on the note is required to complete it. The three `*` markers are gone.
+- Complete Consultation checks the same formats and ranges as Save Draft, with one schema (`saveOpdConsultationSchema`). For example, height and weight must still be above 0 when entered.
+- The server no longer checks the three fields on Complete. Its format rules (`SaveOpdConsultationRequestValidator`) are unchanged. `completeOpdConsultationSchema` and the `MissingRequiredFieldsForCompletion` error code are removed.
+- Rules inside a list entry stay. A medicine still needs a drug name, and a diagnosis still needs a diagnosis picked.
+
+**Consequences**
+- A doctor can complete a consultation with an empty note. The printout and PDF show "—" for a field left empty, as they already did for the optional ones. The BMI shows only when both height and weight are entered, as before.
+- No database change. Web and API change together: an older web build still asks for the three fields, and an older API still refuses them.
+
+### ADR-191: Injection Billing asks for the consultant, as Radiology Billing does
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's Injection Billing rows had no Consultant field: the card was built on the rule that injection billing never asks who gave it, and an injection line went to the server with no consultant. Radiology, Laboratory and Procedure rows each name one. The user asked for a Consultant field on injection rows like Radiology Billing's.
+
+**Decision**
+- Each Injection Billing row has a required Consultant dropdown next to Service, the same control and message as Radiology's ("Consultant is required"). It is filled with the remembered consultant once a service is picked: the visit's doctor, or the last consultant picked in Radiology, Laboratory, Procedure or Injection. Picking one in an injection row is remembered for the next row too. A row with only a consultant counts as in use and asks for a service.
+- The shared row (`SimpleServiceBillingCard`) shows the field only when given `consultants`, so File Charges, the card's other user, stays without one. The row schema has `consultantId` for both, and only the injection array requires it.
+- The line is saved with that `consultantId` (so `BilledConsultantId` too). The server already accepted a consultant on any line, so there is no API or database change.
+- The consultant is who the injection is billed under, as a scan's consultant is the referring doctor. **Payouts don't change.** An injection still pays its billed consultant no share (ADR-166). Its doctor's share (ADR-172, Intra-articular ₹1,000) still shows on the Collection Summary's "Injection doctor" row and as its OP Report Consultant Cost (ADR-183).
+- The Injection sub-reports of OP Report, Profit Report, Day-wise Profit and Collection Summary now show the Consultant column, filter and consultant summary, as Radiology's do. Injection lines billed before this read "No consultant". Consultant logins now see the injection lines billed under them, as they see their scans.
+
+**Consequences**
+- Web only. The printed bill and bill detail now name the injection's consultant under the service, as they do for a scan.
+- If the hospital wants an injection's doctor's share paid to the consultant picked here instead of the "Injection doctor" row, that is a separate change to the reports.
+- Not browser-verified. Type and lint checks pass.
+
 ### ADR-190: New patients' address starts on Tamil Nadu / Tirunelveli
 **Date:** 2026-12-05
 **Status:** Accepted
