@@ -41,6 +41,9 @@ internal class DiagnosticServiceConfiguration : IEntityTypeConfiguration<Diagnos
         builder.Property(d => d.SampleType).HasColumnName("sample_type").HasMaxLength(30);
         builder.Property(d => d.SortOrder).HasColumnName("sort_order");
 
+        // ADR-196: Radiology Billing asks this service's quantity.
+        builder.Property(d => d.QuantityAtBilling).HasColumnName("quantity_at_billing").IsRequired().HasDefaultValue(false);
+
         builder.Property(d => d.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(d => d.CreatedBy).HasColumnName("created_by");
         builder.Property(d => d.UpdatedAt).HasColumnName("updated_at");

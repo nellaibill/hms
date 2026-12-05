@@ -6,7 +6,7 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { useMasterOptionsQuery } from '@/features/masters';
-import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
 import type { Billing, BillingItem } from '../types';
 import { useIsRevertPending } from '../hooks/useInvoiceRevert';
 import { EditBillButton } from './EditBillDialog';
@@ -119,11 +119,12 @@ export function InvoiceDetailCard({
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium text-foreground">
                       {item.billingType} — {serviceLabel}
+                      {quantitySuffix(item)}
                     </span>
                     {consultantName !== '—' && <span className="text-xs text-muted-foreground">{consultantName}</span>}
                     {item.discount > 0 && (
                       <span className="text-xs text-muted-foreground">
-                        {formatCurrency(item.unitPrice)} − {formatCurrency(item.discount)} discount
+                        {formatCurrency(item.quantity * item.unitPrice)} − {formatCurrency(item.discount)} discount
                         {item.discountApprovedBy ? ` (approved by ${item.discountApprovedBy})` : ''}
                       </span>
                     )}

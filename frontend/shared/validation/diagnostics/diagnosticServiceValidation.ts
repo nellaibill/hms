@@ -44,6 +44,8 @@ const diagnosticServiceCommonSchema = {
   // ADR-154 — where it's listed. The sample is a lab test's only; '' for none.
   sampleType: z.enum(DIAGNOSTIC_SAMPLE_TYPES).or(z.literal('')).default(''),
   sortOrder: listOrderSchema,
+  // ADR-196 — Radiology only: Radiology Billing asks how many are billed.
+  quantityAtBilling: z.boolean().default(false),
 };
 
 function providerRequiredWhenOutsourced(

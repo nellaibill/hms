@@ -13,6 +13,7 @@ import {
   describeBillingItem,
   formatCurrency,
   isFormDiscountStale,
+  quantitySuffix,
   summarizeBilling,
   toBillingItems,
   toDiscountableLines,
@@ -169,9 +170,10 @@ export function BillingSummaryCard({ onSave, isSaving, saveError, saveErrorDetai
                 <div key={item.id} className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">
                     {item.billingType} — {serviceLabel}
+                    {quantitySuffix(item)}
                   </span>
                   <span className="flex shrink-0 flex-col items-end">
-                    <span className="font-medium text-foreground">{formatCurrency(item.unitPrice)}</span>
+                    <span className="font-medium text-foreground">{formatCurrency(item.quantity * item.unitPrice)}</span>
                     {item.discount > 0 && <span className="text-xs text-destructive">− {formatCurrency(item.discount)}</span>}
                   </span>
                 </div>

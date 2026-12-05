@@ -14,6 +14,8 @@ export interface BillingServiceOption {
   bedsidePrice?: number | null;
   /** Radiology only: the doctor's part of bedsidePrice (ADR-144) — the rest is the hospital's. */
   bedsideDoctorCharge?: number | null;
+  /** Radiology only (ADR-196): Radiology Billing asks how many are billed. */
+  quantityAtBilling?: boolean;
 }
 
 /** Walks every page at the server's maximum page size (PagedRequest.MaxPageSize = 100) rather
@@ -89,6 +91,7 @@ export function useDiagnosticServices(serviceType: DiagnosticServiceType): { ser
           rateOptions: (service.rateOptions ?? []).map((option) => ({ id: option.id ?? '', name: option.name, price: option.price })).filter((option) => option.id),
           bedsidePrice: service.bedsidePrice ?? null,
           bedsideDoctorCharge: service.bedsideDoctorCharge ?? null,
+          quantityAtBilling: service.quantityAtBilling ?? false,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [data],
