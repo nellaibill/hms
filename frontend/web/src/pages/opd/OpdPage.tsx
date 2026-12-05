@@ -18,6 +18,8 @@ import {
   OpdPatientListTable,
   OpdProceduresListTable,
   OpdScheduledVisitsTable,
+  DEFAULT_APPOINTMENT_SORT,
+  appointmentSortParam,
   consultationTypeLabel,
   defaultScheduledVisitsRange,
   effectiveScheduledRange,
@@ -28,6 +30,7 @@ import {
   toRangeEnd,
   toRangeStart,
   todayIsoDate,
+  type AppointmentSortOrder,
   type OpdFilterValues,
   type OpdTab,
 } from '@/features/opd';
@@ -56,6 +59,9 @@ export default function OpdPage() {
   // yesterday–today range every other tab shares through `filters`.
   const [scheduledRange, setScheduledRange] = useState(defaultScheduledVisitsRange);
   const [page, setPage] = useState(1);
+  // Patient List's Appointment Date & Time order; kept here so it outlasts a tab switch and the
+  // export follows it.
+  const [patientSort, setPatientSort] = useState<AppointmentSortOrder>(DEFAULT_APPOINTMENT_SORT);
   // A consultant's own Discount Approvals tab (ADR-111) — its badge counts the ones waiting.
   const { data: pendingDiscountCount = 0 } = useMyPendingDiscountApprovalCountQuery(Boolean(scopedConsultantId));
   // The header's Tasks menu links a consultant here with ?tab=discounts. The parameter is dropped
@@ -153,6 +159,11 @@ export default function OpdPage() {
     setPage(1);
   }
 
+  function handlePatientSortChange(next: AppointmentSortOrder) {
+    setPatientSort(next);
+    setPage(1);
+  }
+
   function handleRefresh() {
     // The Admissions tab reuses IPD's own admissions query (key prefix ['ipd', 'admissions']),
     // shared with the IPD module's own Admissions List page — every other tab's query key is
@@ -178,6 +189,7 @@ export default function OpdPage() {
         const result = await opdApi.getPatientList({
           page: 1,
           pageSize: EXPORT_PAGE_SIZE,
+          sort: appointmentSortParam(patientSort),
           from: commonFrom,
           to: commonTo,
           departmentId: filters.departmentId,
@@ -440,7 +452,7 @@ export default function OpdPage() {
           </TabsList>
 
           <TabsContent value="patients">
-            <OpdPatientListTable filters={queryFilters} page={page} onPageChange={setPage} />
+            <OpdPatientListTable filters={queryFilters} page={page} onPageChange={setPage} sort={patientSort} onSortChange={handlePatientSortChange} />
           </TabsContent>
 
           <TabsContent value="consultations">
