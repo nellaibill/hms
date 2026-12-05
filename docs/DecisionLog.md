@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-190: New patients' address starts on Tamil Nadu / Tirunelveli
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+On New Patient Registration's Contact Information tab, State and District started blank, so reception picked Tamil Nadu and Tirunelveli for nearly every patient. The user asked for those as the defaults.
+
+**Decision**
+- When the Contact Information tab first opens, State is set to the record named "Tamil Nadu" and District to "Tirunelveli" in that state. It waits for that tab because a tab's fields only exist while it's open, and `resetField` ignores a field that doesn't. Both are looked up by name (`defaultAddressRegion.ts`), because the fields hold Masters record ids, which differ from hospital to hospital. The lookup reuses the lists the State and District pickers already load, so it makes no extra calls.
+- They are set once, only into fields that are still empty, and as the fields' defaults (`resetField`), so an untouched form doesn't count as edited and raises no unsaved-changes prompt. Both can still be changed. A name that isn't in the lists leaves the field blank.
+- Only New Patient Registration is affected. Edit Patient keeps the saved address.
+
+**Consequences**
+- Web only. The names are constants and apply to every hospital. A hospital elsewhere would need them made a setting, for example from the hospital's own address.
+- Not browser-verified. Type and lint checks pass, and both names exist in the local lhs Masters.
+
 ### ADR-189: Adding a visit goes straight to billing that visit
 **Date:** 2026-12-05
 **Status:** Accepted
