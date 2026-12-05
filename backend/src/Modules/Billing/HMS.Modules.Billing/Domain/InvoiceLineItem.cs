@@ -180,17 +180,92 @@ internal class InvoiceLineItem : Entity
             discountApproved,
             string.IsNullOrWhiteSpace(discountApprovedBy) ? null : discountApprovedBy.Trim(),
             createdBy);
-        item.RateOptionId = rateOptionId;
-        item.RateOptionName = string.IsNullOrWhiteSpace(rateOptionName) ? null : rateOptionName.Trim();
-        item.IsBedside = isBedside;
-        item.BedsideAmount = isBedside ? bedsideAmount : null;
-        item.BedsideDoctorCharge = isBedside ? bedsideDoctorCharge : null;
-        item.UnitCost = unitCost;
-        item.UnitDoctorShare = unitCost is null || billingType is not (BillingType.Radiology or BillingType.Procedure or BillingType.Injection) ? null : unitDoctorShare;
-        // A procedure's (ADR-161), or an "Others" scan's (ADR-162).
-        item.DoctorCharge = billingType is BillingType.Procedure or BillingType.Radiology ? doctorCharge : null;
-        item.CustomServiceName = string.IsNullOrWhiteSpace(customServiceName) ? null : customServiceName.Trim();
+        item.SetPricingDetails(rateOptionId, rateOptionName, isBedside, bedsideAmount, bedsideDoctorCharge, doctorCharge, customServiceName);
+        item.SetCost(unitCost, unitDoctorShare);
         return item;
+    }
+
+    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private void SetPricingDetails(
+        Guid? rateOptionId,
+        string? rateOptionName,
+        bool isBedside,
+        decimal? bedsideAmount,
+        decimal? bedsideDoctorCharge,
+        decimal? doctorCharge,
+        string? customServiceName)
+    {
+        RateOptionId = rateOptionId;
+        RateOptionName = Normalize(rateOptionName);
+        IsBedside = isBedside;
+        BedsideAmount = isBedside ? bedsideAmount : null;
+        BedsideDoctorCharge = isBedside ? bedsideDoctorCharge : null;
+        // A procedure's (ADR-161), or an "Others" scan's (ADR-162).
+        DoctorCharge = BillingType is BillingType.Procedure or BillingType.Radiology ? doctorCharge : null;
+        CustomServiceName = Normalize(customServiceName);
+    }
+
+    private void SetCost(decimal? unitCost, decimal? unitDoctorShare)
+    {
+        UnitCost = unitCost;
+        UnitDoctorShare = unitCost is null || BillingType is not (BillingType.Radiology or BillingType.Procedure or BillingType.Injection) ? null : unitDoctorShare;
+    }
+
+    /// <summary>
+    /// ADR-193: rewrites an unpaid line from an edit of its bill — what is billed, its price and
+    /// its consultant, with the cost worked out again for it. Its type can't change: a
+    /// consultation stays a consultation. A paid line can only take a new consultant (see
+    /// <see cref="ChangeConsultant"/>). The bill's totals are the caller's (Invoice) to redo.
+    /// </summary>
+    public void Revise(InvoiceLineItemSpec spec, Guid? updatedBy)
+    {
+        if (PaymentStatus == PaymentStatus.Paid)
+        {
+            throw new InvalidOperationException("A paid line can't be changed, only given another consultant.");
+        }
+        if (spec.BillingType != BillingType)
+        {
+            throw new InvalidOperationException($"A {BillingType} line can't become a {spec.BillingType} line.");
+        }
+
+        DepartmentId = Normalize(spec.DepartmentId);
+        ConsultantId = Normalize(spec.ConsultantId);
+        BilledConsultantId = ConsultantId;
+        ServiceId = Normalize(spec.ServiceId);
+        PackageId = spec.PackageId;
+        Quantity = spec.Quantity;
+        UnitPrice = spec.UnitPrice;
+        Discount = spec.Discount;
+        DiscountApproved = spec.DiscountApproved;
+        DiscountApprovedBy = Normalize(spec.DiscountApprovedBy);
+        SetPricingDetails(spec.RateOptionId, spec.RateOptionName, spec.IsBedside, spec.BedsideAmount, spec.BedsideDoctorCharge, spec.DoctorCharge, spec.CustomServiceName);
+        SetCost(spec.UnitCost, spec.UnitDoctorShare);
+        Total = Math.Max((Quantity * UnitPrice) - Discount, 0m);
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>
+    /// ADR-193: puts another consultant (and department) on the line — the one change a paid line
+    /// can take, since it moves no money. <see cref="BilledConsultantId"/> always follows it, so
+    /// the reports pay the new consultant; <see cref="ConsultantId"/> only on an unpaid line, a
+    /// paid one keeps it cleared (ADR-048). The cost is replaced when one is given (a
+    /// consultation's is the consultant's own share), otherwise kept.
+    /// </summary>
+    public void ChangeConsultant(string? departmentId, string? consultantId, (decimal? UnitCost, decimal? UnitDoctorShare)? cost, Guid? updatedBy)
+    {
+        DepartmentId = Normalize(departmentId);
+        BilledConsultantId = Normalize(consultantId);
+        if (PaymentStatus != PaymentStatus.Paid)
+        {
+            ConsultantId = BilledConsultantId;
+        }
+        if (cost is { } newCost)
+        {
+            SetCost(newCost.UnitCost, newCost.UnitDoctorShare);
+        }
+
+        MarkUpdated(updatedBy);
     }
 
     /// <summary>Puts a Super Admin-approved discount on this line (ADR-109) and recomputes

@@ -39,6 +39,24 @@ internal class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRe
     }
 }
 
+/// <summary>ADR-193: an edited bill — the same shape rules as a new one, with no discount (one
+/// can't be added in an edit) and no payment (an edit takes none).</summary>
+internal class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRequest>
+{
+    public UpdateInvoiceRequestValidator()
+    {
+        RuleFor(x => x.PatientId).NotEmpty();
+        RuleFor(x => x.VisitId).NotEmpty();
+        RuleFor(x => x.PatientName).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.PatientUhid).NotEmpty().MaximumLength(30);
+        RuleFor(x => x.Items).NotEmpty().WithMessage("At least one billing item is required.");
+        RuleForEach(x => x.Items).SetValidator(new CreateInvoiceLineItemRequestValidator());
+        RuleForEach(x => x.Items)
+            .Must(item => item.Discount == 0)
+            .WithMessage("A discount can't be added when editing a bill.");
+    }
+}
+
 internal class CreateInvoicePaymentRequestValidator : AbstractValidator<CreateInvoicePaymentRequest>
 {
     public CreateInvoicePaymentRequestValidator()

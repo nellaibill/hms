@@ -24,17 +24,20 @@ public class InvoicesController : ControllerBase
 {
     private readonly IInvoiceService _service;
     private readonly IValidator<CreateInvoiceRequest> _createValidator;
+    private readonly IValidator<UpdateInvoiceRequest> _updateValidator;
     private readonly IValidator<VoidInvoiceRequest> _voidValidator;
     private readonly IValidator<PayInvoiceRequest> _payValidator;
 
     public InvoicesController(
         IInvoiceService service,
         IValidator<CreateInvoiceRequest> createValidator,
+        IValidator<UpdateInvoiceRequest> updateValidator,
         IValidator<VoidInvoiceRequest> voidValidator,
         IValidator<PayInvoiceRequest> payValidator)
     {
         _service = service;
         _createValidator = createValidator;
+        _updateValidator = updateValidator;
         _voidValidator = voidValidator;
         _payValidator = payValidator;
     }
@@ -239,6 +242,41 @@ public class InvoicesController : ControllerBase
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
+    /// <summary>Edits a saved bill in place, keeping its number (ADR-193): anyone who can bill,
+    /// on a bill made today that isn't cancelled and has no discount or cancellation waiting.
+    /// Unpaid, its lines can change; paid, only the consultants and the patient can. See
+    /// UpdateInvoiceRequest.</summary>
+    [Authorize]
+    [RequirePermission("finance-billing.create")]
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(ApiResponse<InvoiceResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateInvoiceRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null) return BadRequest(BuildRequestRequiredError());
+
+        var validation = await _updateValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
+
+        var result = await _service.UpdateAsync(id, request, User.GetBillingActor(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
+    /// <summary>Whether the bill can be edited now, and how far (ADR-193) — backs its Edit
+    /// button.</summary>
+    [Authorize]
+    [RequirePermission("finance-billing.create")]
+    [HttpGet("{id:guid}/edit-status")]
+    [ProducesResponseType(typeof(ApiResponse<InvoiceEditStatusResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetEditStatus(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _service.GetEditStatusAsync(id, cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
     /// <summary>Cancels an invoice that hasn't had any payment recorded against it — see
     /// Domain/Invoice.cs's Void for why a paid invoice is rejected instead. Requires the
     /// "delete" permission (already seeded, previously unused by Billing) rather than
@@ -283,6 +321,9 @@ public class InvoicesController : ControllerBase
             BillingErrorCodes.DiscountApprovalPending => StatusCodes.Status409Conflict,
             BillingErrorCodes.NothingToPay => StatusCodes.Status409Conflict,
             BillingErrorCodes.RevertPending => StatusCodes.Status409Conflict,
+            BillingErrorCodes.EditNotAllowed => StatusCodes.Status409Conflict,
+            BillingErrorCodes.PaidAmountsLocked => StatusCodes.Status409Conflict,
+            BillingErrorCodes.LabAlreadyStarted => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
 

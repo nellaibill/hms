@@ -80,6 +80,35 @@ export interface VoidInvoiceRequest {
   reason: string;
 }
 
+/** One line of an edited bill (ADR-193) — mirrors HMS.Modules.Billing.Contracts.UpdateInvoiceLineItemRequest:
+ * a line as at creation, plus `id`, the saved line it is (null for a line added in the edit). A
+ * saved line left out is removed from the bill. */
+export interface UpdateInvoiceLineItemRequest extends CreateInvoiceLineItemRequest {
+  id?: string | null;
+}
+
+/** Mirrors HMS.Modules.Billing.Contracts.UpdateInvoiceRequest (ADR-193) — the bill as it should
+ * now read. Paid bills: every saved line must come back as it was but for its consultant and
+ * department. No payment and no discount are taken here. */
+export interface UpdateInvoiceRequest {
+  patientId: string;
+  visitId: string;
+  patientName: string;
+  patientUhid: string;
+  items: UpdateInvoiceLineItemRequest[];
+}
+
+/** Mirrors HMS.Modules.Billing.Contracts.InvoiceEditStatusResponse (ADR-193). */
+export interface InvoiceEditStatusResponse {
+  canEdit: boolean;
+  reason?: string | null;
+  /** Something on the bill is paid: only consultants and the patient can change. */
+  amountsLocked: boolean;
+  /** Lines whose sample the lab has collected: they can't be changed or removed, and the bill
+   * can't move to another patient. Their consultant can still change. */
+  labStartedLineIds: string[];
+}
+
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceLineItemResponse. */
 export interface InvoiceLineItemResponse {
   id: string;

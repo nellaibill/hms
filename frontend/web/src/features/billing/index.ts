@@ -1,6 +1,8 @@
 export * from './components/BillingStep';
 export * from './components/BillingVisitCard';
 export * from './components/InvoiceDetailCard';
+export * from './components/EditBillDialog';
+export * from './components/PatientTodaysBillsCard';
 export * from './components/InvoiceRevert';
 export * from './components/InvoiceDiscount';
 export * from './components/MyDiscountApprovals';
@@ -29,6 +31,7 @@ export * from './hooks/useCollectionsQuery';
 export * from './hooks/useCancelledBillsQuery';
 export * from './hooks/useInvoiceRevert';
 export * from './hooks/useInvoiceDiscount';
+export * from './hooks/useInvoiceEdit';
 export * from './hooks/useApprovalTasks';
 export * from './billingDiscount';
 export * from './components/DiscountDialog';

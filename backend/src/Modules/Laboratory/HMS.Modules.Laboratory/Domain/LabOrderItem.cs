@@ -113,6 +113,24 @@ internal class LabOrderItem : Entity
         return item;
     }
 
+    /// <summary>ADR-193: true once the lab has done anything with this test (a sample collected,
+    /// rejected, or any later step). Until then the bill it came from can still change it.</summary>
+    public bool IsStarted => Status != LabOrderItemStatus.PendingCollection;
+
+    /// <summary>ADR-193: the bill line this test came from now names another consultant or
+    /// department — the test follows it. Allowed at any stage: it doesn't change the work.</summary>
+    public void ChangeReferral(Guid? departmentId, Guid? consultantId, Guid? updatedBy)
+    {
+        if (DepartmentId == departmentId && ConsultantId == consultantId)
+        {
+            return;
+        }
+
+        DepartmentId = departmentId;
+        ConsultantId = consultantId;
+        MarkUpdated(updatedBy);
+    }
+
     /// <summary>Valid only from PendingCollection or RecollectionRequired. Clears any prior
     /// rejection fields — a fresh collection attempt supersedes the earlier rejection.</summary>
     public void CollectSample(LabSampleType sampleType, string? location, string? quantity, string? remarks, Guid? actorId)

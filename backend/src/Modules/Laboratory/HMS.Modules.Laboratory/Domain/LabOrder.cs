@@ -62,7 +62,10 @@ internal class LabOrder : Entity
     public Guid? ReportReleasedBy { get; private set; }
 
     private readonly List<LabOrderItem> _items = [];
-    public IReadOnlyCollection<LabOrderItem> Items => _items.AsReadOnly();
+
+    /// <summary>The order's items, leaving out any taken off by <see cref="RemoveItem"/>
+    /// (ADR-193) — a removed item stays in the backing list, soft-deleted, until it is saved.</summary>
+    public IReadOnlyCollection<LabOrderItem> Items => _items.Where(i => !i.IsDeleted).ToList().AsReadOnly();
 
     /// <summary>Derived, never stored — see the precedence ladder below. Every branch is
     /// evaluated top-to-bottom, first match wins.</summary>
@@ -70,6 +73,8 @@ internal class LabOrder : Entity
     {
         get
         {
+            var items = Items;
+
             if (ReportReleasedAt is not null)
             {
                 return LabOrderStatus.Released;
@@ -82,52 +87,52 @@ internal class LabOrder : Entity
 
             // Shouldn't happen in practice — Create requires at least one item — but a
             // computed property must still degrade gracefully rather than throw.
-            if (_items.Count == 0)
+            if (items.Count == 0)
             {
                 return LabOrderStatus.PendingCollection;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.RecollectionRequired))
+            if (items.Any(i => i.Status == LabOrderItemStatus.RecollectionRequired))
             {
                 return LabOrderStatus.RecollectionRequired;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.Rejected))
+            if (items.Any(i => i.Status == LabOrderItemStatus.Rejected))
             {
                 return LabOrderStatus.Rejected;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.CorrectionRequired))
+            if (items.Any(i => i.Status == LabOrderItemStatus.CorrectionRequired))
             {
                 return LabOrderStatus.CorrectionRequired;
             }
 
-            if (_items.All(i => i.Status == LabOrderItemStatus.Verified))
+            if (items.All(i => i.Status == LabOrderItemStatus.Verified))
             {
                 return LabOrderStatus.Verified;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.PendingVerification))
+            if (items.Any(i => i.Status == LabOrderItemStatus.PendingVerification))
             {
                 return LabOrderStatus.PendingVerification;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.ResultEntryInProgress))
+            if (items.Any(i => i.Status == LabOrderItemStatus.ResultEntryInProgress))
             {
                 return LabOrderStatus.ResultEntryInProgress;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.Processing))
+            if (items.Any(i => i.Status == LabOrderItemStatus.Processing))
             {
                 return LabOrderStatus.Processing;
             }
 
-            if (_items.All(i => i.Status != LabOrderItemStatus.PendingCollection && i.Status != LabOrderItemStatus.Collected))
+            if (items.All(i => i.Status != LabOrderItemStatus.PendingCollection && i.Status != LabOrderItemStatus.Collected))
             {
                 return LabOrderStatus.Received;
             }
 
-            if (_items.Any(i => i.Status == LabOrderItemStatus.Collected))
+            if (items.Any(i => i.Status == LabOrderItemStatus.Collected))
             {
                 return LabOrderStatus.Collected;
             }
@@ -262,7 +267,8 @@ internal class LabOrder : Entity
     /// same split as Invoice.Void's own doc comment.</summary>
     public void GenerateReport(Guid? actorId)
     {
-        if (_items.Count == 0 || !_items.All(i => i.Status == LabOrderItemStatus.Verified))
+        var items = Items;
+        if (items.Count == 0 || !items.All(i => i.Status == LabOrderItemStatus.Verified))
         {
             throw new InvalidOperationException("Every item on this order must be Verified before a report can be generated.");
         }
@@ -270,6 +276,63 @@ internal class LabOrder : Entity
         ReportGeneratedAt = DateTime.UtcNow;
         ReportGeneratedBy = actorId;
         MarkUpdated(actorId);
+    }
+
+    /// <summary>
+    /// ADR-193: the bill this order was raised from was moved to another patient or visit, so
+    /// the order follows it — its patient snapshot, visit and source are replaced. Billing has
+    /// already refused the move if the lab has started on any item (see
+    /// <see cref="LabOrderItem.IsStarted"/>): a sample is labelled for one patient.
+    /// </summary>
+    public void ChangePatient(Guid patientId, string patientName, string patientUhid, Guid visitId, string? source, Guid? updatedBy)
+    {
+        Guard.AgainstNullOrWhiteSpace(patientName, nameof(patientName));
+        Guard.AgainstNullOrWhiteSpace(patientUhid, nameof(patientUhid));
+
+        var name = NameCase.Format(patientName.Trim());
+        var uhid = patientUhid.Trim();
+        var trimmedSource = string.IsNullOrWhiteSpace(source) ? null : source.Trim();
+        if (PatientId == patientId && PatientName == name && PatientUhid == uhid && VisitId == visitId && Source == trimmedSource)
+        {
+            return;
+        }
+
+        PatientId = patientId;
+        PatientName = name;
+        PatientUhid = uhid;
+        VisitId = visitId;
+        Source = trimmedSource;
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>ADR-193: tests added to the order when lines are added to (or changed on) the
+    /// bill it came from.</summary>
+    public void AddItems(IReadOnlyList<LabOrderItemSpec> items, Guid? createdBy)
+    {
+        foreach (var spec in items)
+        {
+            _items.Add(LabOrderItem.Create(Id, spec, createdBy));
+        }
+
+        MarkUpdated(createdBy);
+    }
+
+    /// <summary>
+    /// ADR-193: takes a test off the order when its bill line is removed or changed to another
+    /// test. Soft-deleted, so it drops out of every list but stays on record. Only a test the lab
+    /// hasn't started on — once a sample is collected it's real work, and Billing refuses the
+    /// edit before it gets here.
+    /// </summary>
+    public void RemoveItem(Guid itemId, Guid? deletedBy)
+    {
+        var item = _items.First(i => i.Id == itemId && !i.IsDeleted);
+        if (item.IsStarted)
+        {
+            throw new InvalidOperationException($"'{item.TestName}' has already been started by the lab and can't be removed.");
+        }
+
+        item.SoftDelete(deletedBy);
+        MarkUpdated(deletedBy);
     }
 
     /// <summary>See GenerateReport's doc comment on the pre-check/domain-guard split.</summary>

@@ -125,6 +125,56 @@ public record CreateInvoicePaymentRequest
     public string? ReferenceNumber { get; init; }
 }
 
+/// <summary>One line of an edited bill (ADR-193) — a line as at creation, plus which saved line
+/// it is.</summary>
+public record UpdateInvoiceLineItemRequest : CreateInvoiceLineItemRequest
+{
+    /// <summary>The saved line (InvoiceLineItemResponse.Id) this row is; null for a line added in
+    /// the edit. A saved line left out of the request is removed from the bill.</summary>
+    public Guid? Id { get; init; }
+}
+
+/// <summary>
+/// The bill as it should now read (ADR-193), for <c>PUT api/v1/billing/invoices/{id}</c>. Only a
+/// bill made today (hospital time) that isn't cancelled, has no discount and no cancellation
+/// waiting can be edited. While nothing on it is paid, its lines can be changed, added and
+/// removed, priced as at creation. Once anything is paid the amounts are locked: every saved line
+/// must come back as it was, except for its consultant and department. Either way the bill can
+/// be moved to another patient or visit. The bill number stays the same; no payment is taken
+/// here and a discount can't be added.
+/// </summary>
+public record UpdateInvoiceRequest
+{
+    public Guid PatientId { get; init; }
+
+    /// <summary>One of the patient's visits, or the patient's own id for a bill with no visit —
+    /// see <see cref="CreateInvoiceRequest.VisitId"/>.</summary>
+    public Guid VisitId { get; init; }
+
+    public string PatientName { get; init; } = string.Empty;
+    public string PatientUhid { get; init; } = string.Empty;
+
+    public IReadOnlyList<UpdateInvoiceLineItemRequest> Items { get; init; } = [];
+}
+
+/// <summary>Whether a bill can be edited now (ADR-193), and how far — backs the bill's Edit
+/// button.</summary>
+public record InvoiceEditStatusResponse
+{
+    public bool CanEdit { get; init; }
+
+    /// <summary>Why not, when <see cref="CanEdit"/> is false.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>Something on the bill is paid: only consultants and the patient can change.</summary>
+    public bool AmountsLocked { get; init; }
+
+    /// <summary>Lines whose tests the lab has started on (a sample collected or later): they
+    /// can't be changed or removed, and while there are any the bill can't move to another
+    /// patient. Their consultant can still change.</summary>
+    public IReadOnlyList<Guid> LabStartedLineIds { get; init; } = [];
+}
+
 public record RecordPaymentRequest
 {
     public PaymentMethod Method { get; init; }

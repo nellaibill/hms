@@ -13,6 +13,7 @@ import type {
   InvoiceDiscountRequestListQuery,
   InvoiceDiscountRequestResponse,
   InvoiceDiscountStatusResponse,
+  InvoiceEditStatusResponse,
   InvoiceListQuery,
   InvoiceResponse,
   InvoiceRevertRequestListQuery,
@@ -26,6 +27,7 @@ import type {
   ReasonSuggestion,
   RejectInvoiceDiscountRequest,
   RejectInvoiceRevertRequest,
+  UpdateInvoiceRequest,
   VoidInvoiceRequest,
 } from '../../dtos';
 import type { PaginationMeta } from '../../types';
@@ -126,6 +128,18 @@ export class BillingApi {
 
   async voidInvoice(id: string, request: VoidInvoiceRequest): Promise<InvoiceResponse> {
     const response = await this.client.post<InvoiceResponse>(API_ROUTES.billing.invoices.void(id), request);
+    return response.data;
+  }
+
+  /** Edits a saved bill in place, keeping its number (ADR-193). */
+  async updateInvoice(id: string, request: UpdateInvoiceRequest): Promise<InvoiceResponse> {
+    const response = await this.client.put<InvoiceResponse>(API_ROUTES.billing.invoices.byId(id), request);
+    return response.data;
+  }
+
+  /** Whether the bill can be edited now, and how far (ADR-193). */
+  async getInvoiceEditStatus(id: string): Promise<InvoiceEditStatusResponse> {
+    const response = await this.client.get<InvoiceEditStatusResponse>(API_ROUTES.billing.invoices.editStatus(id));
     return response.data;
   }
 

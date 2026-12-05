@@ -304,6 +304,8 @@ export const API_ROUTES = {
       byPatientId: (patientId: string) => `/api/v1/billing/invoices/by-patient/${patientId}`,
       recordPayment: (invoiceId: string, itemId: string) => `/api/v1/billing/invoices/${invoiceId}/items/${itemId}/payments`,
       void: (id: string) => `/api/v1/billing/invoices/${id}/void`,
+      /** GET — whether the bill can be edited now, and how far (ADR-193). PUT on byId saves the edit. */
+      editStatus: (id: string) => `/api/v1/billing/invoices/${id}/edit-status`,
       procedures: '/api/v1/billing/invoices/procedures',
       /** GET ?from&to (ISO instants, to exclusive) — payments taken in the period (ADR-125). */
       collections: '/api/v1/billing/invoices/collections',

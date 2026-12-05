@@ -48,10 +48,11 @@ public static class BillingModule
         // Settings → Billing Approvals (ADR-136). Scoped so one request reads the row once.
         services.AddScoped<IBillingSettingsRepository, BillingSettingsRepository>();
         services.AddScoped<IBillingSettingsService, BillingSettingsService>();
-        // The revert service's "made today" rule reads the clock through this, so tests can move it.
+        // The revert and bill-edit "made today" rules read the clock through this, so tests can move it.
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<IValidator<CreateInvoiceRequest>, CreateInvoiceRequestValidator>();
+        services.AddScoped<IValidator<UpdateInvoiceRequest>, UpdateInvoiceRequestValidator>();
         services.AddScoped<IValidator<VoidInvoiceRequest>, VoidInvoiceRequestValidator>();
         services.AddScoped<IValidator<CreateInvoiceRevertRequest>, CreateInvoiceRevertRequestValidator>();
         services.AddScoped<IValidator<ApproveInvoiceRevertRequest>, ApproveInvoiceRevertRequestValidator>();
