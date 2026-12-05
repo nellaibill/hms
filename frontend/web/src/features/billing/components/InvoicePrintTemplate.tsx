@@ -9,6 +9,7 @@ import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisit
 import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { groupBillingLines } from '../billingLineGroups';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
 import type { Billing } from '../types';
 
@@ -76,6 +77,10 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   // Charge and Discount columns only when the bill has an approved discount (ADR-109/111), so
   // the patient can see what each line cost before it; an undiscounted bill keeps one Amount column.
   const hasDiscount = billing.totalDiscount > 0;
+  // Lines grouped by service type under one heading each (Laboratory, Radiology, …), numbered
+  // straight through, instead of the order the server happened to return them in.
+  const lineGroups = groupBillingLines(billing.items);
+  const columnCount = hasDiscount ? 5 : 3;
 
   return (
     <div
@@ -122,23 +127,30 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
             <th className="py-1 text-right font-semibold">Amount</th>
           </tr>
         </thead>
-        <tbody>
-          {billing.items.map((item, index) => {
-            const { serviceLabel, consultantName } = describeBillingItem(item);
-            return (
-              <tr key={item.id} className="border-b border-gray-300">
-                <td className="py-1 pr-2 align-top">{index + 1}</td>
-                <td className="py-1 pr-2 align-top">
-                  {item.billingType} — {serviceLabel}
-                  {consultantName !== '—' && <div className="text-[10px] text-gray-700">{consultantName}</div>}
-                </td>
-                {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
-                {hasDiscount && <td className="py-1 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>}
-                <td className="py-1 text-right align-top">{formatCurrency(item.total)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
+        {lineGroups.map((group) => (
+          <tbody key={group.billingType}>
+            <tr>
+              <td colSpan={columnCount} className="pt-1.5 pb-0.5 font-bold">
+                {group.label}
+              </td>
+            </tr>
+            {group.items.map((item, index) => {
+              const { serviceLabel, consultantName } = describeBillingItem(item);
+              return (
+                <tr key={item.id} className="border-b border-gray-300">
+                  <td className="py-1 pr-2 align-top">{group.firstLineNumber + index}</td>
+                  <td className="py-1 pr-2 align-top">
+                    {serviceLabel}
+                    {consultantName !== '—' && <div className="text-[10px] text-gray-700">{consultantName}</div>}
+                  </td>
+                  {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
+                  {hasDiscount && <td className="py-1 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>}
+                  <td className="py-1 text-right align-top">{formatCurrency(item.total)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
       </table>
 
       <div className="mt-1.5 flex justify-end">
