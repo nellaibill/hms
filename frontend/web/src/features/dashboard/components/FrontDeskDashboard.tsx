@@ -325,7 +325,11 @@ export function FrontDeskDashboard() {
             <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-3">
               <div>
                 <CardTitle className="text-base">Recent bills</CardTitle>
-                <CardDescription className="mt-0.5">Today's latest bills</CardDescription>
+                <CardDescription className="mt-0.5">
+                  {billsToday.recent.length > 0
+                    ? `All ${billsToday.recent.length} of today's bills, newest first`
+                    : "Today's bills, newest first"}
+                </CardDescription>
               </div>
               <HeaderLink to="/finance/accounts">All bills</HeaderLink>
             </CardHeader>
@@ -337,7 +341,9 @@ export function FrontDeskDashboard() {
                   {bills.isError ? "Couldn't load today's bills." : 'No bills yet today.'}
                 </CardMessage>
               ) : (
-                <ul className="divide-y divide-border">
+                // Every bill of the day, in a box that scrolls once it's taller than about eight
+                // rows, so a busy day doesn't stretch the dashboard.
+                <ul className="max-h-[28rem] divide-y divide-border overflow-y-auto pr-1" aria-label="Today's bills">
                   {billsToday.recent.map((bill) => {
                     const badge = BILL_STATE_BADGES[frontDeskBillState(bill)];
                     return (
