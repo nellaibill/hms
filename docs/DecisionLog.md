@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-189: Adding a visit goes straight to billing that visit
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+At the front desk a visit is added so the patient can be billed for it: an OP visit only gets its OP No once the consultation fee is paid (ADR-103). Yet after Add Visit, or after New Patient Registration's Registration Details, the app went back to the patient's page, and reception then had to open billing and find the patient again. The user asked for billing to open by itself once a visit is added.
+
+**Decision**
+- After a visit is saved on **Add Visit** (`PatientRecordVisitPage`) or on **New Patient Registration** (`PatientRegistrationCreatePage`), the app opens OPD Billing Entry for that patient with the new visit chosen: `/patients/registration/billing?patientId=…&visitId=…`. That is Reception's own billing address (ADR-180), so the sidebar keeps Reception highlighted, and `visitId` makes the new visit the one billed (ADR-117).
+- Only OP and Emergency visits go to billing, since those are billed at the OPD counter (ADR-146). An IP, Day Care or Observation visit still goes to IPD's New Admission screen when the user can admit; an Emergency visit does too, as before. When an admission doesn't follow, an Emergency visit goes to billing and the others go back to the patient.
+- Only someone with `finance-billing.create` is sent to billing. Anyone else goes back to the patient's page, as before.
+- One helper, `billingPathAfterVisit` (features/patients/visitBilling.ts), decides the address for both pages.
+
+**Consequences**
+- Web only; no API change, no migration.
+- The billing page already took `?patientId=` and `?visitId=` (Patient Details → New Bill, OPD Consult on an unpaid visit), so it needs no change.
+- Not browser-verified: type and lint checks pass, and the web app has no unit tests.
+
 ### ADR-188: Cancelled Bills report in OP Accounts
 **Date:** 2026-12-05
 **Status:** Accepted
