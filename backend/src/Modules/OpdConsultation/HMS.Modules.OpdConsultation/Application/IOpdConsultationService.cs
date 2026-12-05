@@ -61,11 +61,10 @@ public interface IOpdConsultationService
     /// Completed.</summary>
     Task<Result<OpdConsultationNoteResponse>> SaveDraftAsync(Guid consultationId, SaveOpdConsultationRequest request, Guid? actorId, CancellationToken cancellationToken);
 
-    /// <summary>Same full-record save as SaveDraft, but requires PresentingComplaints/
-    /// HeightCm/WeightKg, and additionally transitions the owning PatientVisitConsultation to
-    /// Completed via Patients' public IOpdQueryService — the clinical note and the OPD queue
-    /// entry complete together. Fails with AlreadyCompleted if already Completed, or
-    /// MissingRequiredFieldsForCompletion if the three fields above aren't all set.</summary>
+    /// <summary>Same full-record save as SaveDraft, with no required fields either (ADR-192), and
+    /// additionally transitions the owning PatientVisitConsultation to Completed via Patients'
+    /// public IOpdQueryService — the clinical note and the OPD queue entry complete together.
+    /// Fails with AlreadyCompleted if already Completed.</summary>
     Task<Result<OpdConsultationNoteResponse>> CompleteAsync(Guid consultationId, SaveOpdConsultationRequest request, Guid? actorId, CancellationToken cancellationToken);
 
     /// <summary>The inverse of CompleteAsync — moves a Completed note back to Draft so it can
@@ -416,13 +415,8 @@ internal class OpdConsultationService : IOpdConsultationService
             return Result<OpdConsultationNoteResponse>.Failure(OpdConsultationErrorCodes.AlreadyCompleted, $"Consultation '{consultationId}' has already been completed.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.PresentingComplaints) || request.HeightCm is null || request.WeightKg is null)
-        {
-            return Result<OpdConsultationNoteResponse>.Failure(
-                OpdConsultationErrorCodes.MissingRequiredFieldsForCompletion,
-                "Presenting complaints, height, and weight are required to complete a consultation.");
-        }
-
+        // No field is required to complete (ADR-192): a doctor may complete a note with only what
+        // they chose to write. Formats are still checked by SaveOpdConsultationRequestValidator.
         var validationFailure = await ValidateReferencesAsync(request, cancellationToken);
         if (validationFailure is not null)
         {

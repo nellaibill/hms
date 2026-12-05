@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-192: OPD consultation note has no required fields
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+On the OPD consultation page (`/clinical/opd/consultations/:id`), Save Draft needed nothing, but Complete Consultation refused a note without Presenting Complaints, Height and Weight. Those three fields were marked with a red `*`. The rule was checked in the web form (`completeOpdConsultationSchema`) and again on the server (`OpdConsultationService.CompleteAsync`, error `OPD_CONSULTATION.MISSING_REQUIRED_FIELDS`). The user asked for the mandatory fields to be removed.
+
+**Decision**
+- No field on the note is required to complete it. The three `*` markers are gone.
+- Complete Consultation checks the same formats and ranges as Save Draft, with one schema (`saveOpdConsultationSchema`). For example, height and weight must still be above 0 when entered.
+- The server no longer checks the three fields on Complete. Its format rules (`SaveOpdConsultationRequestValidator`) are unchanged. `completeOpdConsultationSchema` and the `MissingRequiredFieldsForCompletion` error code are removed.
+- Rules inside a list entry stay. A medicine still needs a drug name, and a diagnosis still needs a diagnosis picked.
+
+**Consequences**
+- A doctor can complete a consultation with an empty note. The printout and PDF show "—" for a field left empty, as they already did for the optional ones. The BMI shows only when both height and weight are entered, as before.
+- No database change. Web and API change together: an older web build still asks for the three fields, and an older API still refuses them.
+
 ### ADR-191: Injection Billing asks for the consultant, as Radiology Billing does
 **Date:** 2026-12-05
 **Status:** Accepted
