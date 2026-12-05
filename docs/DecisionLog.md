@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-196: Radiology Billing asks the quantity for Digital X-ray
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+A Digital X-ray is charged per film or view (₹300 each), but Radiology Billing billed every scan once. The counter had no way to bill 2 or 3 films on one line. The user asked for a quantity on Digital X-ray only, in Radiology Billing only: 2 → ₹600, 3 → ₹900. The price list has three "Digital X-ray…" services (the ₹300 one, Large films and Long Leg View Scannogram), so matching by name would have meant guessing which ones count.
+
+**Decision**
+- **Masters switch.** Diagnostic Services get `QuantityAtBilling` (`quantity_at_billing`, Radiology only; a lab test always stays off). It is edited on the radiology service form as "Ask the quantity at billing", and the Activity Log records turning it on or off.
+- **Migration.** `AddDiagnosticServiceQuantityAtBilling` adds the column off for everyone. It then turns it on for the radiology service named exactly "Digital X-ray" in each hospital that Migrate runs on. Others can be switched on in Masters.
+- **Billing.** A radiology row whose service has the switch shows a **Qty** box after Bedside (whole numbers, 1 or more, with "₹300 each" under it). Charge shows price × quantity. Picking another service puts the quantity back to 1. The bill line is sent with that quantity, so the bill total, payment, discount limit, and the reports' doctor's share and running cost (per unit × quantity) all follow.
+- **Bedside.** A bedside add-on is part of the unit price (ADR-140/144), so it is charged once per film too: (₹300 + bedside) × quantity.
+- **Showing it on bills.** The bill summary, the invoice card and the printed bill show " × 2" after the service when more than one was billed. The bill summary and the invoice card's discount line now show quantity × price as the line's charge; before, they showed one unit's price.
+
+**Consequences**
+- Needs the Masters migration (Platform → Hospitals → Migrate) and an API restart, plus a `frontend/shared` and web build.
+- The server still accepts any quantity of 1 or more on any line, as before. The Edit Bill dialog (ADR-193) already lets an unpaid line's quantity change. Only the billing form limits the Qty box to switched-on scans.
+
 ### ADR-195: Laboratory Billing picks a test or a package from one list
 **Date:** 2026-12-05
 **Status:** Accepted

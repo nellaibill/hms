@@ -73,6 +73,7 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
             actorId);
         diagnosticService.SetTariff(request.DoctorCharge, request.BedsidePrice, request.BedsideDoctorCharge, ToRateOptionValues(request.RateOptions));
         diagnosticService.SetListing(request.SampleType, request.SortOrder);
+        diagnosticService.SetQuantityAtBilling(request.QuantityAtBilling);
 
         await _repository.AddAsync(diagnosticService, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -120,6 +121,7 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
             actorId);
         diagnosticService.SetTariff(request.DoctorCharge, request.BedsidePrice, request.BedsideDoctorCharge, ToRateOptionValues(request.RateOptions));
         diagnosticService.SetListing(request.SampleType, request.SortOrder);
+        diagnosticService.SetQuantityAtBilling(request.QuantityAtBilling);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = diagnosticService.ToResponse();
@@ -179,6 +181,10 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
         if (amounts.Length > 0) parts.Add(amounts[3..]);
         static string Options(DiagnosticServiceResponse service) => string.Join("|", service.RateOptions.Select(o => $"{o.Name}:{o.Price}:{o.DoctorCharge}:{o.CostPrice}"));
         if (Options(before) != Options(after)) parts.Add("rate options changed");
+        if (before.QuantityAtBilling != after.QuantityAtBilling)
+        {
+            parts.Add(after.QuantityAtBilling ? "quantity now asked at billing" : "quantity no longer asked at billing");
+        }
         if (before.Name != after.Name) parts.Add($"renamed from '{before.Name}'");
         parts.Add(MastersActivityLog.Status(before.IsActive, after.IsActive));
         return MastersActivityLog.Join(parts);

@@ -55,6 +55,7 @@ const DEFAULT_VALUES: DiagnosticServiceFormValues = {
   rateOptions: [],
   sampleType: '',
   sortOrder: undefined,
+  quantityAtBilling: false,
 };
 
 /**
@@ -380,6 +381,29 @@ export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitt
                     </p>
                   </>
                 )}
+              </CardContent>
+            </Card>
+          )}
+
+          {isRadiology && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Quantity at billing</CardTitle>
+                <CardDescription>For a scan billed by the film or view, like Digital X-ray: Radiology Billing asks how many, and charges the price that many times.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Controller
+                  name="quantityAtBilling"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="flex items-center gap-2">
+                      <Switch id="ds-quantityAtBilling" checked={field.value} onCheckedChange={field.onChange} />
+                      <Label htmlFor="ds-quantityAtBilling" className="cursor-pointer">
+                        Ask the quantity at billing
+                      </Label>
+                    </div>
+                  )}
+                />
               </CardContent>
             </Card>
           )}

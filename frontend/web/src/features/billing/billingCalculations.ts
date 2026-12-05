@@ -399,6 +399,13 @@ export function describeBillingItem(item: BillingItem): BillingItemDescription {
   };
 }
 
+/** " × 2" after a bill line's service when more than one was billed (ADR-196, e.g. Digital X-ray
+ * films), so a bill that shows only the line's amount still says how many it covers. Empty for
+ * a single one. */
+export function quantitySuffix(item: Pick<BillingItem, 'quantity'>): string {
+  return item.quantity > 1 ? ` × ${item.quantity}` : '';
+}
+
 /**
  * The Service text in reports (ADR-127). A consultation shows its type's short name (e.g.
  * "Regular") without the department, which reports show in their own column or heading; every

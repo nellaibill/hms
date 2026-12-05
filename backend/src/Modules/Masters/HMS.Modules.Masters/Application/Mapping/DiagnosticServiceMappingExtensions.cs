@@ -33,6 +33,7 @@ internal static class DiagnosticServiceMappingExtensions
             .ToList(),
         SampleType = diagnosticService.SampleType,
         SortOrder = diagnosticService.SortOrder,
+        QuantityAtBilling = diagnosticService.QuantityAtBilling,
         CreatedAt = diagnosticService.CreatedAt,
         UpdatedAt = diagnosticService.UpdatedAt,
     };

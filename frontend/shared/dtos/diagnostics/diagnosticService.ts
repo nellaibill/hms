@@ -36,6 +36,8 @@ export interface DiagnosticService {
   sampleType?: string | null;
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
+  quantityAtBilling?: boolean;
   createdAt: string;
   updatedAt?: string | null;
 }
@@ -64,6 +66,8 @@ export interface CreateDiagnosticServiceRequest {
   sampleType?: string | null;
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
+  quantityAtBilling?: boolean;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.UpdateDiagnosticServiceRequest. */
@@ -89,6 +93,8 @@ export interface UpdateDiagnosticServiceRequest {
   sampleType?: string | null;
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
+  quantityAtBilling?: boolean;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.DiagnosticServiceListQuery. */

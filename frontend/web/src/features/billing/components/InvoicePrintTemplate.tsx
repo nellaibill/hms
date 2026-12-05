@@ -8,7 +8,7 @@ import { usePatientQuery } from '@/features/patients/hooks/usePatientQuery';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
 import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
-import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
 import { groupBillingLines } from '../billingLineGroups';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
 import type { Billing } from '../types';
@@ -141,6 +141,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
                   <td className="py-1 pr-2 align-top">{group.firstLineNumber + index}</td>
                   <td className="py-1 pr-2 align-top">
                     {serviceLabel}
+                    {quantitySuffix(item)}
                     {consultantName !== '—' && <div className="text-[10px] text-gray-700">{consultantName}</div>}
                   </td>
                   {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}

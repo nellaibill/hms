@@ -107,6 +107,41 @@ public class DiagnosticServiceTariffTests
     }
 
     [Fact]
+    public async Task CreateAsync_Radiology_KeepsQuantityAtBilling()
+    {
+        var result = await _sut.CreateAsync(GrowthScan() with { QuantityAtBilling = true }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.QuantityAtBilling.Should().BeTrue("ADR-196: Radiology Billing asks this scan's quantity");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_TurnsQuantityAtBillingOff()
+    {
+        await _sut.CreateAsync(GrowthScan() with { QuantityAtBilling = true }, actorId: null, CancellationToken.None);
+        var entity = _repository.ReceivedCalls()
+            .Select(call => call.GetArguments().FirstOrDefault())
+            .OfType<DiagnosticService>()
+            .Single();
+        _repository.GetByIdAsync(entity.Id, Arg.Any<CancellationToken>()).Returns(entity);
+
+        var result = await _sut.UpdateAsync(entity.Id, ToUpdate(GrowthScan(), []) with { QuantityAtBilling = false }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.QuantityAtBilling.Should().BeFalse();
+    }
+
+    [Fact]
+    public void SetQuantityAtBilling_OnALabTest_StaysOff()
+    {
+        var labTest = DiagnosticService.Create("CBC", "CBC", CategoryId, DiagnosticTestServiceType.Laboratory, false, null, 300m, 180m, true, null);
+
+        labTest.SetQuantityAtBilling(true);
+
+        labTest.QuantityAtBilling.Should().BeFalse("a lab test is billed once per row (ADR-196)");
+    }
+
+    [Fact]
     public void SetTariff_OnALabTest_RejectsADoctorsShare()
     {
         var labTest = DiagnosticService.Create("CBC", "CBC", CategoryId, DiagnosticTestServiceType.Laboratory, false, null, 300m, 180m, true, null);

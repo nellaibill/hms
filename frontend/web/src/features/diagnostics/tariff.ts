@@ -67,7 +67,7 @@ export function serviceProfit(service: Pick<DiagnosticService, 'price' | 'costPr
 }
 
 /** The service form's values as the create/update request body. A lab test sends no doctor's
- * share, bedside add-on or rate options whatever the form holds; a radiology scan is never
+ * share, bedside add-on, rate options or quantity-at-billing switch whatever the form holds; a radiology scan is never
  * outsourced in this form, so it sends no provider. */
 export function toDiagnosticServiceRequest(values: DiagnosticServiceFormValues): CreateDiagnosticServiceRequest {
   const isRadiology = values.serviceType === 'Radiology';
@@ -96,6 +96,7 @@ export function toDiagnosticServiceRequest(values: DiagnosticServiceFormValues):
       : [],
     sampleType: isRadiology ? null : values.sampleType || null,
     sortOrder: values.sortOrder ?? null,
+    quantityAtBilling: isRadiology && values.quantityAtBilling,
   };
 }
 
@@ -124,6 +125,7 @@ export function toDiagnosticServiceFormValues(service: DiagnosticService): Diagn
     })),
     sampleType: (service.sampleType ?? '') as DiagnosticServiceFormValues['sampleType'],
     sortOrder: service.sortOrder ?? undefined,
+    quantityAtBilling: service.quantityAtBilling ?? false,
   };
 }
 
