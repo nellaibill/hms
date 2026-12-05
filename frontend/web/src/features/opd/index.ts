@@ -1,4 +1,6 @@
+export * from './appointmentSort';
 export * from './consultBillingLinks';
+export * from './consultationTypeLabel';
 export * from './components/OpdAdmissionsListTable';
 export * from './components/OpdConsultAfterBillingBanner';
 export * from './components/OpdConsultationListTable';

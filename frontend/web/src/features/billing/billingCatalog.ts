@@ -19,6 +19,9 @@ export interface BillingService {
   /** Procedures only (ADR-161): the counter enters a doctor's charge when billing it, added on
    * top of `price` (Price List switch "Doctor's charge entered at billing"). */
   doctorChargeAtBilling?: boolean;
+  /** Radiology only (ADR-196): the row asks how many are billed (e.g. 2 Digital X-ray films) and
+   * charges price × quantity (Masters switch "Ask the quantity at billing"). */
+  quantityAtBilling?: boolean;
 }
 
 export interface ServiceConsultant {

@@ -23,6 +23,7 @@ export * from './components/RequireAccountsReportRoute';
 export * from './useAccountsReportVisibility';
 export * from './chargeStyle';
 export * from './collectionReport';
+export * from './cancelledBillsReport';
 export * from './exportUtils';
 export * from './incomeExpenseReport';
 export * from './pagination';

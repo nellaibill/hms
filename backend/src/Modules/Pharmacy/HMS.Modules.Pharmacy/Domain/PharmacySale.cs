@@ -88,7 +88,8 @@ internal class PharmacySale : Entity
             StoreId = storeId,
             SaleDate = DateTime.UtcNow,
             PatientId = patientId,
-            CustomerName = customerName.Trim(),
+            // ADR-182: a registered patient's name in name case; a walk-in's name stays as typed.
+            CustomerName = patientId is null ? customerName.Trim() : NameCase.Format(customerName.Trim()),
             PatientUhid = Clean(patientUhid),
             CustomerPhone = Clean(customerPhone),
             DoctorName = Clean(doctorName),

@@ -29,7 +29,7 @@ public class InvoicesControllerTests
             .Returns(new ValidationResult());
         var payValidator = Substitute.For<IValidator<PayInvoiceRequest>>();
         payValidator.ValidateAsync(Arg.Any<PayInvoiceRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
-        _sut = new InvoicesController(_service, _createValidator, Substitute.For<IValidator<VoidInvoiceRequest>>(), payValidator);
+        _sut = new InvoicesController(_service, _createValidator, Substitute.For<IValidator<UpdateInvoiceRequest>>(), Substitute.For<IValidator<VoidInvoiceRequest>>(), payValidator);
         _service.CreateAsync(Arg.Any<CreateInvoiceRequest>(), Arg.Any<BillingActor>(), Arg.Any<CancellationToken>())
             .Returns(Result<InvoiceResponse>.Success(new InvoiceResponse { Id = Guid.NewGuid() }));
     }

@@ -404,4 +404,119 @@ public class InvoiceRevertServiceTests
         result.Value!.PaidAmount.Should().Be(250m);
         invoice.IsReverted.Should().BeTrue();
     }
+
+    // ── Cancelled Bills report (ADR-188) ────────────────────────────────────────────────
+
+    private static readonly DateTimeOffset ReportFrom = new(2026, 12, 4, 18, 30, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ReportTo = ReportFrom.AddDays(1);
+
+    /// <summary>An approved cancellation of a paid OP bill whose lines go to the given consultants.</summary>
+    private static (InvoiceRevertRequest Request, Invoice Invoice) ApprovedCancellation(string? approvalNote = null, params string?[] consultantIds)
+    {
+        InvoiceLineItemSpec[] lines = consultantIds.Length == 0
+            ? [Spec()]
+            : consultantIds.Select(id => new InvoiceLineItemSpec(BillingType.Consultation, null, id, null, null, 1, 300m, 0m, false, null)).ToArray();
+        var invoice = Invoice.Create("INV-2026-000200", Guid.NewGuid(), Guid.NewGuid(), "Selvi Murugan", "41023", lines, createdBy: null);
+        foreach (var item in invoice.Items.ToList())
+        {
+            invoice.MarkItemPaid(item.Id, null);
+        }
+
+        var request = InvoiceRevertRequest.Create(invoice, "Patient went home without seeing the doctor", "reception1", Guid.NewGuid());
+        request.Approve(invoice, Guid.NewGuid(), "superadmin", approvalNote);
+        invoice.Revert(request.Reason, null);
+        return (request, invoice);
+    }
+
+    private void GivenApproved(params (InvoiceRevertRequest Request, Invoice? Invoice)[] rows)
+        => _repository.GetApprovedBetweenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(rows);
+
+    [Fact]
+    public async Task GetCancelledBillsAsync_ReturnsEachApprovedCancellationWithItsBillsDetails()
+    {
+        var consultantA = Guid.NewGuid().ToString();
+        var consultantB = Guid.NewGuid().ToString();
+        var (request, invoice) = ApprovedCancellation("Confirmed with the patient", consultantA, consultantB, consultantA);
+        GivenApproved((request, invoice));
+
+        var result = await _sut.GetCancelledBillsAsync(new CancelledBillListQuery { From = ReportFrom, To = ReportTo }, null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var bill = result.Value!.Should().ContainSingle().Subject;
+        bill.RevertRequestId.Should().Be(request.Id);
+        bill.InvoiceId.Should().Be(invoice.Id);
+        bill.InvoiceNumber.Should().Be("INV-2026-000200");
+        bill.BilledAt.Should().Be(invoice.CreatedAt);
+        bill.PatientName.Should().Be("Selvi Murugan");
+        bill.PatientUhid.Should().Be("41023");
+        bill.NetAmount.Should().Be(900m);
+        bill.RefundedAmount.Should().Be(900m, "every line had been paid");
+        bill.Reason.Should().Be("Patient went home without seeing the doctor");
+        bill.RequestedByName.Should().Be("reception1");
+        bill.CancelledByName.Should().Be("superadmin");
+        bill.CancelledAt.Should().Be(request.DecidedAt!.Value);
+        bill.DecisionNotes.Should().Be("Confirmed with the patient");
+        bill.AutoApproved.Should().BeFalse();
+        bill.ConsultantIds.Should().Equal(consultantA, consultantB);
+        bill.BillingTypes.Should().Equal(BillingType.Consultation);
+        await _repository.Received(1).GetApprovedBetweenAsync(ReportFrom.UtcDateTime, ReportTo.UtcDateTime, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetCancelledBillsAsync_FlagsABillCancelledWhileApprovalWasSwitchedOff()
+    {
+        GivenApproved(ApprovedCancellation(InvoiceRevertService.AutoApprovedNote));
+
+        var result = await _sut.GetCancelledBillsAsync(new CancelledBillListQuery { From = ReportFrom, To = ReportTo }, null, CancellationToken.None);
+
+        result.Value!.Single().AutoApproved.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetCancelledBillsAsync_ForAConsultantsOwnLogin_KeepsOnlyBillsBilledToThem()
+    {
+        var mine = Guid.NewGuid();
+        var someoneElse = Guid.NewGuid().ToString();
+        var myBill = ApprovedCancellation(null, mine.ToString().ToUpperInvariant());
+        GivenApproved(myBill, ApprovedCancellation(null, someoneElse), ApprovedCancellation());
+
+        var result = await _sut.GetCancelledBillsAsync(new CancelledBillListQuery { From = ReportFrom, To = ReportTo }, mine, CancellationToken.None);
+
+        result.Value!.Should().ContainSingle().Which.RevertRequestId.Should().Be(myBill.Request.Id);
+    }
+
+    [Fact]
+    public async Task GetCancelledBillsAsync_WhenTheBillIsGone_StillListsTheCancellationFromItsSnapshot()
+    {
+        var (request, _) = ApprovedCancellation();
+        GivenApproved((request, null));
+
+        var result = await _sut.GetCancelledBillsAsync(new CancelledBillListQuery { From = ReportFrom, To = ReportTo }, null, CancellationToken.None);
+
+        var bill = result.Value!.Should().ContainSingle().Subject;
+        bill.BilledAt.Should().BeNull();
+        bill.InvoiceNumber.Should().Be("INV-2026-000200");
+        bill.ConsultantIds.Should().BeEmpty();
+        bill.BillingTypes.Should().BeEmpty();
+    }
+
+    public static TheoryData<DateTimeOffset?, DateTimeOffset?> InvalidReportRanges => new()
+    {
+        { null, ReportTo },
+        { ReportFrom, null },
+        { ReportFrom, ReportFrom },
+        { ReportTo, ReportFrom },
+        { ReportFrom, ReportFrom.AddDays(367) },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidReportRanges))]
+    public async Task GetCancelledBillsAsync_RejectsAMissingBackwardsOrOverAYearRange(DateTimeOffset? from, DateTimeOffset? to)
+    {
+        var result = await _sut.GetCancelledBillsAsync(new CancelledBillListQuery { From = from, To = to }, null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.InvalidDateRange);
+        await _repository.DidNotReceive().GetApprovedBetweenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
 }

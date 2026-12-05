@@ -41,6 +41,10 @@ public record CreateDiagnosticServiceRequest
     /// <summary>Where the service sits in the Price List — lower comes first; null when not
     /// placed yet (ADR-154).</summary>
     public int? SortOrder { get; init; }
+
+    /// <summary>Radiology only (ADR-196): Radiology Billing asks how many are billed, and the
+    /// line charges price × quantity. Ignored for a Laboratory test.</summary>
+    public bool QuantityAtBilling { get; init; }
 }
 
 public record UpdateDiagnosticServiceRequest
@@ -77,6 +81,10 @@ public record UpdateDiagnosticServiceRequest
     /// <summary>Where the service sits in the Price List — lower comes first; null when not
     /// placed yet (ADR-154).</summary>
     public int? SortOrder { get; init; }
+
+    /// <summary>Radiology only (ADR-196): Radiology Billing asks how many are billed, and the
+    /// line charges price × quantity. Ignored for a Laboratory test.</summary>
+    public bool QuantityAtBilling { get; init; }
 }
 
 public record DiagnosticServiceResponse
@@ -97,6 +105,7 @@ public record DiagnosticServiceResponse
     public IReadOnlyList<DiagnosticServiceRateOptionDto> RateOptions { get; init; } = [];
     public string? SampleType { get; init; }
     public int? SortOrder { get; init; }
+    public bool QuantityAtBilling { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }

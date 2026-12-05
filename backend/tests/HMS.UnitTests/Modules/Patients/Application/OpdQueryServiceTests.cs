@@ -23,11 +23,12 @@ public class OpdQueryServiceTests
     private readonly IDepartmentService _departmentService = Substitute.For<IDepartmentService>();
     private readonly IConsultantService _consultantService = Substitute.For<IConsultantService>();
     private readonly IAppointmentTypeService _appointmentTypeService = Substitute.For<IAppointmentTypeService>();
+    private readonly IConsultationTypeService _consultationTypeService = Substitute.For<IConsultationTypeService>();
     private readonly OpdQueryService _sut;
 
     public OpdQueryServiceTests()
     {
-        _sut = new OpdQueryService(_repository, _departmentService, _consultantService, _appointmentTypeService);
+        _sut = new OpdQueryService(_repository, _departmentService, _consultantService, _appointmentTypeService, _consultationTypeService);
 
         _departmentService.GetByIdAsync(DepartmentId, Arg.Any<CancellationToken>())
             .Returns(Result<DepartmentResponse>.Success(new DepartmentResponse { Id = DepartmentId, Name = "Cardiology" }));
@@ -71,6 +72,25 @@ public class OpdQueryServiceTests
         item.ConsultantName.Should().Be("Dr. Rao");
         item.Status.Should().Be(OpdConsultationStatus.Waiting);
         item.Age.Should().BeGreaterThan(0);
+        item.ConsultationTypeName.Should().BeNull();
+    }
+
+    // ADR-184: the Patient List shows the line's consultation type.
+    [Fact]
+    public async Task GetPatientListAsync_ResolvesTheConsultationTypeName()
+    {
+        var consultationTypeId = Guid.NewGuid();
+        var query = new OpdPatientListQuery { Page = 1, PageSize = 20 };
+        _repository.GetOpdPatientListPagedAsync(query, Arg.Any<CancellationToken>())
+            .Returns((new List<OpdPatientListRow> { NewRow() with { ConsultationTypeId = consultationTypeId } }, 1));
+        _consultationTypeService.GetByIdAsync(consultationTypeId, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultationTypeResponse>.Success(new ConsultationTypeResponse { Id = consultationTypeId, Name = "Doctor's Consultation (In-house) - Priority" }));
+
+        var result = await _sut.GetPatientListAsync(query, CancellationToken.None);
+
+        var item = result.Items.Should().ContainSingle().Subject;
+        item.ConsultationTypeId.Should().Be(consultationTypeId);
+        item.ConsultationTypeName.Should().Be("Doctor's Consultation (In-house) - Priority");
     }
 
     [Fact]

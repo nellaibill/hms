@@ -27,6 +27,11 @@ public interface IInvoiceRevertService
 
     Task<int> GetPendingCountAsync(CancellationToken cancellationToken);
 
+    /// <summary>The Cancelled Bills report (ADR-188): every bill whose cancellation was approved in
+    /// the period, oldest first. A consultant's own login (<paramref name="scopedConsultantId"/>)
+    /// sees only bills with a line billed to them, the same rule as Collection Summary.</summary>
+    Task<Result<IReadOnlyList<CancelledBillResponse>>> GetCancelledBillsAsync(CancelledBillListQuery query, Guid? scopedConsultantId, CancellationToken cancellationToken);
+
     /// <summary>Reasons this hospital has given for reverts before, most-used first — suggestions
     /// for the Request Revert dialog's Reason box.</summary>
     Task<IReadOnlyList<ReasonSuggestionResponse>> GetReasonSuggestionsAsync(int limit, CancellationToken cancellationToken);
@@ -39,6 +44,9 @@ public interface IInvoiceRevertService
 internal class InvoiceRevertService : IInvoiceRevertService
 {
     private const int MaxPageSize = 100;
+
+    /// <summary>The longest Cancelled Bills period — the same year-and-a-day Collection Summary allows.</summary>
+    private const int MaxReportRangeDays = 366;
 
     private readonly IInvoiceRepository _invoiceRepository;
     private readonly IInvoiceRevertRequestRepository _repository;
@@ -68,7 +76,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
 
     /// <summary>The hospital-local calendar day a UTC instant falls on — "today" is judged in
     /// India Standard Time, not UTC, which trails it by 5½ hours (same rule as PharmacyClock).</summary>
-    private static DateOnly HospitalDate(DateTime utc)
+    internal static DateOnly HospitalDate(DateTime utc)
         => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), MonthlySeries.HospitalTimeZone));
 
     // Best-effort audit write (never throws - see IActivityLogService); runs only after the
@@ -208,6 +216,58 @@ internal class InvoiceRevertService : IInvoiceRevertService
     }
 
     public Task<int> GetPendingCountAsync(CancellationToken cancellationToken) => _repository.CountPendingAsync(cancellationToken);
+
+    public async Task<Result<IReadOnlyList<CancelledBillResponse>>> GetCancelledBillsAsync(CancelledBillListQuery query, Guid? scopedConsultantId, CancellationToken cancellationToken)
+    {
+        if (query.From is not { } from || query.To is not { } to || to <= from || (to - from).TotalDays > MaxReportRangeDays)
+        {
+            return Result<IReadOnlyList<CancelledBillResponse>>.Failure(
+                BillingErrorCodes.InvalidDateRange,
+                $"Give a From and a To, with To after From and no more than {MaxReportRangeDays} days apart.");
+        }
+
+        var approved = await _repository.GetApprovedBetweenAsync(from.UtcDateTime, to.UtcDateTime, cancellationToken);
+        var scopedId = scopedConsultantId?.ToString();
+
+        var rows = new List<CancelledBillResponse>(approved.Count);
+        foreach (var (request, invoice) in approved)
+        {
+            var lines = invoice?.Items ?? [];
+            var consultantIds = lines
+                .Select(line => line.BilledConsultantId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (scopedId is not null && !consultantIds.Contains(scopedId, StringComparer.OrdinalIgnoreCase)) continue;
+
+            rows.Add(new CancelledBillResponse
+            {
+                RevertRequestId = request.Id,
+                InvoiceId = request.InvoiceId,
+                InvoiceNumber = request.InvoiceNumber,
+                BilledAt = invoice?.CreatedAt,
+                PatientId = request.PatientId,
+                PatientName = request.PatientName,
+                PatientUhid = request.PatientUhid,
+                NetAmount = request.NetAmount,
+                RefundedAmount = request.PaidAmount,
+                Reason = request.Reason,
+                RequestedByName = request.RequestedByName,
+                RequestedAt = request.CreatedAt,
+                CancelledByName = request.DecidedByName,
+                // Approved requests always carry their decision time; CreatedAt only guards a bad row.
+                CancelledAt = request.DecidedAt ?? request.CreatedAt,
+                DecisionNotes = request.DecisionNotes,
+                AutoApproved = request.DecisionNotes == AutoApprovedNote,
+                ConsultantIds = consultantIds,
+                BillingTypes = lines.Select(line => line.BillingType).Distinct().ToList(),
+            });
+        }
+
+        return Result<IReadOnlyList<CancelledBillResponse>>.Success(rows);
+    }
 
     public async Task<IReadOnlyList<ReasonSuggestionResponse>> GetReasonSuggestionsAsync(int limit, CancellationToken cancellationToken)
         => ReasonSuggestions.Rank(await _repository.GetRecentReasonsAsync(ReasonSuggestions.SampleSize, cancellationToken), limit);

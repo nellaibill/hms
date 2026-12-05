@@ -5,6 +5,7 @@ import type {
   ApproveInvoiceRevertRequest,
   BillingApprovalSettings,
   BillingDashboardSummary,
+  CancelledBillResponse,
   CollectionPaymentResponse,
   CreateInvoiceDiscountRequest,
   CreateInvoiceRequest,
@@ -12,6 +13,7 @@ import type {
   InvoiceDiscountRequestListQuery,
   InvoiceDiscountRequestResponse,
   InvoiceDiscountStatusResponse,
+  InvoiceEditStatusResponse,
   InvoiceListQuery,
   InvoiceResponse,
   InvoiceRevertRequestListQuery,
@@ -25,6 +27,7 @@ import type {
   ReasonSuggestion,
   RejectInvoiceDiscountRequest,
   RejectInvoiceRevertRequest,
+  UpdateInvoiceRequest,
   VoidInvoiceRequest,
 } from '../../dtos';
 import type { PaginationMeta } from '../../types';
@@ -128,6 +131,18 @@ export class BillingApi {
     return response.data;
   }
 
+  /** Edits a saved bill in place, keeping its number (ADR-193). */
+  async updateInvoice(id: string, request: UpdateInvoiceRequest): Promise<InvoiceResponse> {
+    const response = await this.client.put<InvoiceResponse>(API_ROUTES.billing.invoices.byId(id), request);
+    return response.data;
+  }
+
+  /** Whether the bill can be edited now, and how far (ADR-193). */
+  async getInvoiceEditStatus(id: string): Promise<InvoiceEditStatusResponse> {
+    const response = await this.client.get<InvoiceEditStatusResponse>(API_ROUTES.billing.invoices.editStatus(id));
+    return response.data;
+  }
+
   /** Whether a revert can be requested for this invoice, and every revert request on it (ADR-106). */
   async getInvoiceRevertStatus(invoiceId: string): Promise<InvoiceRevertStatusResponse> {
     const response = await this.client.get<InvoiceRevertStatusResponse>(API_ROUTES.billing.invoices.revert(invoiceId));
@@ -149,6 +164,13 @@ export class BillingApi {
       items: response.data,
       meta: response.meta as PaginationMeta,
     };
+  }
+
+  /** Bills whose cancellation was approved between two instants (to exclusive) — the Cancelled
+   * Bills report (ADR-188). */
+  async getCancelledBills(from: string, to: string): Promise<CancelledBillResponse[]> {
+    const response = await this.client.get<CancelledBillResponse[]>(API_ROUTES.billing.cancelledBills, { query: { from, to } });
+    return response.data;
   }
 
   async getPendingRevertRequestCount(): Promise<number> {

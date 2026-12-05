@@ -93,11 +93,12 @@ export interface BillsToday {
   unpaidAmount: number;
   /** Held for a discount decision (ADR-109/111); can't be paid until it's decided. */
   onHoldCount: number;
-  /** Newest first. */
+  /** Every bill raised today, voided ones included, newest first — the Recent bills card lists
+   * them all in a scrolling box (it used to show only the newest 8). */
   recent: InvoiceResponse[];
 }
 
-export function summarizeBillsToday(bills: InvoiceResponse[], recentCount = 8): BillsToday {
+export function summarizeBillsToday(bills: InvoiceResponse[]): BillsToday {
   let unpaidCount = 0;
   let unpaidAmount = 0;
   let onHoldCount = 0;
@@ -110,8 +111,6 @@ export function summarizeBillsToday(bills: InvoiceResponse[], recentCount = 8): 
       onHoldCount += 1;
     }
   }
-  const recent = [...bills]
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, recentCount);
+  const recent = [...bills].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return { count: bills.length, activeCount: bills.filter((bill) => !bill.isVoided).length, unpaidCount, unpaidAmount, onHoldCount, recent };
 }

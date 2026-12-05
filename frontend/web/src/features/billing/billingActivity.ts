@@ -17,10 +17,11 @@ interface ServiceEntryLike {
   discount: number;
 }
 
-/** Injection/File rows have no consultant field at all (see billingValidation.ts's
- * simpleServiceBillingSchema) — otherwise identical to ServiceEntryLike. */
+/** Injection/File rows (billingValidation.ts's simpleServiceBillingSchema) — like
+ * ServiceEntryLike, but only an injection row has a consultant (ADR-191). */
 interface SimpleServiceEntryLike {
   serviceId: string;
+  consultantId?: string;
   discount: number;
 }
 
@@ -41,7 +42,7 @@ export function isServiceEntryActive(entry: ServiceEntryLike): boolean {
 }
 
 export function isSimpleServiceEntryActive(entry: SimpleServiceEntryLike): boolean {
-  return Boolean(entry.serviceId || entry.discount > 0);
+  return Boolean(entry.serviceId || entry.consultantId || entry.discount > 0);
 }
 
 export function isLaboratoryEntryActive(entry: LaboratoryEntryLike): boolean {

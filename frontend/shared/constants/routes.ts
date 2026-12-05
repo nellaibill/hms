@@ -304,6 +304,8 @@ export const API_ROUTES = {
       byPatientId: (patientId: string) => `/api/v1/billing/invoices/by-patient/${patientId}`,
       recordPayment: (invoiceId: string, itemId: string) => `/api/v1/billing/invoices/${invoiceId}/items/${itemId}/payments`,
       void: (id: string) => `/api/v1/billing/invoices/${id}/void`,
+      /** GET — whether the bill can be edited now, and how far (ADR-193). PUT on byId saves the edit. */
+      editStatus: (id: string) => `/api/v1/billing/invoices/${id}/edit-status`,
       procedures: '/api/v1/billing/invoices/procedures',
       /** GET ?from&to (ISO instants, to exclusive) — payments taken in the period (ADR-125). */
       collections: '/api/v1/billing/invoices/collections',
@@ -327,6 +329,9 @@ export const API_ROUTES = {
       approve: (id: string) => `/api/v1/billing/revert-requests/${id}/approve`,
       reject: (id: string) => `/api/v1/billing/revert-requests/${id}/reject`,
     },
+    /** GET ?from&to (ISO instants, to exclusive) — bills whose cancellation was approved in the
+     * period, oldest first (ADR-188). */
+    cancelledBills: '/api/v1/billing/cancelled-bills',
     /** Mirrors HMS.Modules.Billing.Endpoints.InvoiceDiscountRequestsController (ADR-109). */
     discountRequests: {
       base: '/api/v1/billing/discount-requests',

@@ -5,11 +5,9 @@ import { optionalBloodPressureSchema } from '../bloodPressure';
 /**
  * Mirrors HMS.Modules.OpdConsultation.Application.Validators.SaveOpdConsultationRequestValidator
  * — client-side convenience only, the backend remains authoritative (docs/ApiStandards.md §7,
- * docs/FrontendArchitecture.md §9). No field here is required: Save Draft has no requirements
- * at all, and Complete's three required fields (see completeOpdConsultationSchema below) are a
- * stricter refinement of this same shape, not a separate one — matching
- * OpdConsultationService.CompleteAsync's own manual required-field check rather than a second
- * FluentValidation validator for the identical request shape.
+ * docs/FrontendArchitecture.md §9). No field here is required, for Save Draft or for Complete
+ * Consultation (ADR-192 removed Complete's presenting complaints / height / weight requirement):
+ * both check the same formats and ranges with this one schema.
  */
 const optionalTrimmedString = (max: number) => z.string().trim().max(max).optional().or(z.literal(''));
 
@@ -21,18 +19,6 @@ function optionalBoundedNumber(min: number, max: number) {
   return z.preprocess(
     (value) => (value === '' || value === undefined || value === null || (typeof value === 'number' && Number.isNaN(value)) ? undefined : value),
     z.coerce.number().min(min, message).max(max, message).optional(),
-  );
-}
-
-/** A vital Complete can't go without. A blank number input arrives as '' (or NaN), which
- * z.coerce.number() would quietly turn into 0 and pass a min(0) check — so blank is mapped to
- * undefined first and reported as missing, and the value must be above 0 like the backend's
- * GreaterThan(0) rule. */
-function requiredPositiveNumber(max: number, requiredMessage: string) {
-  const rangeMessage = `Must be greater than 0 and at most ${max}`;
-  return z.preprocess(
-    (value) => (value === '' || value === undefined || value === null || (typeof value === 'number' && Number.isNaN(value)) ? undefined : value),
-    z.coerce.number({ required_error: requiredMessage, invalid_type_error: requiredMessage }).gt(0, rangeMessage).max(max, rangeMessage),
   );
 }
 
@@ -95,13 +81,3 @@ export const saveOpdConsultationSchema = z.object({
 });
 
 export type OpdConsultationFormValues = z.infer<typeof saveOpdConsultationSchema>;
-
-/** Same shape as saveOpdConsultationSchema, but PresentingComplaints/HeightCm/WeightKg become
- * required — matches the form's own `*` markers and OpdConsultationService.CompleteAsync's
- * server-side check. Used only to validate before calling Complete; Save Draft always uses the
- * lenient schema above regardless of which fields are filled in. */
-export const completeOpdConsultationSchema = saveOpdConsultationSchema.extend({
-  presentingComplaints: z.string().trim().min(1, 'Presenting complaints are required to complete a consultation.').max(2000),
-  heightCm: requiredPositiveNumber(300, 'Height is required to complete a consultation.'),
-  weightKg: requiredPositiveNumber(500, 'Weight is required to complete a consultation.'),
-});

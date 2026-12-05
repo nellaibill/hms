@@ -25,6 +25,13 @@ public record OpdPatientListItem
     public string DepartmentName { get; init; } = string.Empty;
     public Guid ConsultantId { get; init; }
     public string ConsultantName { get; init; } = string.Empty;
+
+    /// <summary>The consultation type chosen for this line when the visit was recorded
+    /// ("Doctor's Consultation (In-house) - Priority", "Review Consultation"), for the OPD
+    /// Patient List's Consultation Type column (ADR-184). Null when none was chosen.</summary>
+    public Guid? ConsultationTypeId { get; init; }
+    public string? ConsultationTypeName { get; init; }
+
     public OpdConsultationStatus Status { get; init; }
 
     /// <summary>Set once the nightly day close auto-completed this line (ADR-110): Waiting/
@@ -40,6 +47,18 @@ public class OpdPatientListQuery : PagedRequest
     public Guid? DepartmentId { get; set; }
     public Guid? ConsultantId { get; set; }
     public OpdConsultationStatus? Status { get; set; }
+}
+
+/// <summary>The OPD Patient List's order, set by OpdPatientListQuery.Sort (docs/ApiStandards.md:
+/// a field name, "-" for descending). Newest appointment first unless the list asks for oldest
+/// first; any other value keeps the newest-first default.</summary>
+public static class OpdPatientListSort
+{
+    public const string AppointmentTimeOldestFirst = "appointmentTime";
+    public const string AppointmentTimeNewestFirst = "-appointmentTime";
+
+    public static bool IsOldestFirst(string? sort) =>
+        string.Equals(sort?.Trim(), AppointmentTimeOldestFirst, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>One row per consultant, for the OPD Consultation List tab — counts across every

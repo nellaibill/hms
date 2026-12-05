@@ -19,6 +19,7 @@ export type AccountsTabId =
   | 'opReport'
   | 'dayWiseProfit'
   | 'collectionSummary'
+  | 'cancelledBills'
   | 'consultant'
   | 'pharmacyBills'
   | 'pharmacyReport'
@@ -130,6 +131,8 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'dayWiseProfit', path: 'reports/day-wise', label: 'Profit Report', subTabs: OP_REPORT_SUB_TABS, showsProfit: true },
       // Money received by payment date (ADR-125) — always shows, like OP Report, with its sub-reports (ADR-164).
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary', subTabs: OP_REPORT_SUB_TABS },
+      // Every OP bill cancelled in a period (ADR-188) — only OP bills can be cancelled (ADR-106).
+      { id: 'cancelledBills', path: 'reports/cancelled', label: 'Cancelled Bills', report: 'cancelledBills' },
       { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },
     ],
   },

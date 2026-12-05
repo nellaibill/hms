@@ -61,6 +61,11 @@ internal class DiagnosticService : Entity
     /// an item not placed yet, listed after the placed ones by name.</summary>
     public int? SortOrder { get; private set; }
 
+    /// <summary>Radiology only (ADR-196): Radiology Billing asks how many of this service are
+    /// billed (e.g. 2 Digital X-ray films), and the line charges price × quantity. Off, a scan is
+    /// billed once. Always false for a Laboratory test.</summary>
+    public bool QuantityAtBilling { get; private set; }
+
     // Required by EF Core materialization.
     private DiagnosticService()
     {
@@ -179,6 +184,13 @@ internal class DiagnosticService : Entity
 
         SampleType = sample;
         SortOrder = sortOrder;
+    }
+
+    /// <summary>Sets whether Radiology Billing asks this service's quantity (ADR-196). Ignored for
+    /// a Laboratory test, which is always billed once per row.</summary>
+    public void SetQuantityAtBilling(bool quantityAtBilling)
+    {
+        QuantityAtBilling = quantityAtBilling && ServiceType == DiagnosticTestServiceType.Radiology;
     }
 
     /// <summary>

@@ -22,7 +22,7 @@ import {
 } from '../features/reports/accountsCategories';
 import { PlatformProtectedRoute } from '../features/platformAuth/PlatformProtectedRoute';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
-import { getAllLeaves } from '../config/navigation';
+import { getAllLeaves, RECEPTION_BILLING_PATH } from '../config/navigation';
 
 // Route-level code splitting (docs/FrontendArchitecture.md §4). AppLayout (sidebar/top
 // header/breadcrumbs) is included here too, even though it's a layout rather than a page —
@@ -67,6 +67,7 @@ const InvoiceLedgerPage = lazy(() => import('../pages/finance/InvoiceLedgerPage'
 const PharmacyBillsPage = lazy(() => import('../pages/finance/PharmacyBillsPage'));
 const AllInvoicesPage = lazy(() => import('../pages/finance/AllInvoicesPage'));
 const RevertRequestsPage = lazy(() => import('../pages/finance/RevertRequestsPage'));
+const CancelledBillsReportPage = lazy(() => import('../pages/finance/CancelledBillsReportPage'));
 const DiscountRequestsPage = lazy(() => import('../pages/finance/DiscountRequestsPage'));
 const InvoiceDetailPage = lazy(() => import('../pages/finance/InvoiceDetailPage'));
 const InvoiceCreatePage = lazy(() => import('../pages/finance/InvoiceCreatePage'));
@@ -456,6 +457,7 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   opReport: <ProfitReportPage />,
   dayWiseProfit: <DayWiseProfitReportPage />,
   collectionSummary: <CollectionSummaryReportPage />,
+  cancelledBills: <CancelledBillsReportPage />,
   consultant: <ConsultantReportPage />,
   pharmacyBills: <PharmacyBillsPage />,
   pharmacyReport: <PharmacyFinanceReportPage />,
@@ -508,6 +510,9 @@ const financeRoutes: RouteObject[] = [
       ...accountsCategoryRoutes,
       ...LEGACY_ACCOUNTS_REDIRECTS.map(([from, to]) => ({ path: from.slice(1), element: <Navigate to={to} replace /> })),
       { path: 'finance/accounts/new', element: withSuspense(<InvoiceCreatePage />) },
+      // The same billing page opened from Reception & Registration's Billing card, under
+      // Reception's own address so the sidebar keeps Reception highlighted (RECEPTION_BILLING_PATH).
+      { path: RECEPTION_BILLING_PATH.slice(1), element: withSuspense(<InvoiceCreatePage />) },
       { path: 'finance/accounts/:id', element: withSuspense(<InvoiceDetailPage />) },
     ],
   },

@@ -30,14 +30,6 @@ internal static class OpdConsultationErrorCodes
     /// <summary>Complete was attempted while Status is already Completed.</summary>
     public const string AlreadyCompleted = "OPD_CONSULTATION.ALREADY_COMPLETED";
 
-    /// <summary>Complete was attempted without PresentingComplaints/HeightCm/WeightKg set —
-    /// SaveDraft has no such requirement, only Complete does (matches the form's own `*`
-    /// markers), so this is checked in OpdConsultationService.CompleteAsync directly rather
-    /// than via a second FluentValidation validator for the same request shape (which would
-    /// collide with SaveDraft's lenient one in DI, both being IValidator&lt;
-    /// SaveOpdConsultationRequest&gt;).</summary>
-    public const string MissingRequiredFieldsForCompletion = "OPD_CONSULTATION.MISSING_REQUIRED_FIELDS";
-
     /// <summary>Reopen was attempted on a note that isn't currently Completed.</summary>
     public const string NotCompleted = "OPD_CONSULTATION.NOT_COMPLETED";
 

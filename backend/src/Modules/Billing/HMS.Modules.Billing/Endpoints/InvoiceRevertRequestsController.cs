@@ -98,6 +98,21 @@ public class InvoiceRevertRequestsController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<InvoiceRevertRequestResponse>> { Data = paged.Items, Meta = meta });
     }
 
+    /// <summary>The Cancelled Bills report (ADR-188): bills whose cancellation was approved in the
+    /// period, oldest first. A consultant's own login sees only bills billed to them.</summary>
+    /// <response code="200">The cancelled bills in the period.</response>
+    /// <response code="400">From/To missing, To not after From, or more than 366 days apart.</response>
+    [Authorize]
+    [RequirePermission("finance-billing.view")]
+    [HttpGet("cancelled-bills")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<CancelledBillResponse>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetCancelledBills([FromQuery] CancelledBillListQuery query, CancellationToken cancellationToken)
+    {
+        var result = await _service.GetCancelledBillsAsync(query, User.GetScopedConsultantId(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
     /// <summary>Reasons this hospital has given for reverts before, most-used first — the
     /// suggestions under the Request Revert dialog's Reason box. Needs the same permission as
     /// raising a revert.</summary>

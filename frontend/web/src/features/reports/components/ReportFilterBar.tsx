@@ -1,32 +1,98 @@
 import type { ReactNode } from 'react';
-import { Building2, CalendarRange, Layers, RotateCcw, Search, User } from 'lucide-react';
-import { BILLING_TYPES, type BillingItem } from '@/features/billing';
-import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery } from '@/features/masters';
+import { Building2, CalendarRange, ChevronDown, Layers, RotateCcw, Search, User } from 'lucide-react';
+import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery, type MasterRecord } from '@/features/masters';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { ProfitReportFilterState } from '../profitReport';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import {
+  billingTypeFilterLabel,
+  normalizeBillingTypes,
+  REPORT_BILLING_TYPES,
+  type ProfitReportFilterState,
+  type ReportBillingType,
+} from '../profitReport';
 import type { ReportDateRange } from '../types';
 
-const ALL_VALUE = '__all__';
+/** A master list as SearchableSelect options, led by the "All …" choice (value ''), which the
+ * bar maps back to an unset filter. The record's code is matched as well as its label, so a
+ * department can be found by "GASTRO" as well as by its name. */
+function masterFilterOptions(entityKey: 'department' | 'consultant', records: MasterRecord[] | undefined, allLabel: string): SearchableSelectOption[] {
+  const config = getMasterConfig(entityKey);
+  const codeField = config?.codeField;
+  return [
+    { value: '', label: allLabel },
+    ...(records ?? []).map((record) => {
+      const code = codeField ? record[codeField] : undefined;
+      return {
+        value: record.id,
+        label: config ? getDisplayLabel(config, record) : record.id,
+        keywords: typeof code === 'string' ? code : undefined,
+      };
+    }),
+  ];
+}
 
-/** The two BillingItem.billingType values with no dedicated billing-wizard card (see
- * BillingItem's own doc comment) — generated server-side only, still real line items a report
- * should be able to isolate. */
-const SERVER_ONLY_BILLING_TYPES = ['Pharmacy', 'InpatientCharge'] as const;
+/** What the Billing Type button says: "All types", the one type picked, or the first one and
+ * how many more ("Consultation +2"); every picked type is in its tooltip. */
+function billingTypesButtonText(picked: readonly ReportBillingType[] | undefined): string {
+  if (!picked?.length) return 'All types';
+  const first = billingTypeFilterLabel(picked[0]);
+  return picked.length === 1 ? first : `${first} +${picked.length - 1}`;
+}
 
-const BILLING_TYPE_LABELS: Record<BillingItem['billingType'], string> = {
-  Consultation: 'Consultation',
-  Radiology: 'Radiology',
-  Laboratory: 'Laboratory',
-  Procedure: 'Procedure',
-  Injection: 'Injection',
-  File: 'File',
-  Pharmacy: 'Pharmacy',
-  InpatientCharge: 'Inpatient Charge',
-};
+/**
+ * The Billing Type filter (ADR-194): tick any number of types and the report lists lines of any
+ * of them; "All types" clears the ticks. The menu stays open while ticking, so several types can
+ * be picked in one go. Picks are kept in the menu's own order, so a heading always names them the
+ * same way however they were ticked.
+ */
+function BillingTypeMultiSelect({ value, onChange }: { value: ReportBillingType[] | undefined; onChange: (next: ReportBillingType[] | undefined) => void }) {
+  const picked = value ?? [];
+  const label = billingTypesButtonText(value);
+  function toggle(type: ReportBillingType, checked: boolean) {
+    onChange(normalizeBillingTypes(checked ? [...picked, type] : picked.filter((p) => p !== type)));
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        id="report-filter-billing-type"
+        aria-label="Filter by billing type"
+        title={picked.length > 1 ? picked.map(billingTypeFilterLabel).join(', ') : undefined}
+        className="flex h-10 w-44 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+      >
+        <span className={cn('truncate text-left', !picked.length && 'text-muted-foreground')}>{label}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] min-w-[11rem]">
+        <DropdownMenuCheckboxItem checked={!picked.length} onCheckedChange={() => onChange(undefined)} onSelect={(event) => event.preventDefault()}>
+          All types
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        {REPORT_BILLING_TYPES.map((type) => (
+          <DropdownMenuCheckboxItem
+            key={type}
+            checked={picked.includes(type)}
+            onCheckedChange={(checked) => toggle(type, checked === true)}
+            onSelect={(event) => event.preventDefault()}
+          >
+            {billingTypeFilterLabel(type)}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 interface ReportFilterBarProps {
   range: ReportDateRange;
@@ -34,7 +100,7 @@ interface ReportFilterBarProps {
   onRangeChange: (range: ReportDateRange) => void;
   onFiltersChange: (filters: ProfitReportFilterState) => void;
   onReset: () => void;
-  /** Hide the Billing Type dropdown on a report already fixed to one type (Laboratory,
+  /** Hide the Billing Type filter on a report already fixed to one type (Laboratory,
    * Radiology, Consultant) — showing a filter with no real effect just invites confusion.
    * Defaults to shown (OP Report, which mixes every type). */
   showBillingType?: boolean;
@@ -58,8 +124,8 @@ interface ReportFilterBarProps {
 
 /**
  * Every Finance report's shared one-card filter bar — Date Range + free-text Search always,
- * Billing Type/Department/Consultant dropdowns as each report needs (see showBillingType/
- * showConsultant), Reset (and each page's own export control) grouped at the end of the same
+ * Billing Type (several can be ticked, ADR-194)/Department/Consultant dropdowns as each report needs (see showBillingType/
+ * showConsultant; Department and Consultant can be searched by typing — ADR-185), Reset (and each page's own export control) grouped at the end of the same
  * row. Live — there is no Search button: every change is handed straight to the page, whose
  * useReportFilters reloads the report for it and remembers it for the rest of the browser
  * session (see that hook's own doc comment). "Reset" clears every field back to the defaults
@@ -79,8 +145,8 @@ export function ReportFilterBar({
 }: ReportFilterBarProps) {
   const { data: departments } = useMasterOptionsQuery('department');
   const { data: consultants } = useMasterOptionsQuery('consultant');
-  const departmentConfig = getMasterConfig('department');
-  const consultantConfig = getMasterConfig('consultant');
+  const departmentOptions = masterFilterOptions('department', departments, 'All departments');
+  const consultantOptions = masterFilterOptions('consultant', consultants, 'All consultants');
 
   return (
     <div className="flex flex-wrap items-end gap-4 rounded-lg border border-border bg-card p-4 shadow-soft-md">
@@ -136,22 +202,7 @@ export function ReportFilterBar({
             <Layers className="h-4 w-4 text-muted-foreground" />
             Billing Type
           </Label>
-          <Select
-            value={filters.billingType ?? ALL_VALUE}
-            onValueChange={(value) => onFiltersChange({ ...filters, billingType: value === ALL_VALUE ? undefined : (value as BillingItem['billingType']) })}
-          >
-            <SelectTrigger id="report-filter-billing-type" className="w-40" aria-label="Filter by billing type">
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>All types</SelectItem>
-              {[...BILLING_TYPES, ...SERVER_ONLY_BILLING_TYPES].map((type) => (
-                <SelectItem key={type} value={type}>
-                  {BILLING_TYPE_LABELS[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <BillingTypeMultiSelect value={filters.billingTypes} onChange={(billingTypes) => onFiltersChange({ ...filters, billingTypes })} />
         </div>
       )}
 
@@ -161,22 +212,16 @@ export function ReportFilterBar({
             <Building2 className="h-4 w-4 text-muted-foreground" />
             Department
           </Label>
-          <Select
-            value={filters.departmentId ?? ALL_VALUE}
-            onValueChange={(value) => onFiltersChange({ ...filters, departmentId: value === ALL_VALUE ? undefined : value })}
-          >
-            <SelectTrigger id="report-filter-department" className="w-44" aria-label="Filter by department">
-              <SelectValue placeholder="All departments" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>All departments</SelectItem>
-              {(departments ?? []).map((department) => (
-                <SelectItem key={department.id} value={department.id}>
-                  {departmentConfig ? getDisplayLabel(departmentConfig, department) : department.id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SearchableSelect
+            id="report-filter-department"
+            value={filters.departmentId ?? ''}
+            onValueChange={(value) => onFiltersChange({ ...filters, departmentId: value || undefined })}
+            options={departmentOptions}
+            placeholder="All departments"
+            searchPlaceholder="Search by name or code…"
+            ariaLabel="Filter by department"
+            className="w-44"
+          />
         </div>
       )}
 
@@ -186,22 +231,16 @@ export function ReportFilterBar({
             <User className="h-4 w-4 text-muted-foreground" />
             Consultant
           </Label>
-          <Select
-            value={filters.consultantId ?? ALL_VALUE}
-            onValueChange={(value) => onFiltersChange({ ...filters, consultantId: value === ALL_VALUE ? undefined : value })}
-          >
-            <SelectTrigger id="report-filter-consultant" className="w-44" aria-label="Filter by consultant">
-              <SelectValue placeholder="All consultants" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>All consultants</SelectItem>
-              {(consultants ?? []).map((consultant) => (
-                <SelectItem key={consultant.id} value={consultant.id}>
-                  {consultantConfig ? getDisplayLabel(consultantConfig, consultant) : consultant.id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SearchableSelect
+            id="report-filter-consultant"
+            value={filters.consultantId ?? ''}
+            onValueChange={(value) => onFiltersChange({ ...filters, consultantId: value || undefined })}
+            options={consultantOptions}
+            placeholder="All consultants"
+            searchPlaceholder="Search by name…"
+            ariaLabel="Filter by consultant"
+            className="w-44"
+          />
         </div>
       )}
 

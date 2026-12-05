@@ -1,4 +1,4 @@
-import { describeReportService, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
+import { BILLING_TYPES, describeReportService, invoiceSequenceNumber, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
 import { OP_ENCOUNTER_TYPES, type OpReportKey } from './accountsCategories';
 import type { BreakdownRow } from './incomeExpenseReport';
 import type { ReportDateRange } from './types';
@@ -34,7 +34,7 @@ export interface ProfitReportRow {
   serviceLabel: string;
   departmentId?: string;
   /** Set whenever the underlying line item had a consultant at billing time — every billing
-   * type except Injection/File (no doctor involved there). Sourced from `billedConsultantId`,
+   * type except File, and Injection before ADR-191. Sourced from `billedConsultantId`,
    * not `consultantId` (see InvoiceLineItemResponse.billedConsultantId's own doc comment), so
    * this stays populated even after the line item is paid. */
   billedConsultantId?: string;
@@ -77,7 +77,7 @@ export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant'
 export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>;
 
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
- * day, Type for one billing type, Department for one department or one consultant, Consultant
+ * day, Type when exactly one billing type is picked (ADR-194), Department for one department or one consultant, Consultant
  * for one consultant — and never shows Margin (ADR-126). The fixed values are named in the
  * heading instead. A sub-report also leaves out Department and Consultant when its lines never
  * carry them (ADR-155); pass it the filters from opSubReportFilters. Revenue and Running cost
@@ -85,7 +85,7 @@ export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>
 export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitReportFilterState, subReport: OpSubReport = OP_SUB_REPORTS.all): HiddenProfitColumns {
   return {
     date: range.from === range.to,
-    type: Boolean(filters.billingType),
+    type: filters.billingTypes?.length === 1,
     department: !subReport.showDepartment || Boolean(filters.departmentId || filters.consultantId),
     consultant: !subReport.showConsultant || Boolean(filters.consultantId),
     margin: true,
@@ -99,9 +99,9 @@ export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitRep
 export interface ProfitLabels {
   cost: string;
   profit: string;
-  /** OP Report (ADR-141): the cost column is the consultant's share only, so a Laboratory,
-   * Radiology, Injection or File line — which has none — shows "—" there and isn't counted in its
-   * total. */
+  /** OP Report (ADR-141, ADR-183): the cost column is the doctor's part only — the consultant's
+   * share, or a scan's or an injection's doctor's share (consultantCostOf) — so a Laboratory or
+   * File line, which has none, shows "—" there and isn't counted in its total. */
   consultantShareOnly?: boolean;
   /** OP Report (ADR-166): the profit column is the hospital's share — what was billed less the
    * doctor's part (hospitalShareOf) — with no running cost taken off. Profit is Profit Report's. */
@@ -112,9 +112,9 @@ export const DEFAULT_PROFIT_LABELS: ProfitLabels = { cost: 'Cost', profit: 'Prof
 
 /** OP Report names the two figures by whose share they are (ADR-124): the cost on a
  * consultation line is the consultant's share of the fee, and what's left is the hospital's.
- * Laboratory, Radiology, Injection and File lines have no consultant's share (ADR-141/166) — their
- * Consultant Cost is "—". Hospital Cost is what was billed less the doctor's part (a scan's
- * reporting doctor's share included), with no running cost taken off (ADR-166). */
+ * A scan's or an injection's doctor's share shows as its Consultant Cost too (ADR-183); Laboratory
+ * and File lines, and a scan or injection with no doctor's share, show "—". Hospital Cost is what
+ * was billed less the doctor's part, with no running cost taken off (ADR-166). */
 export const OP_REPORT_PROFIT_LABELS: ProfitLabels = { cost: 'Consultant Cost', profit: 'Hospital Cost', consultantShareOnly: true, hospitalShare: true };
 
 /** One of OP Report's sub-reports (ADR-155) — see OP_SUB_REPORTS. */
@@ -132,7 +132,8 @@ export interface OpSubReport {
   hideCost?: boolean;
   /** Only consultation lines carry a department. */
   showDepartment: boolean;
-  /** Injection lines have no consultant. */
+  /** The Consultant column and filter. Every sub-report has them now that an injection is billed
+   * under a consultant (ADR-191); an older injection line reads "No consultant". */
   showConsultant: boolean;
   /** Collection Summary leaves its Consultant Amount out: Lab pays no consultant anything
    * (ADR-168), so the column would only ever read ₹0. */
@@ -199,7 +200,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     showCostSplit: true,
     hideCost: true,
     showDepartment: false,
-    showConsultant: false,
+    showConsultant: true,
   },
 };
 
@@ -209,7 +210,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
 export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReportFilterState): ProfitReportFilterState {
   return {
     ...filters,
-    billingType: subReport.billingType ?? filters.billingType,
+    billingTypes: subReport.billingType ? [subReport.billingType] : filters.billingTypes,
     departmentId: subReport.showDepartment ? filters.departmentId : undefined,
     consultantId: subReport.showConsultant ? filters.consultantId : undefined,
   };
@@ -217,8 +218,9 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
 
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
  * cost is the hospital's running cost (and, for a scan, the reporting doctor's share), and
- * Injection and File (ADR-166), which are billed without a consultant and whose cost is the
- * hospital's running cost (and, for an injection, the doctor's share that gives it, ADR-172).
+ * Injection and File (ADR-166), whose cost is the hospital's running cost (and, for an
+ * injection, the doctor's share that gives it, ADR-172). An injection's billed consultant
+ * (ADR-191) gets no share of it, as a scan's doesn't.
  * Every other billing type keeps its cost as the consultant's share. */
 const NO_CONSULTANT_SHARE: readonly string[] = ['Laboratory', 'Radiology', 'Injection', 'File'];
 
@@ -227,7 +229,8 @@ export function hasConsultantShare(billingType: string): boolean {
 }
 
 /** A scan (ADR-140) or an injection (ADR-172): its doctor's share goes to a doctor the bill line
- * doesn't name, not to the billed consultant, so OP Report notes it under the Hospital Cost. */
+ * doesn't name, not to the billed consultant. OP Report shows it as the line's Consultant Cost
+ * all the same (ADR-183). */
 export function hasPerformingDoctorShare(billingType: string): boolean {
   return billingType === 'Radiology' || billingType === 'Injection';
 }
@@ -276,17 +279,31 @@ export function hospitalShareOf(row: Pick<ProfitReportRow, 'billingType' | 'cost
   return doctorShare === null ? null : roundToPaise(row.revenue - doctorShare);
 }
 
+/** OP Report's Consultant Cost for a row (ADR-183): the consultant's share of a consultation or
+ * procedure (consultantShareOf), and for a scan or an injection its doctor's share
+ * (doctorShareOfLine), so that on every line Charge = Consultant Cost + Hospital Cost + Discount.
+ * Null ("—") for a lab or file line, for a scan or injection with no doctor's share, and while
+ * the share isn't known. Display only: nothing stored changes, and the share still belongs to the
+ * scan's reporting doctor (or the doctor who gave the injection), not the billed consultant. */
+export function consultantCostOf(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>): number | null {
+  if (hasPerformingDoctorShare(row.billingType)) {
+    const share = doctorShareOfLine(row);
+    return share ? share : null;
+  }
+  return hasConsultantShare(row.billingType) ? consultantShareOf(row) : null;
+}
+
 /** The profit column a table shows for a row: the hospital's share in OP Report (ADR-166), the
  * profit everywhere else. */
 export function displayedProfit(row: ProfitReportRow, labels: ProfitLabels): number | null {
   return labels.hospitalShare ? hospitalShareOf(row) : row.profit;
 }
 
-/** The cost a profit table shows for a row: the consultant's share in OP Report ("—" for a lab,
- * radiology, injection or file line), the full cost in every other report. */
+/** The cost a profit table shows for a row: the doctor's part in OP Report (consultantCostOf;
+ * "—" for a lab or file line), the full cost in every other report. */
 export function displayedCost(row: Pick<ProfitReportRow, 'billingType' | 'cost' | 'doctorShare'>, labels: ProfitLabels): number | null {
   if (!labels.consultantShareOnly) return row.cost;
-  return hasConsultantShare(row.billingType) ? consultantShareOf(row) : null;
+  return consultantCostOf(row);
 }
 
 /** OP Report, Profit Report and Today's Profit count only bills for OP and Emergency visits
@@ -371,8 +388,8 @@ export interface ProfitTotals {
    * figures don't yet cover, rather than that gap silently vanishing into a rounding error. */
   revenueWithUnknownCost: number;
   totalCost: number;
-  /** The consultants' shares (consultantShareOf; ADR-141, ADR-161) — OP Report's "Total
-   * Consultant Cost". */
+  /** OP Report's "Total Consultant Cost": the consultants' shares (ADR-141, ADR-161) plus the
+   * scans' and injections' doctor's shares (consultantCostOf, ADR-183). */
   totalConsultantCost: number;
   /** Radiology's cost split (ADR-140), over rows that have one — a printout's totals row. */
   totalDoctorShare: number;
@@ -407,7 +424,7 @@ export function getProfitTotals(rows: ProfitReportRow[]): ProfitTotals {
   const knownCostRows = rows.filter((row) => row.cost !== null);
   const revenueWithKnownCost = knownCostRows.reduce((sum, row) => sum + row.revenue, 0);
   const totalCost = knownCostRows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
-  const totalConsultantCost = knownCostRows.reduce((sum, row) => sum + (consultantShareOf(row) ?? 0), 0);
+  const totalConsultantCost = roundToPaise(rows.reduce((sum, row) => sum + (consultantCostOf(row) ?? 0), 0));
   const totalDoctorShare = rows.reduce((sum, row) => sum + (row.doctorShare ?? 0), 0);
   const totalRunningCost = rows.reduce((sum, row) => sum + (row.runningCost ?? 0), 0);
   const totalProfit = knownCostRows.reduce((sum, row) => sum + (row.profit ?? 0), 0);
@@ -476,6 +493,22 @@ export function groupProfitRowsByHead(rows: ProfitReportRow[]): ProfitHeadGroup[
     .map(([billingType, headRows]) => ({ billingType, label: headLabel(billingType), rows: headRows, totals: getProfitTotals(headRows) }));
 }
 
+/** Rows in invoice order, the oldest bill first, as OP Report prints them: by the bill's number
+ * in the invoice sequence (invoiceSequenceNumber), not as text, so bill 8 comes before bill 57.
+ * A bill's own lines keep their order. A row whose bill has no number in that format goes after
+ * the numbered ones, oldest first. */
+export function sortRowsByInvoiceAscending<T extends Pick<ProfitReportRow, 'invoiceNumber' | 'createdAt'>>(rows: readonly T[]): T[] {
+  return rows
+    .map((row, index) => ({ row, index, sequence: invoiceSequenceNumber(row.invoiceNumber) }))
+    .sort((a, b) => {
+      if (a.sequence !== null && b.sequence !== null) return a.sequence - b.sequence || a.index - b.index;
+      if (a.sequence !== null) return -1;
+      if (b.sequence !== null) return 1;
+      return a.row.createdAt.localeCompare(b.row.createdAt) || a.index - b.index;
+    })
+    .map(({ row }) => row);
+}
+
 /** The money columns a profit table shows after Qty, as in ProfitTable and ProfitReportPrint:
  * Charge, Discount, Revenue, Doctor's share, Running cost, cost, profit, Margin — less the
  * hidden ones. `leading` is the columns before Charge (Date … Qty) that a totals row's label spans. */
@@ -488,7 +521,8 @@ export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSpl
 /** A head's cost subtotal is "—" where its lines pay no consultant's share and the report's cost
  * is only that share (OP Report's Consultant Cost on Lab, Radiology and Injection), as its lines are. */
 export function displayedGroupCost(group: Pick<ProfitHeadGroup, 'billingType' | 'totals'>, labels: ProfitLabels): number | null {
-  if (labels.consultantShareOnly && !hasConsultantShare(group.billingType)) return null;
+  // Lab and File heads have no doctor's part; Radiology and Injection add up their doctor's shares (ADR-183).
+  if (labels.consultantShareOnly && !hasConsultantShare(group.billingType) && !hasPerformingDoctorShare(group.billingType)) return null;
   return displayedTotalCost(group.totals, labels);
 }
 
@@ -552,7 +586,9 @@ export function getProfitByConsultant(rows: ProfitReportRow[]): ConsultantProfit
 /** OP Report's own filter bar state (see ProfitReportFilters) — every field is
  * optional/unset meaning "don't narrow by this," so `{}` is the natural "no filters" value. */
 export interface ProfitReportFilterState {
-  billingType?: BillingItem['billingType'];
+  /** The billing types picked in the filter bar (ADR-194) — a line of any one of them is listed.
+   * Unset (or empty) means every type. */
+  billingTypes?: ReportBillingType[];
   departmentId?: string;
   consultantId?: string;
   /** Case-insensitive substring match against service/package name, patient name, or invoice
@@ -560,6 +596,46 @@ export interface ProfitReportFilterState {
    * diagnostic tests/services/consultation types live in separate Masters catalogs with no
    * single combined list to build a dropdown from. */
   search?: string;
+}
+
+/** The two BillingItem.billingType values with no dedicated billing-wizard card (see
+ * BillingItem's own doc comment) — generated server-side only, still real line items a report
+ * should be able to isolate. */
+const SERVER_ONLY_BILLING_TYPES = ['Pharmacy', 'InpatientCharge'] as const;
+
+/** Any line item's billing type — the six with a billing-wizard card and the two above. */
+export type ReportBillingType = BillingItem['billingType'];
+
+/** The Billing Type filter's choices, in the order it lists them (ADR-194). */
+export const REPORT_BILLING_TYPES: readonly ReportBillingType[] = [...BILLING_TYPES, ...SERVER_ONLY_BILLING_TYPES];
+
+const BILLING_TYPE_FILTER_LABELS: Record<ReportBillingType, string> = {
+  Consultation: 'Consultation',
+  Radiology: 'Radiology',
+  Laboratory: 'Laboratory',
+  Procedure: 'Procedure',
+  Injection: 'Injection',
+  File: 'File',
+  Pharmacy: 'Pharmacy',
+  InpatientCharge: 'Inpatient Charge',
+};
+
+export function billingTypeFilterLabel(billingType: ReportBillingType): string {
+  return BILLING_TYPE_FILTER_LABELS[billingType] ?? billingType;
+}
+
+/** The picked billing types in the filter's own order, or undefined for none or every one —
+ * ticking all of them is the same as "All types" (ADR-194). */
+export function normalizeBillingTypes(picked: readonly ReportBillingType[]): ReportBillingType[] | undefined {
+  const ordered = REPORT_BILLING_TYPES.filter((type) => picked.includes(type));
+  return ordered.length === 0 || ordered.length === REPORT_BILLING_TYPES.length ? undefined : ordered;
+}
+
+/** "Type: Consultation, Radiology" for a report's heading and printout (ADR-194), or undefined
+ * when no billing type is picked. */
+export function billingTypesSummary(filters: Pick<ProfitReportFilterState, 'billingTypes'>): string | undefined {
+  const picked = filters.billingTypes;
+  return picked?.length ? `Type: ${picked.map(billingTypeFilterLabel).join(', ')}` : undefined;
 }
 
 /** What filterProfitRows reads from a row — shared by OP Report rows and Collection Summary rows. */
@@ -571,7 +647,7 @@ export type FilterableReportRow = Pick<ProfitReportRow, 'billingType' | 'departm
 export function filterProfitRows<T extends FilterableReportRow>(rows: T[], filters: ProfitReportFilterState): T[] {
   const search = filters.search?.trim().toLowerCase();
   return rows.filter((row) => {
-    if (filters.billingType && row.billingType !== filters.billingType) return false;
+    if (filters.billingTypes?.length && !filters.billingTypes.includes(row.billingType)) return false;
     if (filters.departmentId && row.departmentId !== filters.departmentId) return false;
     if (filters.consultantId && row.billedConsultantId !== filters.consultantId) return false;
     if (search) {

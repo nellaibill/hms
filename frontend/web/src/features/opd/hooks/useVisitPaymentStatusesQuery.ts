@@ -1,6 +1,9 @@
 import { useQueries } from '@tanstack/react-query';
-import { getOverallPaymentStatus, visitBillingStatus } from '@/features/billing';
+// Straight from the files, not the billing feature's index: that index exports PatientPicker,
+// which uses this hook (ADR-181), and going through it would make an import cycle.
 import { getInvoicesByPatientId } from '@/features/billing/apiBillingRepository';
+import { getOverallPaymentStatus } from '@/features/billing/billingCalculations';
+import { visitBillingStatus } from '@/features/billing/billingVisit';
 
 export const OPD_PAYMENT_STATUSES = ['NotBilled', 'Pending', 'Paid'] as const;
 export type OpdVisitPaymentStatus = (typeof OPD_PAYMENT_STATUSES)[number];

@@ -97,6 +97,9 @@ export interface Patient {
   lastVisitDepartmentId?: string | null;
   lastVisitConsultantId?: string | null;
   lastVisitAppointmentTime?: string | null;
+  /** The most recent visit itself, under the same rule (ADR-181): OPD Billing's PatientPicker
+   * shows that visit's Billing Status. */
+  lastVisitId?: string | null;
 }
 
 /** Mirrors HMS.Modules.Patients.Contracts.CreatePatientRequest. */

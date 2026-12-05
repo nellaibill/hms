@@ -37,6 +37,315 @@ _To be documented._
 
 ## Decisions
 
+### ADR-196: Radiology Billing asks the quantity for Digital X-ray
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+A Digital X-ray is charged per film or view (₹300 each), but Radiology Billing billed every scan once. The counter had no way to bill 2 or 3 films on one line. The user asked for a quantity on Digital X-ray only, in Radiology Billing only: 2 → ₹600, 3 → ₹900. The price list has three "Digital X-ray…" services (the ₹300 one, Large films and Long Leg View Scannogram), so matching by name would have meant guessing which ones count.
+
+**Decision**
+- **Masters switch.** Diagnostic Services get `QuantityAtBilling` (`quantity_at_billing`, Radiology only; a lab test always stays off). It is edited on the radiology service form as "Ask the quantity at billing", and the Activity Log records turning it on or off.
+- **Migration.** `AddDiagnosticServiceQuantityAtBilling` adds the column off for everyone. It then turns it on for the radiology service named exactly "Digital X-ray" in each hospital that Migrate runs on. Others can be switched on in Masters.
+- **Billing.** A radiology row whose service has the switch shows a **Qty** box after Bedside (whole numbers, 1 or more, with "₹300 each" under it). Charge shows price × quantity. Picking another service puts the quantity back to 1. The bill line is sent with that quantity, so the bill total, payment, discount limit, and the reports' doctor's share and running cost (per unit × quantity) all follow.
+- **Bedside.** A bedside add-on is part of the unit price (ADR-140/144), so it is charged once per film too: (₹300 + bedside) × quantity.
+- **Showing it on bills.** The bill summary, the invoice card and the printed bill show " × 2" after the service when more than one was billed. The bill summary and the invoice card's discount line now show quantity × price as the line's charge; before, they showed one unit's price.
+
+**Consequences**
+- Needs the Masters migration (Platform → Hospitals → Migrate) and an API restart, plus a `frontend/shared` and web build.
+- The server still accepts any quantity of 1 or more on any line, as before. The Edit Bill dialog (ADR-193) already lets an unpaid line's quantity change. Only the billing form limits the Qty box to switched-on scans.
+
+### ADR-195: Laboratory Billing picks a test or a package from one list
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+Each Laboratory Billing row had a Test Type switch (Individual / Packages) above its picker, and the picker listed only the chosen kind. Receptionists found it confusing: they didn't know which to choose first, and a package was invisible while Individual was on. The user asked to remove the switch and list tests and packages together in one dropdown.
+
+**Decision**
+- `LaboratoryBillingCard` has no Test Type switch. Its "Test Name / Package Name" picker lists every active lab test, then every active package. Tests come in name order, as `useDiagnosticServices` sorts them, and packages in name order, as the packages query asks for them.
+- A package reads "ANC Profile (Package) — ₹4,000", so it can be told apart from a test of the same name. Typing "package" in the search lists every package, and "test" every test.
+- The placeholder reads "Select a test or package" and the search box "Search tests and packages…".
+- Picking still records the kind through the `svc:`/`pkg:` option value, so a row can switch from a test to a package and back. The price follows the pick. A row that already holds a package shows it selected.
+
+**Consequences**
+- Frontend only. No API or form change: rows keep `itemType` and `itemId`.
+
+### ADR-194: Reports filter on several billing types at once, and a consultation's Service reads "Regular" or "Priority"
+**Date:** 2026-12-05
+**Status:** Accepted (amends ADR-127, ADR-126)
+
+**Context**
+On OP Report, the Billing Type filter took one type, so seeing Consultation and Lab together meant All types or two runs. The user asked for multi-select, with the report showing every picked type. They also asked that a consultation line's Service show only "Regular" or "Priority", not "Doctor's Consultation (In-house) - Regular". ADR-127 gave Consultation Types a Short name for this, but LHS never set one, so reports showed the full name.
+
+**Decision**
+- **Billing Type multi-select.** The report filter bar's Billing Type is a checkbox menu (`BillingTypeMultiSelect` in `ReportFilterBar`). The menu stays open while ticking. "All types" clears every tick. The button reads "All types", the one type picked, or the first one and how many more ("Consultation +2"), with every picked type in its tooltip. The filter state is `billingTypes` (a list) in place of `billingType`. Picks are kept in the menu's order (`normalizeBillingTypes`), and ticking every type is the same as All types. `filterProfitRows` lists a line of any picked type.
+- **Where it applies.** OP Report (All Services), Day-wise Profit and Collection Summary, the reports that show the filter. A sub-report still fixes its own one type (`opSubReportFilters`). OP Report groups head by head unless exactly one type is picked. The Type column is hidden only for exactly one type (ADR-126). The heading and printout name the picks ("Type: Consultation, Laboratory", `billingTypesSummary`).
+- **Saved filters.** A browser tab that saved the old single `billingType` keeps that type as a one-item list.
+- **Service text.** `describeReportService` shows a Consultation Type's Short name when Masters has one, unchanged. Without one, it shows the part of the name after the last " - " (`shortConsultationTypeLabel`): "Regular", "Priority", "Others / On-call". A name with no " - " shows in full. Bills, invoices and registration keep the full name (`describeBillingItem`).
+
+**Consequences**
+- Frontend only. No migration or API change.
+- In-house and Visiting consultations both read "Regular" in reports; the Consultant and Department columns tell them apart. The report search no longer finds a consultation line by "In-house" or "Visiting".
+
+### ADR-193: A bill made today can be edited in place
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+A bill saved with the wrong consultant, for the wrong patient, or with a wrong line could only be put right by cancelling it (a Super Admin approves, ADR-106) and billing again under a new number. The user asked for a way to edit a bill from OPD Billing Entry (`/patients/registration/billing`): consultant, patient, amount and so on. The user's choices were:
+- anyone who can bill may edit;
+- only today's bills;
+- no amount change once the bill is paid;
+- changing the patient moves the bill to another patient.
+
+**Decision**
+- **Which bills.** `PUT api/v1/billing/invoices/{id}` (finance-billing.create) edits a bill in place, and the bill keeps its number. Only the bills a cancellation can be asked for qualify: OP and Emergency counter bills made today (hospital time, ADR-147), not voided or cancelled. A bill with a discount (applied or waiting) or with a cancellation request waiting is left alone, because both are decisions already taken on the bill as it stands. `GET …/{id}/edit-status` says whether a bill can be edited and why not.
+- **Paid bill.** Once anything on the bill is paid, the amounts are locked. Every line must come back billed exactly as before, and only its consultant and department may change. A consultation's new consultant must offer its consultation type. Its stored cost becomes the new consultant's share (ADR-153), so the reports pay the new consultant. `BilledConsultantId` follows the change; `ConsultantId` stays cleared on a paid line (ADR-048).
+- **Unpaid bill.** While nothing is paid, lines can be changed, added and removed. They are checked and priced exactly as a new bill's lines (consultation fee, consultant's types, bedside amount, doctor's charge). A line that comes back unchanged keeps its stored cost; a changed line is costed again from today's Masters. A removed line is soft-deleted, so it drops out of the bill and every report but stays on record. No discount and no payment are taken in an edit.
+- **Moving the bill.** The bill can move to another patient, onto one of that patient's OP or Emergency visits or onto no visit. Its encounter type follows the visit. The new visit gets its OP No if its consultation is now paid (ADR-103). The visit the bill left keeps any OP No it was already given.
+- **Lab and scan lines.** The bill's lab order follows it. Laboratory's `SyncFromInvoiceAsync` moves the order to the new patient and passes on consultant changes. It takes off tests for removed or changed lines, adds tests for new lines, and deletes an order left with no tests. Once the lab has collected a sample for a line, that line can't be changed or removed (its consultant still can), and the bill can't move to another patient.
+- **Audit.** Every edit is written to the Activity Log as an Update, with the bill before and after. For example: "Edited invoice INV-2026-57: moved from Kavin Murugesan (41012) to Mary Jebakani (41013); Consultation consultant Dr. S. Karthikeyan → Dr. M. Ramalakshmi".
+- **Web.**
+  - Edit Bill on the bill card (after saving on OPD Billing Entry, and on the invoice page) opens one dialog. It has a consultant per line, plus Change patient with a visit picker.
+  - On an unpaid bill, the dialog can also change a line's quantity or remove a line. Prices stay as billed, so an edit is never a way round discount approval (ADR-109).
+  - OPD Billing Entry lists the picked patient's bills made today, each with Edit Bill.
+  - The dialog has no adding or swapping of services, though the API takes them. The billing form always takes full payment, so nearly every bill is already paid by the time it's edited.
+
+**Consequences**
+- Changing a bill's consultant doesn't change the visit's consultant, which the OPD queue reads. The bill and reports follow the edit; the visit record doesn't.
+- Lines removed in an edit are soft-deleted rows (`invoice_line_items.is_deleted`). Every reader goes through EF's query filter, so none sees them. `Invoice.Items` and `LabOrder.Items` leave out removed rows in memory too.
+- No database migration. The API, Laboratory module and web change together, and the `@hms/shared` package needs a rebuild.
+
+### ADR-192: OPD consultation note has no required fields
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+On the OPD consultation page (`/clinical/opd/consultations/:id`), Save Draft needed nothing, but Complete Consultation refused a note without Presenting Complaints, Height and Weight. Those three fields were marked with a red `*`. The rule was checked in the web form (`completeOpdConsultationSchema`) and again on the server (`OpdConsultationService.CompleteAsync`, error `OPD_CONSULTATION.MISSING_REQUIRED_FIELDS`). The user asked for the mandatory fields to be removed.
+
+**Decision**
+- No field on the note is required to complete it. The three `*` markers are gone.
+- Complete Consultation checks the same formats and ranges as Save Draft, with one schema (`saveOpdConsultationSchema`). For example, height and weight must still be above 0 when entered.
+- The server no longer checks the three fields on Complete. Its format rules (`SaveOpdConsultationRequestValidator`) are unchanged. `completeOpdConsultationSchema` and the `MissingRequiredFieldsForCompletion` error code are removed.
+- Rules inside a list entry stay. A medicine still needs a drug name, and a diagnosis still needs a diagnosis picked.
+
+**Consequences**
+- A doctor can complete a consultation with an empty note. The printout and PDF show "—" for a field left empty, as they already did for the optional ones. The BMI shows only when both height and weight are entered, as before.
+- No database change. Web and API change together: an older web build still asks for the three fields, and an older API still refuses them.
+
+### ADR-191: Injection Billing asks for the consultant, as Radiology Billing does
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's Injection Billing rows had no Consultant field: the card was built on the rule that injection billing never asks who gave it, and an injection line went to the server with no consultant. Radiology, Laboratory and Procedure rows each name one. The user asked for a Consultant field on injection rows like Radiology Billing's.
+
+**Decision**
+- Each Injection Billing row has a required Consultant dropdown next to Service, the same control and message as Radiology's ("Consultant is required"). It is filled with the remembered consultant once a service is picked: the visit's doctor, or the last consultant picked in Radiology, Laboratory, Procedure or Injection. Picking one in an injection row is remembered for the next row too. A row with only a consultant counts as in use and asks for a service.
+- The shared row (`SimpleServiceBillingCard`) shows the field only when given `consultants`, so File Charges, the card's other user, stays without one. The row schema has `consultantId` for both, and only the injection array requires it.
+- The line is saved with that `consultantId` (so `BilledConsultantId` too). The server already accepted a consultant on any line, so there is no API or database change.
+- The consultant is who the injection is billed under, as a scan's consultant is the referring doctor. **Payouts don't change.** An injection still pays its billed consultant no share (ADR-166). Its doctor's share (ADR-172, Intra-articular ₹1,000) still shows on the Collection Summary's "Injection doctor" row and as its OP Report Consultant Cost (ADR-183).
+- The Injection sub-reports of OP Report, Profit Report, Day-wise Profit and Collection Summary now show the Consultant column, filter and consultant summary, as Radiology's do. Injection lines billed before this read "No consultant". Consultant logins now see the injection lines billed under them, as they see their scans.
+
+**Consequences**
+- Web only. The printed bill and bill detail now name the injection's consultant under the service, as they do for a scan.
+- If the hospital wants an injection's doctor's share paid to the consultant picked here instead of the "Injection doctor" row, that is a separate change to the reports.
+- Not browser-verified. Type and lint checks pass.
+
+### ADR-190: New patients' address starts on Tamil Nadu / Tirunelveli
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+On New Patient Registration's Contact Information tab, State and District started blank, so reception picked Tamil Nadu and Tirunelveli for nearly every patient. The user asked for those as the defaults.
+
+**Decision**
+- When the Contact Information tab first opens, State is set to the record named "Tamil Nadu" and District to "Tirunelveli" in that state. It waits for that tab because a tab's fields only exist while it's open, and `resetField` ignores a field that doesn't. Both are looked up by name (`defaultAddressRegion.ts`), because the fields hold Masters record ids, which differ from hospital to hospital. The lookup reuses the lists the State and District pickers already load, so it makes no extra calls.
+- They are set once, only into fields that are still empty, and as the fields' defaults (`resetField`), so an untouched form doesn't count as edited and raises no unsaved-changes prompt. Both can still be changed. A name that isn't in the lists leaves the field blank.
+- Only New Patient Registration is affected. Edit Patient keeps the saved address.
+
+**Consequences**
+- Web only. The names are constants and apply to every hospital. A hospital elsewhere would need them made a setting, for example from the hospital's own address.
+- Not browser-verified. Type and lint checks pass, and both names exist in the local lhs Masters.
+
+### ADR-189: Adding a visit goes straight to billing that visit
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+At the front desk a visit is added so the patient can be billed for it: an OP visit only gets its OP No once the consultation fee is paid (ADR-103). Yet after Add Visit, or after New Patient Registration's Registration Details, the app went back to the patient's page, and reception then had to open billing and find the patient again. The user asked for billing to open by itself once a visit is added.
+
+**Decision**
+- After a visit is saved on **Add Visit** (`PatientRecordVisitPage`) or on **New Patient Registration** (`PatientRegistrationCreatePage`), the app opens OPD Billing Entry for that patient with the new visit chosen: `/patients/registration/billing?patientId=…&visitId=…`. That is Reception's own billing address (ADR-180), so the sidebar keeps Reception highlighted, and `visitId` makes the new visit the one billed (ADR-117).
+- Only OP and Emergency visits go to billing, since those are billed at the OPD counter (ADR-146). An IP, Day Care or Observation visit still goes to IPD's New Admission screen when the user can admit; an Emergency visit does too, as before. When an admission doesn't follow, an Emergency visit goes to billing and the others go back to the patient.
+- Only someone with `finance-billing.create` is sent to billing. Anyone else goes back to the patient's page, as before.
+- One helper, `billingPathAfterVisit` (features/patients/visitBilling.ts), decides the address for both pages.
+
+**Consequences**
+- Web only; no API change, no migration.
+- The billing page already took `?patientId=` and `?visitId=` (Patient Details → New Bill, OPD Consult on an unpaid visit), so it needs no change.
+- Not browser-verified: type and lint checks pass, and the web app has no unit tests.
+
+### ADR-188: Cancelled Bills report in OP Accounts
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Context**
+The user wanted a report of cancelled bills. The only place they showed on their own was the Cancellation Requests tab (ADR-106), which is the Super Admin's approval queue: its Approved filter lists them, but with no date range, no totals, and no print or export. All Invoices and Recent Bills mix cancelled bills in with the rest, and OP Report, Collection Summary and Profit Report leave them out.
+
+**Decision**
+- New `GET api/v1/billing/cancelled-bills?from&to` (`finance-billing.view`): every approved cancellation request decided in the period (From inclusive, To exclusive, at most 366 days, the same limits as Collection Summary), oldest first, with the bill it cancelled. A row carries the request's snapshot (bill number, patient, UHID, net amount, refund = `PaidAmount`, reason, requested by/at, approved by/at, notes), plus the bill's date, its consultants (`BilledConsultantId`, each once) and its kinds of charge. A consultant's own login sees only bills with a line billed to them (`GetScopedConsultantId`), as Collection Summary does.
+- "Cancelled" means an approved cancellation request. A bill cancelled while cancellation approval is switched off (ADR-136) still has one, approved at once against the requester, so it is listed too, flagged `autoApproved` and shown as "(approval off)". A bill voided directly, with no request, is not a cancellation and is not listed.
+- New **Cancelled Bills** tab in OP Accounts, after Collection Summary (`/finance/accounts/op/reports/cancelled`). Only OP bills can be cancelled (ADR-106), so IP and Lab Accounts have no such tab. It has the date range (by the day the bill was cancelled, IST), a Consultant filter and a search (bill no, patient, UHID, reason, staff); cards for the count, bill amount and refunded total; the table (Cancelled On, Bill No, Bill Date, Patient/UHID, Doctor, Bill Amount, Refunded, Reason, Requested By, Approved By) with a totals row; and Print plus CSV, Excel and PDF export.
+- Shown only once Settings → Reports Visibility turns on the new **Cancelled Bills** switch (`cancelledBills`, ADR-120/151), like the other Accounts tabs.
+
+**Consequences**
+- API and web; no migration. The Reports Visibility key is new, so the tab stays hidden at every hospital until a Super Admin turns it on.
+- Not browser-verified: unit tests cover the API (period limits, row contents, the auto-approved flag, consultant scoping, a missing bill), and the web app passes type and lint checks.
+
+### ADR-186: Departments are listed in the order they were added, not alphabetically
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+Every department dropdown and report filter listed departments alphabetically (Anaesthesiology first, Urosurgery last). The hospital's department table is in its own order, with the main departments first (Obs & Gyn, Orthopaedics, General Medicine & Endocrinology, General Surgery …), and the user asked for that order everywhere, with no alphabetical sorting.
+
+**Decision**
+- The department list API (`DepartmentRepository`), when no sort is asked for, now returns departments in the order they were added: by id, which is UUIDv7 (`Department.Create`), so id order is the order added and the same order pgAdmin shows for the table.
+- Every department dropdown and filter already takes the API's order, so they all follow it with no web change: Registration, Billing, OPD, IPD, HR, Calendar, the report filters (OP Report, Profit Report, Collection Summary and the rest) and Patient Reports.
+- An explicit sort (`name`, `code`, `updatedAt`, as the Departments master screen's column headers ask for) still works as before.
+
+**Consequences**
+- API only; no web change, no migration.
+- A new department goes to the end of the list. To move one, there is no order field yet; that would need a Priority like consultants have.
+- Not browser-verified. Checked against the local lhs table: id order matches the table order the user showed.
+
+### ADR-185: Report filters' Department and Consultant can be searched
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+On the reports (OP Report, Profit Report, Collection Summary and the rest), the Department and Consultant filters were plain dropdowns. With 18 departments and 36 doctors, finding one meant scrolling the whole list. The OPD page's filters already let you type to search, and the user asked for the same on every report.
+
+**Decision**
+- The shared report filter bar (`ReportFilterBar`) shows Department and Consultant as the searchable picker (`SearchableSelect`) the OPD filters use. It's used by OP Report, Profit Report (Day-wise), Collection Summary, Consultant, Income & Expense, Laboratory and Radiology reports. Typing narrows the list; a department is matched by its name or its code. "All departments" / "All consultants" stays first and still clears the filter.
+- The lists, their names and what the filter does are unchanged: the same master lists as before.
+- Patient Reports' Department filter uses the shared `DepartmentSelect` (searchable, name with code), the same picker as the OPD page.
+
+**Consequences**
+- Web app only. No API change, no migration.
+- Plain dropdowns stay where they aren't report filters: billing cards, the calendar, a patient's own billing tab and the consultation form.
+- Not browser-verified.
+
+### ADR-184: OPD Patient List shows each line's consultation type, Priority in red
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The OPD Patient List didn't say what kind of consultation each patient came for. The user asked for a Consultation Type column showing only Regular, Priority, Emergency or Review, with Priority highlighted in red so the front desk and doctor can see it.
+
+**Decision**
+- The OPD patient list API (`OpdPatientListItem`) now returns the line's `ConsultationTypeId` and `ConsultationTypeName`: the type chosen when the visit was recorded (registration or Record Visit), resolved like the Appointment Type name.
+- A **Consultation Type** column after Consultant shows the kind only (`consultationTypeLabel`): **Priority** as a red badge; Regular, Emergency (Emergency / Casualty) and Review as plain text. In-house and Visiting read the same. "Doctor's Consultation - Others / On-call" shows "On-call", any other name shows in full, and "—" when none was chosen. Hovering shows the full name.
+- The OPD Patients export (Excel, CSV, PDF) gets the same column.
+
+**Consequences**
+- Deploy the API and the web app together. No migration.
+- The column shows the type recorded on the visit. If billing picks a different consultation type, the column doesn't follow it.
+- Unit test: `OpdQueryServiceTests` (the type's name is resolved).
+- Not browser-verified.
+
+### ADR-183: OP Report shows a scan's doctor's share as its Consultant Cost
+**Date:** 2026-12-04
+**Status:** Accepted (changes ADR-166's "after ₹X doctor's share" note)
+
+**Context**
+On OP Report (All Services, Consultation and Procedure), a scan's Consultant Cost was "—", and its reporting doctor's share sat under the Hospital Cost as "after ₹4,000 doctor's share", because the reporting doctor isn't the billed consultant (ADR-166). The Radiology subtotal's Consultant Cost was "—" too. The user asked that any doctor's share show in the Consultant Cost column instead, as a display change only, with the sums adding up.
+
+**Decision**
+- **Consultant Cost = the doctor's part** (`consultantCostOf`): the consultant's share of a consultation or procedure as before, and now a scan's (or an injection's, ADR-172) doctor's share. A scan or injection with no doctor's share, and lab and file lines, still show "—".
+- The "after ₹X doctor's share" note under Hospital Cost is gone, on screen and in print. Hospital Cost is unchanged (what was billed less the doctor's part), so every line reads Charge = Consultant Cost + Hospital Cost + Discount.
+- The Radiology and Injection subtotals, the grand total, the Total Consultant Cost card and totals bar, the printout and the Excel export add the doctor's shares in.
+- Display only: nothing stored changes. The Radiology and Injection sub-reports keep their own Doctor's share column, and Profit Report, the Collection Summary and the Consultant report are unchanged.
+
+**Consequences**
+- Frontend only.
+- OP Report's Total Consultant Cost now includes the scans' reporting-doctor shares, which may belong to a doctor other than the one in the Consultant column.
+- Not browser-verified.
+
+### ADR-182: Patient names are kept in name case everywhere, including names already saved
+**Date:** 2026-12-04
+**Status:** Accepted (extends ADR-170, which fixed only the Registration and Edit Patient inputs)
+
+**Context**
+ADR-170 reformats a name as it's typed on Registration and Edit Patient, but names saved before it, and names that never pass through those inputs (bulk import, offline sync, the API), kept their case. OPD Billing Entry's Recent visits showed "Mrs SUDALAIAMMAL" and "Mr ESAKKI MUTHU" next to "Mrs Kalaiselvi Murugesan". The user asked that every patient name, on every page and report, start each word with a capital and keep the rest small.
+
+**Decision**
+- **One rule everywhere:** a new word starts after any character that isn't a letter or a digit; its first letter is capital and the rest small: "ESAKKI MUTHU" → "Esakki Muthu", "s.KARTHIKEYAN" → "S.Karthikeyan", "B/O MARIAMMAL" → "B/O Mariammal". This is PostgreSQL's `initcap`, the server's new `HMS.Shared.Kernel.NameCase` and the web app's `toNameCase` (whose word breaks widen from space, dot, hyphen and apostrophe to any non-letter, non-digit, so "B/O" stays capital). Tamil script has no case and is unchanged.
+- **Kept on save:** `Patient` stores first and last name this way on create and on Edit Patient, whatever sent them. New copies of the name are kept the same way: bills, lab orders, pharmacy indents, and pharmacy sales to a registered patient. A walk-in pharmacy customer's name ("Cash customer") stays as typed.
+- **Names already saved:** the `NameCasePatientNames` migrations rewrite `patients.patients` first/last name (Patients), the patient name on bills, discount requests and cancel requests (Billing), on lab orders (Laboratory), and on indents and on registered patients' sales and returns (Pharmacy). Rows already in name case are untouched; Down does nothing, since the old casing isn't kept.
+- Pages and reports read these stored names, so nothing on screen formats names itself.
+
+**Consequences**
+- Deploy the API and the web app, then run the Patients, Billing, Laboratory and Pharmacy Migrates on every hospital (and the on-prem Edge).
+- A name that needs a capital inside a word ("McDonald") can't be kept that way.
+- Unit tests: `NameCaseTests`, with expected values checked against PostgreSQL 18's `initcap`.
+- Not browser-verified; the migrations were not run against a database.
+
+### ADR-181: Billing Status column on OPD Billing Entry's patient list
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+OPD Billing Entry's "Recent visits" list (and its search results) shows each patient's last visit: consultant, department and appointment time. The user asked for a Billing Status column after Appointment Time, showing Paid or Not Paid, so the front desk can pick out patients who haven't paid.
+
+**Decision**
+- The patient list's `includeLastVisit` now also returns `lastVisitId` (`PatientResponse.LastVisitId`).
+- The new **Billing Status** column shows that visit's status, worked out exactly as OPD's Payment Status column (`useVisitPaymentStatusesQuery`, ADR-107/117/148): **Paid** (green); **Not Paid** (red) when the visit is billed and unpaid, or not billed yet (the tooltip says which; a ₹0 bill is saved as paid, so an unbilled visit really is unpaid); **On hold** while a discount waits for approval; **Bill cancelled**; "—" for a patient with no visit.
+- It loads each listed patient's bills, one request per patient on the page (at most 20), the same trade-off OPD's list already makes.
+
+**Consequences**
+- Deploy the API and the web app together. No migration.
+- Unit tests: `PatientServiceTests` (last visit id returned only with `includeLastVisit`).
+- Not browser-verified.
+
+### ADR-180: Billing from Reception & Registration keeps Reception highlighted
+**Date:** 2026-12-04
+**Status:** Accepted
+
+**Context**
+The Billing card on Reception & Registration opened `/finance/accounts/new`. The sidebar marks the item whose path the address starts with, so the highlight jumped to Accounts and Finance while the front desk was still on reception work.
+
+**Decision**
+- The card opens the same OPD Billing Entry page at `/patients/registration/billing` (`RECEPTION_BILLING_PATH`), so the sidebar keeps Reception and Registration highlighted. The route sits with `/finance/accounts/new`, behind the same `finance-billing.view` gate.
+- Opened that way, the page's back link reads "Back to Reception & Registration" and goes to `/patients/registration`.
+- Every other way in (Accounts and Finance, the patient page's Billing panel, OPD's unpaid Consult) still opens `/finance/accounts/new`.
+
+**Consequences**
+- Frontend only.
+- A role whose Accounts and Finance menu is turned off (ADR-128) can still bill from Reception's card, since the address is Reception's. Before, the card opened a page that said the menu was turned off.
+- Not browser-verified.
+
+### ADR-179: "Previous Consultation Form" becomes "Investigation", and the Upload Document dialog offers five document types
+**Date:** 2026-12-04
+**Status:** Accepted (amends ADR-177's third upload button)
+
+**Context**
+The Document Type list in the Upload Document dialog had eleven entries (ID Proof, Prescription, Report, Invoice, Consent Form, Insurance, Certificate, Other and ADR-177's three consultation forms). The user first asked for only Consultation Form, Prescription Form, Previous Consultation Form, Investigation, Certificates and Other. They then said the hospital doesn't upload previous consultation forms: the third button on the OPD consultation's Uploads card is for investigations, and every reference to it should say so.
+
+**Decision**
+- **One type, renamed:** the `DocumentType` member `PreviousConsultation` is now `Investigation` (same number, 10), shown as "Investigation". The OPD consultation's third button reads **Upload Investigations** (flask icon). It is still one of the consultation uploads, so ADR-178's delete rules cover it (never the Receptionist).
+- **Existing rows:** the column stores the member's name, so the Documents migration `RenamePreviousConsultationToInvestigation` rewrites `PreviousConsultation` rows to `Investigation`.
+- **The dialog** (patient page and Document Management) lists only Consultation Form, Prescription Form, Investigation, Certificates and Other, in that order (`UPLOAD_DOCUMENT_TYPES`). **Certificates** is the stored `Certificate` type, renamed on screen only.
+- The other types stay in the API and on screen: registration still files the patient's photo as `Other` and ID proof as `IdProof`, and older uploads keep their type (an old `Report` still shows as Report). Document Management's type filter still lists all eleven so those can be found.
+- The HR employee-documents dialog has its own list and is unchanged.
+
+**Consequences**
+- Deploy the API and the web app together, then run the Documents Migrate. Until the Migrate runs, a stored `PreviousConsultation` row can't be read by the new API.
+- Unit test: `DocumentServiceUploadVisitTests` uploads an Investigation under its visit.
+- Not browser-verified.
+
 ### ADR-178: Delete on the OPD consultation's uploads: the doctor their own, Admin and Super Admin any, never the Receptionist
 **Date:** 2026-12-04
 **Status:** Accepted (amends ADR-177's "a doctor can't remove a wrong upload")

@@ -134,8 +134,9 @@ internal class Patient : Entity
             Guid.CreateVersion7(),
             uhid.Trim(),
             title,
-            firstName.Trim(),
-            (lastName ?? string.Empty).Trim(),
+            // ADR-182: stored in name case whichever way it came in (registration, bulk import, API).
+            NameCase.Format(firstName.Trim()),
+            NameCase.Format((lastName ?? string.Empty).Trim()),
             dateOfBirth,
             gender,
             bloodGroup,
@@ -158,8 +159,8 @@ internal class Patient : Entity
         Guard.AgainstNullOrWhiteSpace(firstName, nameof(firstName));
 
         Title = title;
-        FirstName = firstName.Trim();
-        LastName = (lastName ?? string.Empty).Trim();
+        FirstName = NameCase.Format(firstName.Trim());
+        LastName = NameCase.Format((lastName ?? string.Empty).Trim());
         DateOfBirth = dateOfBirth;
         Gender = gender;
         BloodGroup = bloodGroup;

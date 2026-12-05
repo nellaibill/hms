@@ -58,7 +58,7 @@ internal class PharmacyIndent : Entity
             AdmissionId = admissionId,
             AdmissionNumber = admissionNumber,
             PatientId = patientId,
-            PatientName = patientName.Trim(),
+            PatientName = NameCase.Format(patientName.Trim()), // ADR-182
             PatientUhid = Clean(patientUhid),
             Location = Clean(location),
             DoctorName = Clean(doctorName),

@@ -14,7 +14,8 @@ export interface ToastOptions {
   title: string;
   description?: string;
   variant?: ToastVariant;
-  /** Per docs/DesignSystem.md §16, informational toasts auto-dismiss no sooner than 8s. */
+  /** Per docs/DesignSystem.md §16, informational toasts auto-dismiss no sooner than 8s, with
+   * that section's named exceptions (e.g. a "Visit recorded" toast as billing opens). */
   durationMs?: number;
 }
 
@@ -30,14 +31,22 @@ const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
 let seq = 0;
 
+const MIN_RESUME_MS = 1000;
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  // When each running timer fires, and how long each paused toast has left — so hovering pauses
+  // the countdown rather than restarting it.
+  const deadlines = useRef<Map<string, number>>(new Map());
+  const remaining = useRef<Map<string, number>>(new Map());
 
   const dismiss = useCallback((id: string) => {
     const timer = timers.current.get(id);
     if (timer) clearTimeout(timer);
     timers.current.delete(id);
+    deadlines.current.delete(id);
+    remaining.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -45,6 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (id: string, durationMs: number) => {
       const timer = setTimeout(() => dismiss(id), durationMs);
       timers.current.set(id, timer);
+      deadlines.current.set(id, Date.now() + durationMs);
     },
     [dismiss],
   );
@@ -69,15 +79,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const pause = useCallback((id: string) => {
     const timer = timers.current.get(id);
-    if (timer) clearTimeout(timer);
+    if (!timer) return; // already paused (hover and focus both pause)
+    clearTimeout(timer);
+    timers.current.delete(id);
+    const deadline = deadlines.current.get(id);
+    if (deadline !== undefined) remaining.current.set(id, deadline - Date.now());
   }, []);
 
+  // Carries on with the time that was left when it was paused, not a fresh full duration, so
+  // moving the mouse over a toast on the way to a button under it doesn't keep it up. A floor of
+  // a second stops it vanishing the instant the pointer leaves.
   const resume = useCallback(
     (id: string) => {
-      const item = toasts.find((t) => t.id === id);
-      if (item) schedule(id, item.durationMs);
+      const left = remaining.current.get(id);
+      if (left === undefined || timers.current.has(id)) return;
+      remaining.current.delete(id);
+      schedule(id, Math.max(left, MIN_RESUME_MS));
     },
-    [toasts, schedule],
+    [schedule],
   );
 
   const value = useMemo(() => ({ toasts, toast, dismiss, pause, resume }), [toasts, toast, dismiss, pause, resume]);

@@ -1263,6 +1263,12 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("provider_id");
 
+                    b.Property<bool>("QuantityAtBilling")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("quantity_at_billing");
+
                     b.Property<string>("SampleType")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")

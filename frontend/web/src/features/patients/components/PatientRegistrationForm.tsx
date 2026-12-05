@@ -40,6 +40,8 @@ import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { DistrictSelect } from '@/components/DistrictSelect';
 import { StateSelect } from '@/components/StateSelect';
 import { useLiveErrorRefresh } from '@/hooks/useLiveErrorRefresh';
+import { statesApi } from '@/services/apiClient';
+import { DEFAULT_PATIENT_DISTRICT_NAME, DEFAULT_PATIENT_STATE_NAME, findRecordByName } from '../defaultAddressRegion';
 import { DocumentUploadStaging, emptyStagedDocuments, type StagedDocuments } from './DocumentUploadStaging';
 import { Field, FormSection } from './FormSection';
 import { SamePhonePatientsDialog, SamePhonePatientsNotice } from './SamePhonePatients';
@@ -213,6 +215,7 @@ export function PatientRegistrationForm({
     trigger,
     getValues,
     setValue,
+    resetField,
     setError,
     clearErrors,
     formState: { errors, isDirty },
@@ -481,6 +484,29 @@ export function PatientRegistrationForm({
     onChange(newDepartmentId);
     setValue('registration.consultantId', '');
   }
+
+  // State and District start on Tamil Nadu and Tirunelveli (ADR-190), looked up by name in the
+  // same lists StateSelect and DistrictSelect load (shared query keys, so no extra calls). Set
+  // once, only into a field still empty, and as the field's default (resetField) so the form
+  // doesn't count as edited and leaving it untouched raises no unsaved-changes prompt.
+  // resetField only acts on a field that's mounted, and a tab's fields mount only while it's
+  // open (TabsContent renders the active tab alone), so this waits for Contact Information.
+  const { data: stateOptions } = useQuery({ queryKey: ['states', 'select-list'], queryFn: () => statesApi.getStates() });
+  const defaultStateId = findRecordByName(stateOptions, DEFAULT_PATIENT_STATE_NAME)?.id;
+  const { data: defaultStateDistricts } = useQuery({
+    queryKey: ['districts', 'select-list', defaultStateId],
+    queryFn: () => statesApi.getDistricts(defaultStateId!),
+    enabled: Boolean(defaultStateId),
+  });
+  const addressRegionDefaulted = useRef(false);
+  useEffect(() => {
+    if (addressRegionDefaulted.current || activeTab !== 'contact-info' || !defaultStateId || !defaultStateDistricts) return;
+    addressRegionDefaulted.current = true;
+    if (getValues('state')) return;
+    resetField('state', { defaultValue: defaultStateId });
+    const defaultDistrictId = findRecordByName(defaultStateDistricts, DEFAULT_PATIENT_DISTRICT_NAME)?.id;
+    if (defaultDistrictId && !getValues('district')) resetField('district', { defaultValue: defaultDistrictId });
+  }, [activeTab, defaultStateId, defaultStateDistricts, getValues, resetField]);
 
   // A district picked under the previous state is meaningless once the state changes —
   // same reasoning as handleDepartmentChange above.

@@ -1,6 +1,6 @@
 import type { DiagnosticPackage } from '@hms/shared';
 import { FlaskConical, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -48,7 +48,8 @@ function findPrice(services: BillingServiceOption[], packages: DiagnosticPackage
 /**
  * Laboratory Billing's own card — no longer a thin wrapper around the shared ServiceBillingCard
  * (see ServiceBillingCard.tsx, still used by Radiology/Procedure): a row here can pick either a
- * DiagnosticService or a DiagnosticPackage, mixed into one flat SearchableSelect
+ * DiagnosticService or a DiagnosticPackage from one flat SearchableSelect listing both (ADR-195:
+ * tests first, then packages marked "(Package)"; no Individual/Packages switch)
  * (useDiagnosticServices('Laboratory') + useDiagnosticPackagesQuery({isActive:true})), values
  * prefixed svc:/pkg: to disambiguate on selection. Judgment call: the mockup's "Selected Items"
  * table (Item Type/Item Name/Details/Unit Price/Qty/Amount/Actions) is rendered here as this
@@ -76,18 +77,22 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
   const isActive = activeRows.length > 0;
   const categoryTotal = activeRows.reduce((sum, row) => sum + Math.max(row.quantity * row.charge - row.discount, 0), 0);
 
-  // Split rather than one combined list — each row's Services/Packages toggle picks which of
-  // these two the SearchableSelect actually shows (see LaboratoryBillingRow below).
-  const serviceOptions: SearchableSelectOption[] = services.map((service) => ({
-    value: toOptionValue('service', service.id),
-    label: `${service.name} — ${formatCurrency(service.price)}`,
-    keywords: service.name,
-  }));
-  const packageOptions: SearchableSelectOption[] = packages.map((pkg) => ({
-    value: toOptionValue('package', pkg.id),
-    label: `${pkg.name} — ${formatCurrency(pkg.totalPrice)}`,
-    keywords: pkg.name,
-  }));
+  // One list for both (ADR-195): the receptionist picks whatever the slip says without first
+  // choosing between Individual and Packages. Tests come first in their own order, then the
+  // packages, each marked "(Package)" so the two can be told apart (typing "package" lists them
+  // all). Selection still tells the two apart by the svc:/pkg: value.
+  const itemOptions: SearchableSelectOption[] = [
+    ...services.map((service) => ({
+      value: toOptionValue('service', service.id),
+      label: `${service.name} — ${formatCurrency(service.price)}`,
+      keywords: `${service.name} test`,
+    })),
+    ...packages.map((pkg) => ({
+      value: toOptionValue('package', pkg.id),
+      label: `${pkg.name} (Package) — ${formatCurrency(pkg.totalPrice)}`,
+      keywords: `${pkg.name} package`,
+    })),
+  ];
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
 
@@ -115,8 +120,7 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
         <LaboratoryBillingRow
           key={field.id}
           index={index}
-          serviceOptions={serviceOptions}
-          packageOptions={packageOptions}
+          itemOptions={itemOptions}
           services={services}
           packages={packages}
           consultants={consultants}
@@ -134,8 +138,7 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
 
 interface LaboratoryBillingRowProps {
   index: number;
-  serviceOptions: SearchableSelectOption[];
-  packageOptions: SearchableSelectOption[];
+  itemOptions: SearchableSelectOption[];
   services: BillingServiceOption[];
   packages: DiagnosticPackage[];
   consultants: ServiceConsultant[];
@@ -149,8 +152,7 @@ interface LaboratoryBillingRowProps {
 
 function LaboratoryBillingRow({
   index,
-  serviceOptions,
-  packageOptions,
+  itemOptions,
   services,
   packages,
   consultants,
@@ -172,22 +174,6 @@ function LaboratoryBillingRow({
 
   const itemType = watch(`${basePath}.itemType`);
   const itemId = watch(`${basePath}.itemId`);
-  // Which of the two lists this row's item picker currently shows — defaults to whatever the
-  // row's real selection already is (so an existing package row reopens showing Packages, not
-  // Services), 'service' for a brand-new blank row. Switching it clears the current selection
-  // if that selection no longer matches the newly-picked type (a stale package id sitting under
-  // "Services" would otherwise look selected but be invisible in the filtered list).
-  const [filterType, setFilterType] = useState<'service' | 'package'>(itemType === 'package' ? 'package' : 'service');
-  const filteredOptions = filterType === 'package' ? packageOptions : serviceOptions;
-
-  function handleFilterTypeChange(next: 'service' | 'package') {
-    if (next === filterType) return;
-    setFilterType(next);
-    if (itemId && itemType !== next) {
-      setValue(`${basePath}.itemType`, next);
-      setValue(`${basePath}.itemId`, '');
-    }
-  }
   const discount = watch(`${basePath}.discount`);
   const charge = watch(`${basePath}.charge`);
   const quantity = watch(`${basePath}.quantity`);
@@ -213,35 +199,6 @@ function LaboratoryBillingRow({
 
   return (
     <div className={showRemove || !isLast ? 'flex flex-col gap-4 border-b border-dashed border-border pb-4' : 'flex flex-col gap-4'}>
-      {/* Its own line, above the field row — nesting it inside "Item"'s Field (between the
-          label and the select) was what forced every sibling field to carry a matching
-          invisible spacer just to keep their inputs lined up with Item's. Hoisting it out
-          means every field below has the same plain label+control shape, so plain
-          items-start alignment lines them all up with no extra bookkeeping. */}
-      <div>
-        <span className="mb-1 block text-sm font-medium leading-none text-foreground">Test Type</span>
-        <div className="inline-flex w-fit overflow-hidden rounded-md border border-input">
-          <button
-            type="button"
-            onClick={() => handleFilterTypeChange('service')}
-            className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-              filterType === 'service' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent'
-            }`}
-          >
-            Individual
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFilterTypeChange('package')}
-            className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-              filterType === 'package' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent'
-            }`}
-          >
-            Packages
-          </button>
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-start gap-3">
         <Field
           label="Test Name / Package Name"
@@ -256,16 +213,16 @@ function LaboratoryBillingRow({
               <SearchableSelect
                 id={`${basePath}-item`}
                 ariaLabel="Laboratory item"
-                value={itemType === filterType && field.value ? toOptionValue(itemType, field.value) : ''}
+                value={field.value ? toOptionValue(itemType, field.value) : ''}
                 onValueChange={(value) => {
                   const parsed = parseOptionValue(value);
                   if (!parsed) return;
                   setValue(`${basePath}.itemType`, parsed.itemType);
                   field.onChange(parsed.itemId);
                 }}
-                options={filteredOptions}
-                placeholder={isLoadingItems ? 'Loading items…' : filterType === 'package' ? 'Select a package' : 'Select a test'}
-                searchPlaceholder={filterType === 'package' ? 'Search packages…' : 'Search tests…'}
+                options={itemOptions}
+                placeholder={isLoadingItems ? 'Loading items…' : 'Select a test or package'}
+                searchPlaceholder="Search tests and packages…"
                 disabled={isLoadingItems}
               />
             )}

@@ -8,6 +8,7 @@ import type {
   InvoiceResponse as InvoiceResponseDto,
   PaginationMeta,
   RecentPatientBill as RecentPatientBillDto,
+  UpdateInvoiceRequest,
 } from '@hms/shared';
 import { billingApi } from '@/services/apiClient';
 import type { BillingFormValues } from './billingValidation';
@@ -223,6 +224,13 @@ export async function requestInvoiceDiscount(
     reason: request.reason,
     lines: request.lines,
   });
+}
+
+/** Saves an edit of a saved bill (ADR-193); the result carries the visit's OP No when the edit
+ * put the bill on a visit whose consultation is paid. */
+export async function updateInvoice(billingId: string, request: UpdateInvoiceRequest): Promise<Billing> {
+  const updated = await billingApi.updateInvoice(billingId, request);
+  return fromDto(updated);
 }
 
 export async function voidInvoice(billingId: string, reason: string): Promise<Billing> {

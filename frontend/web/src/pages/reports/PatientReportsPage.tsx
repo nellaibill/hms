@@ -21,7 +21,8 @@ import { downloadBlob } from '@/features/patientImport';
 import { bloodGroupLabel } from '@/features/patients/bloodGroupLabel';
 import { Pagination } from '@/features/patients';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
-import { departmentsApi, patientsApi } from '@/services/apiClient';
+import { patientsApi } from '@/services/apiClient';
+import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { defaultReportDateRange, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 import { serverNow } from '@/lib/hospitalTime';
@@ -100,10 +101,6 @@ export default function PatientReportsPage() {
   // Department/Last Visit-department cells below) resolves real names on first render — same
   // reasoning as ProfitReportPage's own priming hooks.
   useMasterOptionsQuery('department');
-  const { data: departments } = useQuery({
-    queryKey: ['departments', 'select-list'],
-    queryFn: () => departmentsApi.getDepartments({ pageSize: 100, isActive: true }),
-  });
 
   function handleApplyFilters() {
     setAppliedFilters(filters);
@@ -268,19 +265,15 @@ export default function PatientReportsPage() {
 
               <div className="flex flex-col gap-1">
                 <Label htmlFor="report-department">Department</Label>
-                <Select value={filters.departmentId || 'all'} onValueChange={(v) => setFilters({ ...filters, departmentId: v === 'all' ? '' : v })}>
-                  <SelectTrigger id="report-department" className="w-56">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Departments</SelectItem>
-                    {(departments?.items ?? []).map((d) => (
-                      <SelectItem key={d.id} value={d.id}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="w-56">
+                  <DepartmentSelect
+                    id="report-department"
+                    value={filters.departmentId}
+                    onValueChange={(value) => setFilters({ ...filters, departmentId: value })}
+                    ariaLabel="Filter by department"
+                    allOptionLabel="All Departments"
+                  />
+                </div>
               </div>
 
               <div className="ml-auto flex gap-2">

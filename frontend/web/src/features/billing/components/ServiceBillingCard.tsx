@@ -157,7 +157,11 @@ function ServiceBillingRow({
   const bedsideAmount = watch(`${basePath}.bedsideAmount`);
   const doctorCharge = watch(`${basePath}.doctorCharge`);
   const charge = watch(`${basePath}.charge`);
+  const quantity = watch(`${basePath}.quantity`);
   const selectedService = services.find((s) => s.id === serviceId);
+  // ADR-196: a scan billed by the film or view (Masters switch "Ask the quantity at billing",
+  // e.g. Digital X-ray) asks how many; every other row is billed once.
+  const asksQuantity = category === 'radiology' && Boolean(selectedService?.quantityAtBilling);
   // ADR-162: "Others - Specify" — something not in the Price List, priced at the counter.
   const isOthers = isOthersServiceId(serviceId);
   // ADR-161: a procedure whose Price List switch is on takes a doctor's charge, on top of its
@@ -178,6 +182,7 @@ function ServiceBillingRow({
     setValue(`${basePath}.rateOptionId`, '');
     setValue(`${basePath}.isBedside`, false);
     setValue(`${basePath}.bedsideAmount`, 0);
+    setValue(`${basePath}.quantity`, 1);
     setValue(`${basePath}.doctorCharge`, null);
     clearErrors(`${basePath}.doctorCharge`);
     // ADR-162: an "Others" row starts blank; its charge is typed, not looked up.
@@ -424,7 +429,44 @@ function ServiceBillingRow({
             </p>
           </Field>
         )}
-        {!isOthers && <ChargeDisplay id={`${basePath}-charge`} amount={charge} />}
+        {asksQuantity && (
+          <Field label="Qty" htmlFor={`${basePath}-quantity`} error={rowErrors?.quantity?.message} className="flex w-24 flex-col gap-1">
+            <Controller
+              name={`${basePath}.quantity`}
+              control={control}
+              render={({ field }) => (
+                <Input
+                  id={`${basePath}-quantity`}
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  aria-describedby={`${basePath}-quantity-each`}
+                  value={field.value}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    // Whole films only. Cleared, it goes back to 1 and stays selected, so the next
+                    // digit typed replaces it rather than making "12".
+                    const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
+                    if (digits === '') {
+                      field.onChange(1);
+                      const input = e.target;
+                      requestAnimationFrame(() => input.select());
+                      return;
+                    }
+                    e.target.value = digits;
+                    field.onChange(Number(digits));
+                  }}
+                  onBlur={field.onBlur}
+                />
+              )}
+            />
+            <p id={`${basePath}-quantity-each`} className="text-xs text-muted-foreground">
+              {formatCurrency(charge)} each
+            </p>
+          </Field>
+        )}
+        {!isOthers && <ChargeDisplay id={`${basePath}-charge`} amount={charge * (asksQuantity ? quantity : 1)} />}
         {showRemove && (
           <Button
             type="button"

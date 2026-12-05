@@ -6,9 +6,10 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { useMasterOptionsQuery } from '@/features/masters';
-import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
 import type { Billing, BillingItem } from '../types';
 import { useIsRevertPending } from '../hooks/useInvoiceRevert';
+import { EditBillButton } from './EditBillDialog';
 import { CollectPaymentButton, InvoiceDiscountBanner, RequestDiscountButton } from './InvoiceDiscount';
 import { InvoicePrintTemplate } from './InvoicePrintTemplate';
 import { InvoiceRevertBanner, RequestRevertButton } from './InvoiceRevert';
@@ -22,6 +23,9 @@ interface InvoiceDetailCardProps {
   /** Called after "Collect Payment" pays the whole bill (ADR-109) — the result carries an OP No
    * when this payment paid the visit's consultation. */
   onPaid?: (updated: Billing) => void;
+  /** Called after "Edit Bill" saves (ADR-193) — the result carries an OP No when the edit put the
+   * bill on a visit whose consultation is paid. */
+  onEdited?: (updated: Billing) => void;
 }
 
 export function InvoiceDetailCard({
@@ -29,6 +33,7 @@ export function InvoiceDetailCard({
   onRecordPayment,
   onVoidInvoice,
   onPaid,
+  onEdited,
 }: InvoiceDetailCardProps) {
   const { hasPermission } = useAuth();
   const canEdit = hasPermission('finance-billing.edit');
@@ -71,6 +76,7 @@ export function InvoiceDetailCard({
             <Printer className="h-4 w-4" />
             Print
           </Button>
+          <EditBillButton billing={billing} onEdited={onEdited} />
           <CollectPaymentButton billing={billing} onPaid={onPaid} />
           <RequestDiscountButton billing={billing} />
           <RequestRevertButton billing={billing} />
@@ -113,11 +119,12 @@ export function InvoiceDetailCard({
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium text-foreground">
                       {item.billingType} — {serviceLabel}
+                      {quantitySuffix(item)}
                     </span>
                     {consultantName !== '—' && <span className="text-xs text-muted-foreground">{consultantName}</span>}
                     {item.discount > 0 && (
                       <span className="text-xs text-muted-foreground">
-                        {formatCurrency(item.unitPrice)} − {formatCurrency(item.discount)} discount
+                        {formatCurrency(item.quantity * item.unitPrice)} − {formatCurrency(item.discount)} discount
                         {item.discountApprovedBy ? ` (approved by ${item.discountApprovedBy})` : ''}
                       </span>
                     )}

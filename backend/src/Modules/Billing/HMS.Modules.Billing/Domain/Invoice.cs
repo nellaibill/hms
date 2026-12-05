@@ -59,7 +59,10 @@ internal class Invoice : Entity
     public decimal NetAmount { get; private set; }
 
     private readonly List<InvoiceLineItem> _items = [];
-    public IReadOnlyCollection<InvoiceLineItem> Items => _items.AsReadOnly();
+
+    /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193)
+    /// — a removed line stays in the backing list, soft-deleted, until it is saved.</summary>
+    public IReadOnlyCollection<InvoiceLineItem> Items => _items.Where(i => !i.IsDeleted).ToList().AsReadOnly();
 
     public bool IsVoided { get; private set; }
     public DateTime? VoidedAt { get; private set; }
@@ -78,7 +81,7 @@ internal class Invoice : Entity
     /// <summary>Derived, not stored — Paid only once every line item is Paid, matching
     /// frontend/web/src/features/billing/billingCalculations.ts's getOverallPaymentStatus.</summary>
     public PaymentStatus PaymentStatus =>
-        _items.Count > 0 && _items.All(i => i.PaymentStatus == Contracts.PaymentStatus.Paid)
+        Items is { Count: > 0 } items && items.All(i => i.PaymentStatus == Contracts.PaymentStatus.Paid)
             ? Contracts.PaymentStatus.Paid
             : Contracts.PaymentStatus.Pending;
 
@@ -130,7 +133,7 @@ internal class Invoice : Entity
             invoiceNumber.Trim(),
             patientId,
             visitId,
-            patientName.Trim(),
+            NameCase.Format(patientName.Trim()), // ADR-182
             patientUhid.Trim(),
             createdBy)
         {
@@ -139,35 +142,127 @@ internal class Invoice : Entity
 
         foreach (var spec in items)
         {
-            invoice._items.Add(InvoiceLineItem.Create(
-                invoice.Id,
-                spec.BillingType,
-                spec.DepartmentId,
-                spec.ConsultantId,
-                spec.ServiceId,
-                spec.PackageId,
-                spec.Quantity,
-                spec.UnitPrice,
-                spec.Discount,
-                spec.DiscountApproved,
-                spec.DiscountApprovedBy,
-                createdBy,
-                spec.RateOptionId,
-                spec.RateOptionName,
-                spec.IsBedside,
-                spec.BedsideAmount,
-                spec.BedsideDoctorCharge,
-                spec.UnitCost,
-                spec.UnitDoctorShare,
-                spec.DoctorCharge,
-                spec.CustomServiceName));
+            invoice._items.Add(NewLine(invoice.Id, spec, createdBy));
         }
 
-        invoice.GrossAmount = invoice._items.Sum(i => i.Quantity * i.UnitPrice);
-        invoice.TotalDiscount = invoice._items.Sum(i => i.Discount);
-        invoice.NetAmount = Math.Max(invoice.GrossAmount - invoice.TotalDiscount, 0m);
+        invoice.RecalculateTotals();
 
         return invoice;
+    }
+
+    private static InvoiceLineItem NewLine(Guid invoiceId, InvoiceLineItemSpec spec, Guid? createdBy)
+        => InvoiceLineItem.Create(
+            invoiceId,
+            spec.BillingType,
+            spec.DepartmentId,
+            spec.ConsultantId,
+            spec.ServiceId,
+            spec.PackageId,
+            spec.Quantity,
+            spec.UnitPrice,
+            spec.Discount,
+            spec.DiscountApproved,
+            spec.DiscountApprovedBy,
+            createdBy,
+            spec.RateOptionId,
+            spec.RateOptionName,
+            spec.IsBedside,
+            spec.BedsideAmount,
+            spec.BedsideDoctorCharge,
+            spec.UnitCost,
+            spec.UnitDoctorShare,
+            spec.DoctorCharge,
+            spec.CustomServiceName);
+
+    private void RecalculateTotals()
+    {
+        var items = Items;
+        GrossAmount = items.Sum(i => i.Quantity * i.UnitPrice);
+        TotalDiscount = items.Sum(i => i.Discount);
+        NetAmount = Math.Max(GrossAmount - TotalDiscount, 0m);
+    }
+
+    private InvoiceLineItem ActiveLine(Guid lineId) => _items.First(i => i.Id == lineId && !i.IsDeleted);
+
+    private void EnsureEditable()
+    {
+        if (IsVoided)
+        {
+            throw new InvalidOperationException("A voided invoice can't be edited.");
+        }
+    }
+
+    /// <summary>
+    /// ADR-193: moves the bill to another patient or visit, or refreshes the patient's name and
+    /// UHID on it. The name is formatted as at creation (ADR-182). Caller (InvoiceService) has
+    /// checked the patient and visit and worked out the visit's encounter type.
+    /// </summary>
+    public void ChangePatient(Guid patientId, Guid visitId, string patientName, string patientUhid, VisitType? encounterType, Guid? updatedBy)
+    {
+        EnsureEditable();
+        Guard.AgainstNullOrWhiteSpace(patientName, nameof(patientName));
+        Guard.AgainstNullOrWhiteSpace(patientUhid, nameof(patientUhid));
+
+        PatientId = patientId;
+        VisitId = visitId;
+        PatientName = NameCase.Format(patientName.Trim());
+        PatientUhid = patientUhid.Trim();
+        EncounterType = encounterType;
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>ADR-193: a line added when the bill is edited. Only while nothing on the bill is
+    /// paid — the caller (InvoiceService) checks that.</summary>
+    public InvoiceLineItem AddLine(InvoiceLineItemSpec spec, Guid? createdBy)
+    {
+        EnsureEditable();
+        var line = NewLine(Id, spec, createdBy);
+        _items.Add(line);
+        RecalculateTotals();
+        MarkUpdated(createdBy);
+        return line;
+    }
+
+    /// <summary>ADR-193: rewrites an unpaid line from an edit — see
+    /// <see cref="InvoiceLineItem.Revise"/>.</summary>
+    public void ReviseLine(Guid lineId, InvoiceLineItemSpec spec, Guid? updatedBy)
+    {
+        EnsureEditable();
+        ActiveLine(lineId).Revise(spec, updatedBy);
+        RecalculateTotals();
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>ADR-193: another consultant on a line, paid or not — see
+    /// <see cref="InvoiceLineItem.ChangeConsultant"/>. Amounts don't change.</summary>
+    public void ChangeLineConsultant(Guid lineId, string? departmentId, string? consultantId, (decimal? UnitCost, decimal? UnitDoctorShare)? cost, Guid? updatedBy)
+    {
+        EnsureEditable();
+        ActiveLine(lineId).ChangeConsultant(departmentId, consultantId, cost, updatedBy);
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>
+    /// ADR-193: takes an unpaid line off the bill when it is edited. Soft-deleted, so it drops
+    /// out of the bill and every report but stays on record. A bill keeps at least one line —
+    /// the caller adds new lines before removing old ones.
+    /// </summary>
+    public void RemoveLine(Guid lineId, Guid? deletedBy)
+    {
+        EnsureEditable();
+        var line = ActiveLine(lineId);
+        if (line.PaymentStatus == Contracts.PaymentStatus.Paid)
+        {
+            throw new InvalidOperationException("A paid line can't be removed from a bill.");
+        }
+        if (Items.Count == 1)
+        {
+            throw new InvalidOperationException("A bill must keep at least one line.");
+        }
+
+        line.SoftDelete(deletedBy);
+        RecalculateTotals();
+        MarkUpdated(deletedBy);
     }
 
     /// <summary>Caller (InvoiceService) is responsible for creating the corresponding
@@ -254,8 +349,7 @@ internal class Invoice : Entity
             _items.First(i => i.Id == lineItemId).ApplyDiscount(discount, approvedByName, approvedBy);
         }
 
-        TotalDiscount = _items.Sum(i => i.Discount);
-        NetAmount = Math.Max(GrossAmount - TotalDiscount, 0m);
+        RecalculateTotals();
         MarkUpdated(approvedBy);
     }
 

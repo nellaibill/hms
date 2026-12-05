@@ -1,5 +1,4 @@
 import {
-  completeOpdConsultationSchema,
   saveOpdConsultationSchema,
   type ApiError,
   type OpdConsultationFormValues,
@@ -637,10 +636,9 @@ interface OpdConsultationFormProps {
  * Completed (OpdConsultationPage passes readOnly down via disabling this same form's controls),
  * and always for a user without clinical-care.edit (ADR-114: only a doctor edits the note).
  *
- * Save Draft uses this form's own (lenient) resolver — nothing is required. Complete
- * Consultation re-validates the current values against the stricter completeOpdConsultationSchema
- * on click (not via the form's resolver, since react-hook-form only supports one resolver per
- * form instance) and only calls onComplete once that passes.
+ * Nothing on the note is required, for Save Draft or for Complete Consultation (ADR-192). Save
+ * Draft uses the form's resolver; Complete Consultation checks the same saveOpdConsultationSchema
+ * (formats and ranges only) on click and calls onComplete once that passes.
  */
 export function OpdConsultationForm({
   note,
@@ -715,7 +713,7 @@ export function OpdConsultationForm({
     clearErrors();
     if (!addPendingEntries()) return;
     const values = getValues();
-    const result = completeOpdConsultationSchema.safeParse(values);
+    const result = saveOpdConsultationSchema.safeParse(values);
     if (!result.success) {
       for (const issue of result.error.issues) {
         setError(issue.path.join('.') as keyof OpdConsultationFormValues, { type: 'manual', message: issue.message });
@@ -756,8 +754,8 @@ export function OpdConsultationForm({
 
             <SectionCard icon={Activity} title="Vitals">
               <div className="flex flex-wrap gap-4">
-                <TextField id="heightCm" label="Height (cm)" registration={register('heightCm')} error={errors.heightCm?.message} required type="number" step="0.1" />
-                <TextField id="weightKg" label="Weight (kg)" registration={register('weightKg')} error={errors.weightKg?.message} required type="number" step="0.1" />
+                <TextField id="heightCm" label="Height (cm)" registration={register('heightCm')} error={errors.heightCm?.message} type="number" step="0.1" />
+                <TextField id="weightKg" label="Weight (kg)" registration={register('weightKg')} error={errors.weightKg?.message} type="number" step="0.1" />
                 <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 100 }}>
                   <Label>BMI</Label>
                   <div className="flex h-10 items-center rounded-md border border-dashed border-input bg-muted px-3 text-sm text-muted-foreground">{bmi ?? '—'}</div>
@@ -775,7 +773,6 @@ export function OpdConsultationForm({
                 label="Presenting Complaints"
                 registration={register('presentingComplaints')}
                 error={errors.presentingComplaints?.message}
-                required
                 rows={2}
               />
               <TextAreaField id="clinicalHistory" label="Clinical History" registration={register('clinicalHistory')} error={errors.clinicalHistory?.message} rows={2} />

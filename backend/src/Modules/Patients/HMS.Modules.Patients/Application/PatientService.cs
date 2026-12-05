@@ -254,6 +254,7 @@ internal class PatientService : IPatientService
                 var consultation = lastVisit.Consultations.FirstOrDefault();
                 return response with
                 {
+                    LastVisitId = lastVisit.Id,
                     LastVisitDepartmentId = consultation?.DepartmentId,
                     LastVisitConsultantId = consultation?.ConsultantId,
                     LastVisitAppointmentTime = consultation?.AppointmentTime,
