@@ -7,6 +7,7 @@ import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/feature
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
+  billingTypesSummary,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -95,8 +96,9 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   );
   const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
   const totals = useMemo(() => getProfitTotals(filteredRows), [filteredRows]);
-  // Head by head only when the list can hold more than one kind of service (ADR-171).
-  const groupByHead = !appliedFilters.billingType;
+  // Head by head only when the list can hold more than one kind of service (ADR-171) — every
+  // type, or two or more ticked (ADR-194).
+  const groupByHead = appliedFilters.billingTypes?.length !== 1;
   const headGroups = useMemo(() => (groupByHead ? groupProfitRowsByHead(filteredRows) : undefined), [groupByHead, filteredRows]);
   const orderedRows = useMemo(() => (headGroups ? headGroups.flatMap((group) => group.rows) : filteredRows), [headGroups, filteredRows]);
 
@@ -121,7 +123,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const departmentId = appliedFilters.departmentId ?? (consultantDepartmentIds.length === 1 ? consultantDepartmentIds[0] : undefined);
   const filterSummary = [
     // A sub-report's own type is in its title.
-    !subReport.billingType && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    !subReport.billingType && billingTypesSummary(appliedFilters),
     departmentId && `Department: ${resolveRecordLabel('department', departmentId)}`,
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,

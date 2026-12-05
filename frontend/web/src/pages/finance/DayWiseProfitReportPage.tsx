@@ -12,6 +12,7 @@ import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import {
   AccountsNavTabs,
   CHARGE_TEXT_CLASS,
+  billingTypesSummary,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -118,11 +119,11 @@ export default function DayWiseProfitReportPage({
   // A column whose value the filters already fix is left out, as on OP Report (ADR-126).
   const hidden: ProfitViewHidden = {
     date: appliedRange.from === appliedRange.to,
-    type: Boolean(appliedFilters.billingType),
+    type: appliedFilters.billingTypes?.length === 1,
     consultant: !opSubReport.showConsultant || Boolean(appliedFilters.consultantId),
   };
   const filterSummary = [
-    !opSubReport.billingType && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    !opSubReport.billingType && billingTypesSummary(appliedFilters),
     appliedFilters.departmentId &&
       `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
     appliedFilters.consultantId &&
