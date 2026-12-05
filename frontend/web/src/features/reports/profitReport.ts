@@ -1,4 +1,4 @@
-import { describeReportService, invoiceSequenceNumber, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
+import { BILLING_TYPES, describeReportService, invoiceSequenceNumber, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
 import { OP_ENCOUNTER_TYPES, type OpReportKey } from './accountsCategories';
 import type { BreakdownRow } from './incomeExpenseReport';
 import type { ReportDateRange } from './types';
@@ -77,7 +77,7 @@ export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant'
 export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>;
 
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
- * day, Type for one billing type, Department for one department or one consultant, Consultant
+ * day, Type when exactly one billing type is picked (ADR-194), Department for one department or one consultant, Consultant
  * for one consultant — and never shows Margin (ADR-126). The fixed values are named in the
  * heading instead. A sub-report also leaves out Department and Consultant when its lines never
  * carry them (ADR-155); pass it the filters from opSubReportFilters. Revenue and Running cost
@@ -85,7 +85,7 @@ export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>
 export function opReportHiddenColumns(range: ReportDateRange, filters: ProfitReportFilterState, subReport: OpSubReport = OP_SUB_REPORTS.all): HiddenProfitColumns {
   return {
     date: range.from === range.to,
-    type: Boolean(filters.billingType),
+    type: filters.billingTypes?.length === 1,
     department: !subReport.showDepartment || Boolean(filters.departmentId || filters.consultantId),
     consultant: !subReport.showConsultant || Boolean(filters.consultantId),
     margin: true,
@@ -210,7 +210,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
 export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReportFilterState): ProfitReportFilterState {
   return {
     ...filters,
-    billingType: subReport.billingType ?? filters.billingType,
+    billingTypes: subReport.billingType ? [subReport.billingType] : filters.billingTypes,
     departmentId: subReport.showDepartment ? filters.departmentId : undefined,
     consultantId: subReport.showConsultant ? filters.consultantId : undefined,
   };
@@ -586,7 +586,9 @@ export function getProfitByConsultant(rows: ProfitReportRow[]): ConsultantProfit
 /** OP Report's own filter bar state (see ProfitReportFilters) — every field is
  * optional/unset meaning "don't narrow by this," so `{}` is the natural "no filters" value. */
 export interface ProfitReportFilterState {
-  billingType?: BillingItem['billingType'];
+  /** The billing types picked in the filter bar (ADR-194) — a line of any one of them is listed.
+   * Unset (or empty) means every type. */
+  billingTypes?: ReportBillingType[];
   departmentId?: string;
   consultantId?: string;
   /** Case-insensitive substring match against service/package name, patient name, or invoice
@@ -594,6 +596,46 @@ export interface ProfitReportFilterState {
    * diagnostic tests/services/consultation types live in separate Masters catalogs with no
    * single combined list to build a dropdown from. */
   search?: string;
+}
+
+/** The two BillingItem.billingType values with no dedicated billing-wizard card (see
+ * BillingItem's own doc comment) — generated server-side only, still real line items a report
+ * should be able to isolate. */
+const SERVER_ONLY_BILLING_TYPES = ['Pharmacy', 'InpatientCharge'] as const;
+
+/** Any line item's billing type — the six with a billing-wizard card and the two above. */
+export type ReportBillingType = BillingItem['billingType'];
+
+/** The Billing Type filter's choices, in the order it lists them (ADR-194). */
+export const REPORT_BILLING_TYPES: readonly ReportBillingType[] = [...BILLING_TYPES, ...SERVER_ONLY_BILLING_TYPES];
+
+const BILLING_TYPE_FILTER_LABELS: Record<ReportBillingType, string> = {
+  Consultation: 'Consultation',
+  Radiology: 'Radiology',
+  Laboratory: 'Laboratory',
+  Procedure: 'Procedure',
+  Injection: 'Injection',
+  File: 'File',
+  Pharmacy: 'Pharmacy',
+  InpatientCharge: 'Inpatient Charge',
+};
+
+export function billingTypeFilterLabel(billingType: ReportBillingType): string {
+  return BILLING_TYPE_FILTER_LABELS[billingType] ?? billingType;
+}
+
+/** The picked billing types in the filter's own order, or undefined for none or every one —
+ * ticking all of them is the same as "All types" (ADR-194). */
+export function normalizeBillingTypes(picked: readonly ReportBillingType[]): ReportBillingType[] | undefined {
+  const ordered = REPORT_BILLING_TYPES.filter((type) => picked.includes(type));
+  return ordered.length === 0 || ordered.length === REPORT_BILLING_TYPES.length ? undefined : ordered;
+}
+
+/** "Type: Consultation, Radiology" for a report's heading and printout (ADR-194), or undefined
+ * when no billing type is picked. */
+export function billingTypesSummary(filters: Pick<ProfitReportFilterState, 'billingTypes'>): string | undefined {
+  const picked = filters.billingTypes;
+  return picked?.length ? `Type: ${picked.map(billingTypeFilterLabel).join(', ')}` : undefined;
 }
 
 /** What filterProfitRows reads from a row — shared by OP Report rows and Collection Summary rows. */
@@ -605,7 +647,7 @@ export type FilterableReportRow = Pick<ProfitReportRow, 'billingType' | 'departm
 export function filterProfitRows<T extends FilterableReportRow>(rows: T[], filters: ProfitReportFilterState): T[] {
   const search = filters.search?.trim().toLowerCase();
   return rows.filter((row) => {
-    if (filters.billingType && row.billingType !== filters.billingType) return false;
+    if (filters.billingTypes?.length && !filters.billingTypes.includes(row.billingType)) return false;
     if (filters.departmentId && row.departmentId !== filters.departmentId) return false;
     if (filters.consultantId && row.billedConsultantId !== filters.consultantId) return false;
     if (search) {

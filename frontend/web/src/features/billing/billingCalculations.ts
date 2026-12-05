@@ -406,9 +406,24 @@ export function describeBillingItem(item: BillingItem): BillingItemDescription {
  */
 export function describeReportService(item: BillingItem): string {
   if (item.billingType === 'Consultation') {
-    return item.serviceId ? resolveRecordShortLabel('consultationType', item.serviceId) : 'Consultation';
+    if (!item.serviceId) return 'Consultation';
+    const name = resolveRecordLabel('consultationType', item.serviceId);
+    const shortName = resolveRecordShortLabel('consultationType', item.serviceId);
+    return shortName !== name ? shortName : shortConsultationTypeLabel(name);
   }
   return describeBillingItem(item).serviceLabel;
+}
+
+/**
+ * A consultation type's name as reports show it when the type has no short name of its own
+ * (ADR-194): only what follows its last " - ", so "Doctor's Consultation (In-house) - Regular"
+ * reads "Regular" and "Doctor's Consultation (Visiting) - Priority" reads "Priority". A name with
+ * no " - " shows as it is. A short name set in Masters is shown as it is, never cut.
+ */
+export function shortConsultationTypeLabel(name: string): string {
+  const separator = name.lastIndexOf(' - ');
+  const tail = separator < 0 ? '' : name.slice(separator + 3).trim();
+  return tail || name;
 }
 
 /**

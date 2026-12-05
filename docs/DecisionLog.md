@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-194: Reports filter on several billing types at once, and a consultation's Service reads "Regular" or "Priority"
+**Date:** 2026-12-05
+**Status:** Accepted (amends ADR-127, ADR-126)
+
+**Context**
+On OP Report, the Billing Type filter took one type, so seeing Consultation and Lab together meant All types or two runs. The user asked for multi-select, with the report showing every picked type. They also asked that a consultation line's Service show only "Regular" or "Priority", not "Doctor's Consultation (In-house) - Regular". ADR-127 gave Consultation Types a Short name for this, but LHS never set one, so reports showed the full name.
+
+**Decision**
+- **Billing Type multi-select.** The report filter bar's Billing Type is a checkbox menu (`BillingTypeMultiSelect` in `ReportFilterBar`). The menu stays open while ticking. "All types" clears every tick. The button reads "All types", the one type picked, or the first one and how many more ("Consultation +2"), with every picked type in its tooltip. The filter state is `billingTypes` (a list) in place of `billingType`. Picks are kept in the menu's order (`normalizeBillingTypes`), and ticking every type is the same as All types. `filterProfitRows` lists a line of any picked type.
+- **Where it applies.** OP Report (All Services), Day-wise Profit and Collection Summary, the reports that show the filter. A sub-report still fixes its own one type (`opSubReportFilters`). OP Report groups head by head unless exactly one type is picked. The Type column is hidden only for exactly one type (ADR-126). The heading and printout name the picks ("Type: Consultation, Laboratory", `billingTypesSummary`).
+- **Saved filters.** A browser tab that saved the old single `billingType` keeps that type as a one-item list.
+- **Service text.** `describeReportService` shows a Consultation Type's Short name when Masters has one, unchanged. Without one, it shows the part of the name after the last " - " (`shortConsultationTypeLabel`): "Regular", "Priority", "Others / On-call". A name with no " - " shows in full. Bills, invoices and registration keep the full name (`describeBillingItem`).
+
+**Consequences**
+- Frontend only. No migration or API change.
+- In-house and Visiting consultations both read "Regular" in reports; the Consultant and Department columns tell them apart. The report search no longer finds a consultation line by "In-house" or "Visiting".
+
 ### ADR-193: A bill made today can be edited in place
 **Date:** 2026-12-05
 **Status:** Accepted

@@ -19,6 +19,7 @@ import {
   exportReportToExcel,
   exportReportToPdf,
   ExportMenu,
+  billingTypesSummary,
   filterProfitRows,
   getCollectionRows,
   getCollectionsByMethod,
@@ -171,7 +172,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
   const singleConsultant = Boolean(appliedFilters.consultantId);
   const filterSummary = [
     // A sub-report's own type is in its title.
-    !singleHead && appliedFilters.billingType && `Type: ${appliedFilters.billingType}`,
+    !singleHead && billingTypesSummary(appliedFilters),
     appliedFilters.departmentId && `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,

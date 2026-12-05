@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { defaultReportDateRange } from '@/lib/reportDateRange';
-import type { ProfitReportFilterState } from './profitReport';
+import { normalizeBillingTypes, REPORT_BILLING_TYPES, type ProfitReportFilterState, type ReportBillingType } from './profitReport';
 import type { ReportDateRange } from './types';
 
 const STORAGE_PREFIX = 'hms-report-filters';
@@ -38,10 +38,15 @@ function readStoredFilters(storageKey: string): ReportFilterValues | null {
       const value = parsed.filters?.[key];
       return typeof value === 'string' && value ? value : undefined;
     };
+    // A list since ADR-194; a tab still holding the old single `billingType` keeps that one type.
+    const storedTypes = parsed.filters?.billingTypes ?? parsed.filters?.billingType;
+    const billingTypes = (Array.isArray(storedTypes) ? storedTypes : [storedTypes]).filter((value): value is ReportBillingType =>
+      REPORT_BILLING_TYPES.includes(value as ReportBillingType),
+    );
     return {
       range,
       filters: {
-        billingType: text('billingType') as ProfitReportFilterState['billingType'],
+        billingTypes: normalizeBillingTypes(billingTypes),
         departmentId: text('departmentId'),
         consultantId: text('consultantId'),
         search: text('search'),
