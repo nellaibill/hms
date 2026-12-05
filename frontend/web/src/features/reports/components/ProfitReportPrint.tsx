@@ -14,6 +14,7 @@ import {
   displayedGroupCost,
   DEFAULT_PROFIT_LABELS,
   profitTableColumnCounts,
+  sortRowsByInvoiceAscending,
   type HiddenProfitColumns,
   type ProfitHeadGroup,
   type ProfitLabels,
@@ -49,7 +50,9 @@ function money(value: number | null): string {
 
 /**
  * The printed profit report (ADR-124): hospital name, report title, date range and filters,
- * the summary figures, then every billed line with a totals row. Hidden on screen and shown
+ * the summary figures, then every billed line with a totals row. The lines print oldest bill
+ * first, in invoice number order (within each head on All Services), with a serial number (S.No.)
+ * running straight through the printout; the screen keeps latest first (ADR-165). Hidden on screen and shown
  * alone once printing starts (index.css's `.print-target` rule), the same convention as
  * PatientReportsPage. Paper size and orientation come from Theme & Branding → Print's
  * "Reports" setting via PrintPageStyle; the full 14 columns read best on landscape. Dates read
@@ -101,14 +104,24 @@ export function ProfitReportPrint({
       ['Total Discount', formatCurrency(totals.totalDiscount), discountLast],
     ] as const
   ).filter(([, , shown]) => shown);
-  // Columns before Charge that the totals row spans: Date, Invoice, Patient, Type, Service,
-  // Department, Consultant, Qty — less whichever are hidden.
-  const { leading: leadingColumns, total: allColumns } = profitTableColumnCounts(hidden, showCostSplit);
+  // Columns before Charge that the totals row spans: S.No., Date, Invoice, Patient, Type,
+  // Service, Department, Consultant, Qty — less whichever are hidden. S.No. is print-only, so it
+  // is added to the screen table's counts.
+  const columnCounts = profitTableColumnCounts(hidden, showCostSplit);
+  const leadingColumns = columnCounts.leading + 1;
+  const allColumns = columnCounts.total + 1;
+
+  // Oldest bill first by invoice number, each head on its own (All Services), and the lines
+  // numbered 1, 2, 3… straight through the printout, so the last S.No. matches the line count.
+  const printGroups = headGroups?.map((group) => ({ ...group, rows: sortRowsByInvoiceAscending(group.rows) }));
+  const printRows = printGroups ? printGroups.flatMap((group) => group.rows) : sortRowsByInvoiceAscending(rows);
+  const serialNumbers = new Map(printRows.map((row, index) => [row.id, index + 1]));
 
   function renderRow(row: ProfitReportRow) {
     const discountCell = <td className="py-1 pr-2 text-right whitespace-nowrap">{row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}</td>;
     return (
       <tr key={row.id} className="break-inside-avoid border-b border-gray-300 align-top">
+        <td className="py-1 pr-2 text-right">{serialNumbers.get(row.id)}</td>
         {!hidden.date && <td className="py-1 pr-2 whitespace-nowrap">{formatReportDate(row.date)}</td>}
         <td className="py-1 pr-2 whitespace-nowrap">{row.invoiceNumber ? formatShortInvoiceNumber(row.invoiceNumber) : row.invoiceId}</td>
         <td className="py-1 pr-2">{row.patientName}</td>
@@ -163,6 +176,7 @@ export function ProfitReportPrint({
       <table className="mt-3 w-full border-collapse text-[11px]">
         <thead>
           <tr className="border-y-2 border-black text-left">
+            <th className="py-1 pr-2 text-right font-semibold">S.No.</th>
             {!hidden.date && <th className="py-1 pr-2 font-semibold">Date</th>}
             <th className="py-1 pr-2 font-semibold">Invoice</th>
             <th className="py-1 pr-2 font-semibold">Patient</th>
@@ -182,8 +196,8 @@ export function ProfitReportPrint({
             {!hidden.margin && <th className="py-1 text-right font-semibold">Margin</th>}
           </tr>
         </thead>
-        {headGroups ? (
-          headGroups.map((group) => (
+        {printGroups ? (
+          printGroups.map((group) => (
             <tbody key={group.billingType}>
               <tr className="break-after-avoid border-b border-black">
                 <td className="pt-2.5 pb-1 text-xs font-bold uppercase tracking-wide" colSpan={allColumns}>
@@ -200,12 +214,12 @@ export function ProfitReportPrint({
             </tbody>
           ))
         ) : (
-          <tbody>{rows.map(renderRow)}</tbody>
+          <tbody>{printRows.map(renderRow)}</tbody>
         )}
         <tfoot>
           <tr className="border-y-2 border-black font-bold">
             <td className="py-1.5 pr-2" colSpan={leadingColumns}>
-              {headGroups ? 'Grand total' : 'Total'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
+              {printGroups ? 'Grand total' : 'Total'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
             </td>
             {totalsCells(totals, displayedTotalCost(totals, labels))}
           </tr>

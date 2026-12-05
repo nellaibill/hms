@@ -1,4 +1,4 @@
-import { describeReportService, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
+import { describeReportService, invoiceSequenceNumber, resolveItemCostPrice, resolveItemCostSplit, type Billing, type BillingItem, type BillingType } from '@/features/billing';
 import { OP_ENCOUNTER_TYPES, type OpReportKey } from './accountsCategories';
 import type { BreakdownRow } from './incomeExpenseReport';
 import type { ReportDateRange } from './types';
@@ -491,6 +491,22 @@ export function groupProfitRowsByHead(rows: ProfitReportRow[]): ProfitHeadGroup[
   return [...byHead.entries()]
     .sort(([a], [b]) => rank(a) - rank(b))
     .map(([billingType, headRows]) => ({ billingType, label: headLabel(billingType), rows: headRows, totals: getProfitTotals(headRows) }));
+}
+
+/** Rows in invoice order, the oldest bill first, as OP Report prints them: by the bill's number
+ * in the invoice sequence (invoiceSequenceNumber), not as text, so bill 8 comes before bill 57.
+ * A bill's own lines keep their order. A row whose bill has no number in that format goes after
+ * the numbered ones, oldest first. */
+export function sortRowsByInvoiceAscending<T extends Pick<ProfitReportRow, 'invoiceNumber' | 'createdAt'>>(rows: readonly T[]): T[] {
+  return rows
+    .map((row, index) => ({ row, index, sequence: invoiceSequenceNumber(row.invoiceNumber) }))
+    .sort((a, b) => {
+      if (a.sequence !== null && b.sequence !== null) return a.sequence - b.sequence || a.index - b.index;
+      if (a.sequence !== null) return -1;
+      if (b.sequence !== null) return 1;
+      return a.row.createdAt.localeCompare(b.row.createdAt) || a.index - b.index;
+    })
+    .map(({ row }) => row);
 }
 
 /** The money columns a profit table shows after Qty, as in ProfitTable and ProfitReportPrint:

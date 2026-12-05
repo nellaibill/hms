@@ -33,6 +33,14 @@ export function formatShortInvoiceNumber(invoiceNumber: string): string {
   return match ? match[1] : invoiceNumber;
 }
 
+/** A bill's place in the invoice sequence: "INV-2026-255" → 255. The sequence never restarts
+ * (ADR-173), so the number alone puts bills in the order they were made. Null for any other
+ * format. */
+export function invoiceSequenceNumber(invoiceNumber: string | undefined): number | null {
+  const match = invoiceNumber ? /^INV-\d{4}-0*(\d+)$/.exec(invoiceNumber) : null;
+  return match ? Number(match[1]) : null;
+}
+
 /** An invoice with several line items has one status only once every item is Paid — any Pending item keeps the whole invoice Pending, matching how the Ledger and its filter should read it. */
 export function getOverallPaymentStatus(items: BillingItem[]): PaymentStatus {
   return items.length > 0 && items.every((item) => item.paymentStatus === 'Paid') ? 'Paid' : 'Pending';
