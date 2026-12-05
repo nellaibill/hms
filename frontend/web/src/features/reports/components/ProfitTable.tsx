@@ -138,7 +138,11 @@ export function ProfitTable({
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{formatReportDate(row.date)}</td>
               )}
               <td className="px-4 py-3">
-                <Link to={`/finance/accounts/${row.invoiceId}`} title={row.invoiceNumber} className="font-mono text-xs text-primary hover:underline">
+                <Link
+                  to={`/finance/accounts/${row.invoiceId}`}
+                  title={row.invoiceNumber}
+                  className="font-mono text-base text-blue-900 hover:underline dark:text-blue-200"
+                >
                   {row.invoiceNumber ? formatShortInvoiceNumber(row.invoiceNumber) : row.invoiceId}
                 </Link>
               </td>
