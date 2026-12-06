@@ -2,6 +2,8 @@ import { API_ROUTES } from '../../constants';
 import type {
   CollectSampleRequest,
   LabDashboardSummaryResponse,
+  LabReferenceRangesRequest,
+  LabReferenceRangesResponse,
   LabOrderListQuery,
   LabOrderResponse,
   RejectForCorrectionRequest,
@@ -97,6 +99,18 @@ export class LaboratoryApi {
   /** Result-entry-only save (ADR-206): several items of one order in one go. */
   async saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrderResponse> {
     const response = await this.client.put<LabOrderResponse>(API_ROUTES.laboratory.orders.results(orderId), request);
+    return response.data;
+  }
+
+  /** Laboratory Workflow → Reference Ranges (ADR-208): the ranges the lab has saved. */
+  async getReferenceRanges(): Promise<LabReferenceRangesResponse> {
+    const response = await this.client.get<LabReferenceRangesResponse>(API_ROUTES.laboratory.referenceRanges);
+    return response.data;
+  }
+
+  /** Replaces the saved reference ranges. */
+  async saveReferenceRanges(request: LabReferenceRangesRequest): Promise<LabReferenceRangesResponse> {
+    const response = await this.client.put<LabReferenceRangesResponse>(API_ROUTES.laboratory.referenceRanges, request);
     return response.data;
   }
 

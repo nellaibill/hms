@@ -1,6 +1,7 @@
 import { branding } from '@/config/branding';
 import { useBrandLogo } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { resolvePrintPageSetup } from '@/features/branding/printPageSetup';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { humanize } from '@/features/patients/humanize';
 import { hasResults, isLabResultItem } from '../resultEntryMode';
@@ -49,6 +50,54 @@ function reportSections(order: LabOrder, entryOnly: boolean): ReportSection[] {
   return [...templateSections, ...otherSections];
 }
 
+/** Space left at the top of every printed page for the lab's pre-printed letterhead (about four
+ * lines), on top of the hospital's page margin. */
+const LETTERHEAD_SPACE_MM = 25;
+
+const REPORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
+const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'numeric', minute: '2-digit' };
+
+/** The patient and order details as two label : value columns, like the lab's own reports. */
+function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplateProps, 'order' | 'patient'> & { entryOnly: boolean }) {
+  const ageSex =
+    patient && (patient.ageYears !== null || patient.gender)
+      ? `${patient.ageYears !== null ? `${patient.ageYears} Yrs` : '—'} / ${patient.gender ?? '—'}`
+      : null;
+  const left: [string, string | null][] = [
+    ['Patient Name', order.patientName],
+    ['UHID', order.patientUhid],
+    ['Age / Sex', ageSex],
+  ];
+  const right: [string, string | null][] = [
+    ['Lab No.', order.labOrderNumber],
+    ['Date', new Date(order.createdAt).toLocaleString('en-IN', REPORT_DATE_TIME)],
+    ['Source', order.source ?? null],
+    ...(!entryOnly && order.reportGeneratedAt ? [['Generated', new Date(order.reportGeneratedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
+    ...(!entryOnly && order.reportReleasedAt ? [['Released', new Date(order.reportReleasedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
+  ];
+  const column = (rows: [string, string | null][]) => (
+    <table className="text-sm">
+      <tbody>
+        {rows
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <tr key={label}>
+              <td className="whitespace-nowrap py-0.5 pr-2 align-top text-gray-600">{label}</td>
+              <td className="py-0.5 pr-2 align-top text-gray-600">:</td>
+              <td className={label === 'Patient Name' ? 'py-0.5 align-top font-bold' : 'py-0.5 align-top font-semibold'}>{value}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <div className="mt-4 flex items-start justify-between gap-6 border-y border-black py-2.5">
+      {column(left)}
+      {column(right)}
+    </div>
+  );
+}
+
 /**
  * The actual printed lab report — mirrors InvoicePrintTemplate.tsx's exact pattern: a hidden
  * div shown only via the `.print-target`/`print:block` rule (index.css) once printing starts,
@@ -69,38 +118,34 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
       style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
     >
       <PrintPageStyle document="labReport" />
-      <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
-        <img src={printLogo.url} alt={hospitalName} className="max-w-full" style={{ width: printLogo.display.width, height: printLogo.display.height, objectFit: printLogo.display.fit }} />
-        <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
-        <span className="text-xs text-gray-600">{appTitle}</span>
-        <span className="mt-1 text-sm font-semibold uppercase tracking-widest">Laboratory Report</span>
-      </div>
+      {entryOnly && (
+        <>
+          {/* Every page, not just the first: a long report's second sheet is letterhead too. */}
+          <style>{`@media print { @page { margin-top: ${resolvePrintPageSetup(brandingConfig?.printSettings, 'labReport').marginMm + LETTERHEAD_SPACE_MM}mm; } }`}</style>
+          <div
+            className="mb-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
+            style={{ height: `${LETTERHEAD_SPACE_MM}mm` }}
+          >
+            Space for the hospital letterhead
+          </div>
+        </>
+      )}
+      {entryOnly ? (
+        // The lab prints on its letterhead, which carries the logo, name and address: only the
+        // title prints here.
+        <div className="text-center">
+          <span className="border-b-2 border-black px-1 pb-0.5 text-base font-bold uppercase tracking-[0.25em]">Laboratory Report</span>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
+          <img src={printLogo.url} alt={hospitalName} className="max-w-full" style={{ width: printLogo.display.width, height: printLogo.display.height, objectFit: printLogo.display.fit }} />
+          <span className="text-2xl font-bold tracking-tight">{hospitalName}</span>
+          <span className="text-xs text-gray-600">{appTitle}</span>
+          <span className="mt-1 text-sm font-semibold uppercase tracking-widest">Laboratory Report</span>
+        </div>
+      )}
 
-      <div className="mt-6 flex items-start justify-between gap-6">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Patient</span>
-          <span className="text-base font-semibold">{order.patientName}</span>
-          <span className="text-sm text-gray-700">UHID: {order.patientUhid}</span>
-          {patient && (patient.ageYears !== null || patient.gender) && (
-            <span className="text-sm text-gray-700">
-              Age / Sex: {patient.ageYears !== null ? `${patient.ageYears} Yrs` : '—'} / {patient.gender ?? '—'}
-            </span>
-          )}
-          {order.source && <span className="text-sm text-gray-700">Source: {order.source}</span>}
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-          <span className="whitespace-nowrap text-sm">
-            <span className="text-gray-600">Order No.</span> {order.labOrderNumber}
-          </span>
-          <span className="whitespace-nowrap text-sm text-gray-600">Ordered {new Date(order.createdAt).toLocaleString('en-IN')}</span>
-          {order.reportGeneratedAt && (
-            <span className="whitespace-nowrap text-sm text-gray-600">Generated {new Date(order.reportGeneratedAt).toLocaleString('en-IN')}</span>
-          )}
-          {order.reportReleasedAt && (
-            <span className="whitespace-nowrap text-sm text-gray-600">Released {new Date(order.reportReleasedAt).toLocaleString('en-IN')}</span>
-          )}
-        </div>
-      </div>
+      <PatientBlock order={order} patient={patient} entryOnly={entryOnly} />
 
       <div className="mt-8 flex flex-col gap-6">
         {reportSections(order, entryOnly).map((section) => (

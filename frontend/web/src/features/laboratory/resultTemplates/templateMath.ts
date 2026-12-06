@@ -1,22 +1,25 @@
 import type { LabResultFlag, ResolvedRange } from './types';
 
-/** "5 - 40" style range text from two numbers, keeping the decimals the lab writes. */
-export function rangeText(low: number, high: number, decimals: number): string {
-  return `${low.toFixed(decimals)} - ${high.toFixed(decimals)}`;
-}
+const NUMBER = String.raw`-?\d*\.?\d+`;
+const BETWEEN = new RegExp(String.raw`^(${NUMBER})\s*[-–]\s*(${NUMBER})$`);
+const UP_TO = new RegExp(String.raw`^(?:up\s*to|<=?|≤)\s*(${NUMBER})$`, 'i');
+const AND_ABOVE = new RegExp(String.raw`^(?:(${NUMBER})\s*(?:and\s*above|\+)|(?:>=?|≥)\s*(${NUMBER}))$`, 'i');
 
-export function fixedRange(low: number, high: number, decimals: number): ResolvedRange {
-  return { low, high, text: rangeText(low, high, decimals) };
-}
-
-/** A typed "low - high" range ("12.0 - 15.0", "5–40") as numbers, or null for anything else
- * ("Up to 5", "Nil", "M 40 - 129; F 35 - 104"). */
+/** A typed range as numbers: "12.0 - 15.0", "5–40", "Up to 5" / "< 5", "10 and above" / "> 10".
+ * Null for anything else ("Nil", "M 40 - 129; F 35 - 104"). */
 export function parseRangeText(text: string | null | undefined): ResolvedRange | null {
-  const match = /^\s*(\d*\.?\d+)\s*[-–]\s*(\d*\.?\d+)\s*$/.exec(text ?? '');
-  if (!match) return null;
-  const low = Number(match[1]);
-  const high = Number(match[2]);
-  return low <= high ? { low, high, text: (text ?? '').trim() } : null;
+  const trimmed = (text ?? '').trim();
+  const between = BETWEEN.exec(trimmed);
+  if (between) {
+    const low = Number(between[1]);
+    const high = Number(between[2]);
+    return low <= high ? { low, high, text: trimmed } : null;
+  }
+  const upTo = UP_TO.exec(trimmed);
+  if (upTo) return { low: null, high: Number(upTo[1]), text: trimmed };
+  const andAbove = AND_ABOVE.exec(trimmed);
+  if (andAbove) return { low: Number(andAbove[1] ?? andAbove[2]), high: null, text: trimmed };
+  return null;
 }
 
 /** A typed result as a number, or null when it isn't one ("Nil", "", "12a"). */

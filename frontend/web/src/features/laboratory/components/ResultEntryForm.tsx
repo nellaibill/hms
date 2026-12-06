@@ -9,8 +9,8 @@ import { generateClientId } from '@/lib/id';
 import { flagFor, parseRangeText } from '../resultTemplates';
 import { LAB_RESULT_FLAGS, type LabOrderItem, type LabResultFlag, type ResultParameterRequest } from '../types';
 
-/** Result-entry-only flow: no flag picked, but the typed range is a plain "low - high", so the
- * result is marked H / L / Normal against it. */
+/** Result-entry-only flow: no flag picked, but the range is a plain "low - high", "Up to 5" or
+ * "10 and above", so the result is marked H / L / Normal against it. */
 function autoFlag(value: string, referenceRange: string | null | undefined): LabResultFlag | null {
   const range = parseRangeText(referenceRange);
   return range ? flagFor(value, range) : null;
@@ -22,9 +22,25 @@ interface DraftRow extends ResultParameterRequest {
   key: string;
 }
 
-function toDraftRows(item: LabOrderItem, defaultParameterName = ''): DraftRow[] {
+interface RowDefaults {
+  parameterName?: string;
+  unit?: string | null;
+  referenceRange?: string | null;
+}
+
+function toDraftRows(item: LabOrderItem, defaults: RowDefaults): DraftRow[] {
   if (item.parameters.length === 0) {
-    return [{ key: generateClientId(), parameterName: defaultParameterName, resultValue: '', unit: '', referenceRange: '', flag: null, remarks: '' }];
+    return [
+      {
+        key: generateClientId(),
+        parameterName: defaults.parameterName ?? '',
+        resultValue: '',
+        unit: defaults.unit ?? '',
+        referenceRange: defaults.referenceRange ?? '',
+        flag: null,
+        remarks: '',
+      },
+    ];
   }
   return item.parameters.map((parameter) => ({
     key: parameter.id,
@@ -49,12 +65,15 @@ interface ResultEntryFormProps {
   saveLabel?: string;
   /** Fills the first empty row's parameter name, e.g. the test's own name. */
   defaultParameterName?: string;
+  /** Fill the first empty row's unit and range from the test's saved reference range (ADR-208). */
+  defaultUnit?: string | null;
+  defaultReferenceRange?: string | null;
 }
 
 /**
- * A dynamic list of result-parameter rows for one LabOrderItem — no placeholder reference-range/
- * unit/parameter defaults anywhere; every row starts genuinely empty, a technician's own typed
- * values are the only source. Meant to be mounted keyed by item.id (one instance per item in
+ * A dynamic list of result-parameter rows for one LabOrderItem. A test with no results yet
+ * starts with one row, filled with whatever defaults the page passes (the test's name, and the
+ * unit and range saved for it on Reference Ranges); every other row starts empty. Meant to be mounted keyed by item.id (one instance per item in
  * the Tests/Results tab's item list) so its local draft state naturally resets when the viewer
  * switches items, with no extra effect needed.
  */
@@ -67,8 +86,12 @@ export function ResultEntryForm({
   alwaysEditable,
   saveLabel = 'Save Draft',
   defaultParameterName,
+  defaultUnit,
+  defaultReferenceRange,
 }: ResultEntryFormProps) {
-  const [rows, setRows] = useState<DraftRow[]>(() => toDraftRows(item, defaultParameterName));
+  const [rows, setRows] = useState<DraftRow[]>(() =>
+    toDraftRows(item, { parameterName: defaultParameterName, unit: defaultUnit, referenceRange: defaultReferenceRange }),
+  );
   const isEditable = alwaysEditable ?? EDITABLE_STATUSES.includes(item.status);
 
   function updateRow(key: string, patch: Partial<DraftRow>) {

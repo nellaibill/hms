@@ -168,6 +168,7 @@ const PriceListPage = lazy(() => import('../pages/diagnostics/PriceListPage'));
 const ProcedureFormPage = lazy(() => import('../pages/diagnostics/ProcedureFormPage'));
 const LabDashboardPage = lazy(() => import('../pages/diagnostics/LabDashboardPage'));
 const LabWorklistPage = lazy(() => import('../pages/diagnostics/LabWorklistPage'));
+const LabReferenceRangesPage = lazy(() => import('../pages/diagnostics/LabReferenceRangesPage'));
 const LabOrderDetailPage = lazy(() => import('../pages/diagnostics/LabOrderDetailPage'));
 const RadiologyPage = lazy(() => import('../pages/diagnostics/RadiologyPage'));
 const DischargeSummaryEditPage = lazy(() => import('../pages/dischargeSummary/DischargeSummaryEditPage'));
@@ -727,6 +728,7 @@ const labWorkflowRoutes = [
         children: [
           { path: 'diagnostics/lab/dashboard', element: withSuspense(<LabDashboardPage />) },
           { path: 'diagnostics/lab/worklist', element: withSuspense(<LabWorklistPage />) },
+          { path: 'diagnostics/lab/reference-ranges', element: withSuspense(<LabReferenceRangesPage />) },
           { path: 'diagnostics/lab/orders/:id', element: withSuspense(<LabOrderDetailPage />) },
         ],
       },

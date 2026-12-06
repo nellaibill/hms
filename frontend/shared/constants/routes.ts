@@ -381,6 +381,8 @@ export const API_ROUTES = {
       generateReport: (id: string) => `/api/v1/laboratory/orders/${id}/generate-report`,
       releaseReport: (id: string) => `/api/v1/laboratory/orders/${id}/release-report`,
     },
+    /** Mirrors LabReferenceRangesController (ADR-208): the lab's own reference ranges. */
+    referenceRanges: '/api/v1/laboratory/reference-ranges',
   },
   /** Mirrors HMS.Modules.Patients.Endpoints.OpdController — the OPD Patient List's queue and
    * its consultation state transitions. */
