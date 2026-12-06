@@ -52,6 +52,7 @@ export * from './ipd/dashboard';
 export * from './billing/invoice';
 export * from './billing/billingSettings';
 export * from './laboratory/labOrder';
+export * from './laboratory/labReferenceRange';
 export * from './opd/opd';
 export * from './pharmacy/store';
 export * from './pharmacy/stockReceipt';

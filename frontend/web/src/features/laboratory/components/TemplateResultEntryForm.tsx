@@ -4,7 +4,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { flagFor, formatResult, parseResult, type PatientRangeContext, type ResultRowSpec, type TemplateMatch } from '../resultTemplates';
+import {
+  flagFor,
+  formatResult,
+  NO_SAVED_RANGES,
+  parseResult,
+  resolveRange,
+  templateRowRange,
+  type PatientRangeContext,
+  type ReferenceRangeLookup,
+  type ResultRowSpec,
+  type TemplateMatch,
+} from '../resultTemplates';
 import type { LabOrderItem, LabResultFlag, SaveOrderResultsRequest } from '../types';
 
 interface FormRow {
@@ -21,6 +32,8 @@ interface TemplateResultEntryFormProps {
   canEnter: boolean;
   isSaving: boolean;
   onSave: (request: SaveOrderResultsRequest) => void;
+  /** Ranges saved on Reference Ranges (ADR-208); a line without one keeps its built-in range. */
+  ranges?: ReferenceRangeLookup;
 }
 
 function savedValue(item: LabOrderItem, label: string): string {
@@ -40,8 +53,12 @@ function flagLetter(flag: LabResultFlag | null): string {
  * range. Lines are saved against the billed item they belong to — the order and its items are
  * the same ones the existing per-test form uses.
  */
-export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, onSave }: TemplateResultEntryFormProps) {
+export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, onSave, ranges = NO_SAVED_RANGES }: TemplateResultEntryFormProps) {
   const { template, entries } = match;
+  const lineRange = (spec: ResultRowSpec) => {
+    const { unit, range } = templateRowRange(template, spec, ranges);
+    return { unit, range: resolveRange(range, patient) };
+  };
 
   const rows: FormRow[] = useMemo(
     () =>
@@ -90,12 +107,12 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, on
       const parameters = rows
         .filter((row) => row.item.id === item.id && row.editable && values[row.spec.key].trim() !== '')
         .map((row) => {
-          const range = row.spec.range(patient);
+          const { unit, range } = lineRange(row.spec);
           const value = values[row.spec.key].trim();
           return {
             parameterName: row.spec.label,
             resultValue: value,
-            unit: row.spec.unit,
+            unit,
             referenceRange: range.text,
             flag: flagFor(value, range),
             remarks: null,
@@ -152,7 +169,7 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, on
                 {member.rows.map((spec) => {
                   const row = rows.find((candidate) => candidate.spec.key === spec.key)!;
                   const value = values[spec.key] ?? '';
-                  const range = spec.range(patient);
+                  const { unit, range } = lineRange(spec);
                   const flag = flagFor(value, range);
                   const auto = isAuto(spec);
                   const invalid = notANumber.includes(row);
@@ -180,7 +197,7 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, on
                           <span className={cn('text-foreground', (flag === 'High' || flag === 'Low') && 'font-semibold')}>{value || '—'}</span>
                         )}
                       </td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{spec.unit ?? ''}</td>
+                      <td className="px-3 py-1.5 text-muted-foreground">{unit ?? ''}</td>
                       <td className="px-3 py-1.5 text-muted-foreground">{range.text}</td>
                       <td className="px-3 py-1.5 text-center">
                         {flagLetter(flag) && (

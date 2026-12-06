@@ -4,6 +4,8 @@ import type {
   CollectSampleRequest,
   LabOrder,
   LabOrderListQuery,
+  LabReferenceRanges,
+  LabReferenceRangesRequest,
   RejectForCorrectionRequest,
   RejectSampleRequest,
   SaveOrderResultsRequest,
@@ -62,6 +64,14 @@ export async function saveResultDraft(itemId: string, request: SaveResultDraftRe
 
 export async function saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrder> {
   return laboratoryApi.saveOrderResults(orderId, request);
+}
+
+export async function getReferenceRanges(): Promise<LabReferenceRanges> {
+  return laboratoryApi.getReferenceRanges();
+}
+
+export async function saveReferenceRanges(request: LabReferenceRangesRequest): Promise<LabReferenceRanges> {
+  return laboratoryApi.saveReferenceRanges(request);
 }
 
 export async function submitForVerification(itemId: string): Promise<LabOrder> {

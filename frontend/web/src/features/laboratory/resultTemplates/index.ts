@@ -2,14 +2,15 @@ import { LFT_TEMPLATE } from './lft';
 import type { LabOrderItem } from '../types';
 import type { ResultTemplate, TemplateMember } from './types';
 
+export * from './referenceRanges';
 export * from './templateMath';
 export * from './types';
 export { LFT_TEMPLATE } from './lft';
 
 /** The pilot ships one template; the rest come from the lab's corrected review sheet. */
-const RESULT_TEMPLATES: ResultTemplate[] = [LFT_TEMPLATE];
+export const RESULT_TEMPLATES: ResultTemplate[] = [LFT_TEMPLATE];
 
-const normalise = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+export const normaliseTestName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export interface TemplateMatch {
   template: ResultTemplate;
@@ -28,7 +29,7 @@ export function matchResultTemplates(items: LabOrderItem[]): { matches: Template
   for (const template of RESULT_TEMPLATES) {
     const entries: TemplateMatch['entries'] = [];
     for (const member of template.members) {
-      const item = items.find((candidate) => !matched.has(candidate.id) && normalise(candidate.testName) === normalise(member.testName));
+      const item = items.find((candidate) => !matched.has(candidate.id) && normaliseTestName(candidate.testName) === normaliseTestName(member.testName));
       if (item) {
         matched.add(item.id);
         entries.push({ item, member });

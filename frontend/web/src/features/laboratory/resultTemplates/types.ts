@@ -1,3 +1,4 @@
+import type { LabReferenceRangeEntry } from '@hms/shared';
 import type { LabResultFlag, LabSampleType } from '../types';
 
 /** What a range can depend on. Both are optional: a lab user without patient access still gets
@@ -6,6 +7,10 @@ export interface PatientRangeContext {
   ageYears: number | null;
   gender: string | null;
 }
+
+/** The ranges of one result line, as Reference Ranges stores them (ADR-208): one for everyone,
+ * by sex, for children (1–15 yrs), or a text such as "Negative". */
+export type RangeSet = Omit<LabReferenceRangeEntry, 'key' | 'unit'>;
 
 export interface ResolvedRange {
   low: number | null;
@@ -19,9 +24,12 @@ export interface ResultRowSpec {
   key: string;
   /** Saved as the result line's parameter name. */
   label: string;
+  /** Built-in unit; a unit saved on Reference Ranges replaces it. */
   unit: string | null;
   decimals: number;
-  range: (patient: PatientRangeContext) => ResolvedRange;
+  /** Built-in range, used until the lab saves its own on Laboratory Workflow → Reference Ranges
+   * (ADR-208). */
+  defaultRange: RangeSet;
   /** Worked out from other rows when every input row is on the bill; typed in otherwise. */
   calc?: {
     inputs: string[];

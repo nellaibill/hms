@@ -1,5 +1,5 @@
 import { AlertTriangle, FileCheck2, FlaskConical, Loader2, PackageSearch, Printer, RotateCcw, SendToBack } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Badge } from '@/components/ui/badge';
@@ -16,12 +16,17 @@ import {
   SampleRejectionDialog,
   TemplateResultEntryForm,
   VerificationPanel,
+  effectiveRange,
   hasResults,
   isLabResultItem,
   matchResultTemplates,
+  resolveRange,
+  serviceRangeKey,
+  toRangeLookup,
   useCollectSampleMutation,
   useGenerateReportMutation,
   useLabOrderQuery,
+  useLabReferenceRangesQuery,
   useReceiveSampleMutation,
   useRejectForCorrectionMutation,
   useRejectSampleMutation,
@@ -70,10 +75,20 @@ export default function LabOrderDetailPage() {
   // may view patients) for age / sex ranges and the printed report's Age / Sex.
   const resultItems = order ? (LAB_RESULT_ENTRY_ONLY ? order.items.filter(isLabResultItem) : order.items) : [];
   const templateMatches = matchResultTemplates(resultItems);
-  const { data: patient } = usePatientQuery(
+  const { data: patient, isLoading: patientLoading } = usePatientQuery(
     (LAB_RESULT_ENTRY_ONLY || templateMatches.matches.length > 0) && hasPermission('patient-management.view') ? order?.patientId : undefined,
   );
   const patientRangeContext = { ageYears: patient?.age ?? null, gender: patient?.gender ?? null };
+  // ADR-208: the ranges saved on Reference Ranges. The forms wait for them (and the patient) so
+  // a test's first row opens filled with the right unit and range; if they can't be read, the
+  // forms open with the built-in ranges.
+  const { data: savedRanges, isPending: rangesPending } = useLabReferenceRangesQuery();
+  const rangeLookup = useMemo(() => toRangeLookup(savedRanges?.entries), [savedRanges]);
+  const formsReady = !rangesPending && !patientLoading;
+  const singleTestDefaults = (item: LabOrderItem) => {
+    const { unit, range } = effectiveRange(rangeLookup.get(serviceRangeKey(item.serviceId)), { unit: null, range: null });
+    return { unit, referenceRange: range ? resolveRange(range, patientRangeContext).text : null };
+  };
   const enteredCount = resultItems.filter(hasResults).length;
 
   const [activeTab, setActiveTab] = useState(LAB_RESULT_ENTRY_ONLY ? 'results' : 'overview');
@@ -332,13 +347,20 @@ export default function LabOrderDetailPage() {
             {saveOrderResultsMutation.isSuccess && !saveOrderResultsMutation.isPending && (
               <p className="mb-4 rounded-md bg-success/10 px-3 py-2 text-sm text-success">Results saved.</p>
             )}
-            {templateMatches.matches.length > 0 && (
+            {!formsReady && (
+              <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading result forms…
+              </div>
+            )}
+            {formsReady && templateMatches.matches.length > 0 && (
               <div className="mb-4 flex flex-col gap-4">
                 {templateMatches.matches.map((match) => (
                   <TemplateResultEntryForm
                     key={match.template.code}
                     match={match}
                     patient={patientRangeContext}
+                    ranges={rangeLookup}
                     canEnter={canCreate}
                     isSaving={saveOrderResultsMutation.isPending}
                     onSave={(request: SaveOrderResultsRequest) => saveOrderResultsMutation.mutate({ orderId: order.id, request })}
@@ -346,8 +368,9 @@ export default function LabOrderDetailPage() {
                 ))}
               </div>
             )}
-            <div className={templateMatches.unmatched.length > 0 ? 'flex flex-col divide-y divide-border rounded-md border border-border' : 'hidden'}>
-              {templateMatches.unmatched.map((item) => (
+            {/* Mounted only once the ranges are in: each form reads its defaults when it opens. */}
+            <div className={formsReady && templateMatches.unmatched.length > 0 ? 'flex flex-col divide-y divide-border rounded-md border border-border' : 'hidden'}>
+              {formsReady && templateMatches.unmatched.map((item) => (
                 <div key={item.id} className="flex flex-col gap-2 px-4 py-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">{item.testName}</span>
@@ -368,6 +391,8 @@ export default function LabOrderDetailPage() {
                       alwaysEditable={canCreate}
                       saveLabel="Save Results"
                       defaultParameterName={item.testName}
+                      defaultUnit={singleTestDefaults(item).unit}
+                      defaultReferenceRange={singleTestDefaults(item).referenceRange}
                       isSavingDraft={
                         saveOrderResultsMutation.isPending && saveOrderResultsMutation.variables?.request.items[0]?.itemId === item.id
                       }

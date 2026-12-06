@@ -37,6 +37,45 @@ _To be documented._
 
 ## Decisions
 
+### ADR-208: The lab sets its own reference ranges on Laboratory Workflow → Reference Ranges
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+The LFT pilot's ranges (ADR-206) were written into the web code, and no other test had a range, so a technician typed it for every patient. The user asked where the lab would go to change a range, and to put the place under Laboratory Workflow.
+
+**Decision**
+- **Stored per hospital, in the Laboratory module.** New table `laboratory.lab_settings`: one row, with a jsonb column `reference_ranges`. It follows the Billing approval settings (ADR-136), so a field added later needs no migration. Migration `AddLabSettings`.
+- **API:** `GET` / `PUT api/v1/laboratory/reference-ranges`, behind the `laboratory` feature.
+  - Reading needs `diagnostics.view`, like the rest of the lab workflow. The result forms read it too.
+  - Saving needs `diagnostics.edit`, the permission that already guards verifying results. Saving replaces the whole list.
+- **One entry per result line.** The key is `LFT:<line>` for a template line or `service:<test id>` for a single test. An entry holds:
+  - a unit;
+  - low / high for everyone, Male, Female and Child (1–15 yrs);
+  - a text such as "Negative", printed when no number range applies.
+  - Values are kept as typed, so "0.0 - 0.3" prints with the lab's decimals. Either end may be left out: high only prints "Up to 5", low only "10 and above".
+  - The server checks that keys are unique, ends are numbers, and low is not above high. It trims values and drops empty lines.
+- **Which range a patient gets:**
+  - With a child range set, age decides: 1–15 → child; 16 and over → the adult ranges; under 1 or age unknown → the ranges as text, with no H / L. This is ADR-206's Alkaline Phosphatase rule.
+  - Adults get the range for their sex, else the one for everyone.
+  - With sex unknown, by-sex ranges print as "M 40 - 129; F 35 - 104", with no H / L.
+- **Page `/diagnostics/lab/reference-ranges`.** It is reached from a **Reference Ranges** button on the Laboratory Workflow page and a card on the Central Laboratory page. It has the same route guard as the workflow.
+  - **Profiles:** the LFT lines, starting from their built-in ranges, each marked Built-in or Changed, with a way back to built-in. Only changed lines are saved, so a later change to a built-in range still reaches the lines the lab left alone.
+  - **Single Tests:** every active lab test except packages and tests a profile covers, in Price List order, with search and sample-type filters.
+  - A by-sex / age panel per line, inline errors, and one **Save Ranges**.
+- **Result forms:**
+  - The LFT form uses a saved line's unit and range in place of the built-in one.
+  - A single test with no results yet opens with its saved unit and range filled in.
+  - "Up to 5" / "< 5" and "10 and above" / "> 10" now mark H / L, like "low - high".
+  - The forms wait for the ranges to load before they open.
+
+**Consequences**
+- A changed range applies to results entered from then on. Saved results and printed reports keep the range saved with them; re-saving a result does not refresh its range.
+- **Deploy:** run the hospital's **Migrate** on Platform Admin to create `laboratory.lab_settings`. Until then the page and the result forms can't read ranges, and the forms open with the built-in LFT ranges.
+- Only the first line of a single test is filled in. A test with several lines (e.g. urine routine) needs a template, as the review sheet plans.
+- Not logged in the Activity Log: the Laboratory module doesn't reference ActivityLog (architecture rule). The row keeps who saved last and when.
+- No change to Billing, Patients, OPD, Radiology, injections or Masters.
+
 ### ADR-207: The lab works result entry only: enter, save, print, edit any time
 **Date:** 2026-12-06
 **Status:** Accepted (supersedes ADR-206's "saved as a draft" and Save & Submit)

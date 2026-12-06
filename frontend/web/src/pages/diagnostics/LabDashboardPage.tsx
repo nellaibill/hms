@@ -1,4 +1,4 @@
-import { ClipboardList, ListFilter, Loader2, Microscope } from 'lucide-react';
+import { ClipboardList, ListFilter, Loader2, Microscope, Ruler } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,14 @@ export default function LabDashboardPage() {
         }
         backTo="/diagnostics/lab"
         backLabel="Back to Central Laboratory"
+        rightActions={
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Link to="/diagnostics/lab/reference-ranges">
+              <Ruler className="h-3.5 w-3.5" />
+              Reference Ranges
+            </Link>
+          </Button>
+        }
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">

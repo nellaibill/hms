@@ -1,4 +1,4 @@
-import { ArrowRight, Database, FlaskConical, Microscope } from 'lucide-react';
+import { ArrowRight, Database, FlaskConical, Microscope, Ruler } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,6 +24,16 @@ const workflowCard: HubCard = {
   description: 'Sample collection through result entry, verification, and report release — the day-to-day lab worklist.',
   icon: Microscope,
   path: '/diagnostics/lab/dashboard',
+};
+
+// Laboratory Workflow → Reference Ranges (ADR-208): the normal ranges and units the result
+// forms fill in. Same feature and permission as the workflow itself.
+const referenceRangesCard: HubCard = {
+  key: 'reference-ranges',
+  label: 'Reference Ranges',
+  description: 'Normal ranges and units the lab result forms fill in — change them for your lab.',
+  icon: Ruler,
+  path: '/diagnostics/lab/reference-ranges',
 };
 
 /**
@@ -74,7 +84,7 @@ export default function CentralLaboratoryHubPage() {
         {hasFeature('laboratory') ? (
           <section className="flex flex-col gap-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Workflow</h2>
-            <HubCardGrid cards={[workflowCard]} />
+            <HubCardGrid cards={[workflowCard, referenceRangesCard]} />
           </section>
         ) : (
           <p className="text-sm text-muted-foreground">Laboratory Workflow isn't enabled for this hospital.</p>

@@ -16,13 +16,15 @@ namespace HMS.ArchitectureTests.Modules.Laboratory;
 /// dependency (a public constructor cannot have an internal parameter type, CS0051), and it's
 /// also the cross-module seam Billing's InvoiceService calls into. LaboratoryDbContext is
 /// public because it's resolved by type from HMS.Api's Program.cs/TenantMigrationService for
-/// the startup-time/tenant-migration call — same as BillingDbContext.
+/// the startup-time/tenant-migration call — same as BillingDbContext. ILabReferenceRangeService
+/// (ADR-208) is public for the same CS0051 reason as ILabOrderService: LabReferenceRangesController
+/// takes it — as Billing's IBillingSettingsService is for BillingSettingsController.
 /// </summary>
 public class LaboratoryModuleBoundaryTests
 {
     private static readonly Assembly LaboratoryAssembly = typeof(LabOrdersController).Assembly;
 
-    private const string AllowedPublicTypeNamePattern = "^(LaboratoryDbContext|ILabOrderService)$";
+    private const string AllowedPublicTypeNamePattern = "^(LaboratoryDbContext|ILabOrderService|ILabReferenceRangeService)$";
 
     [Theory]
     [InlineData("HMS.Modules.Laboratory.Domain")]
