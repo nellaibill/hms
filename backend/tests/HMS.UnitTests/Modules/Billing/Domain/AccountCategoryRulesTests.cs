@@ -54,10 +54,12 @@ public class AccountCategoryRulesTests
     }
 
     [Fact]
-    public void EncounterTypeFor_UsesTheVisitsType_ThenIpForAnIpdFinalBill_ElseNone()
+    public void EncounterTypeFor_UsesTheVisitsType_ThenIpForAnIpdFinalBill_ElseOp()
     {
         AccountCategoryRules.EncounterTypeFor(VisitType.Emergency, [BillingType.InpatientCharge]).Should().Be(VisitType.Emergency);
         AccountCategoryRules.EncounterTypeFor(null, [BillingType.InpatientCharge]).Should().Be(VisitType.IP);
-        AccountCategoryRules.EncounterTypeFor(null, [BillingType.Pharmacy]).Should().BeNull();
+        // ADR-203: never null — a bill with no visit is OP.
+        AccountCategoryRules.EncounterTypeFor(null, [BillingType.Pharmacy]).Should().Be(VisitType.OP);
+        AccountCategoryRules.EncounterTypeFor(null, [BillingType.Consultation, BillingType.Laboratory]).Should().Be(VisitType.OP);
     }
 }

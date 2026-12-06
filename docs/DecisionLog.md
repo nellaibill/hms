@@ -37,6 +37,31 @@ _To be documented._
 
 ## Decisions
 
+### ADR-203: A bill with no visit is saved as OP, never with no encounter type
+**Date:** 2026-12-06
+**Status:** Accepted (amends ADR-134)
+
+**Context**
+The user found bills in `billing.invoices` with `encounter_type` null. ADR-134 saved a bill's encounter type from its visit, or IP for an IPD final bill. Any other bill with no visit of its own (its `visit_id` is the patient's id) got none. Three paths do that:
+- New Invoice for a patient with no visit on record, such as an old patient brought over by UHID;
+- a pharmacy sale (`DispenseService`);
+- Edit Bill moving a bill to such a patient.
+
+OP Accounts listed those bills under OP. OP Report, Collection Summary, Day-wise Profit and Today's Profit keep to OP and Emergency bills (`onlyOpAccountBillings`, `paymentsForEncounterTypes`), so they left them out, and the reports came out short of the bill list.
+
+**Decision**
+- `AccountCategoryRules.EncounterTypeFor` uses the visit's type when there is one, IP for an IPD final bill, and **OP** for every other bill. It no longer returns null. CreateAsync and Edit Bill both use it.
+- Migration `BackfillInvoiceEncounterTypeOp` (Billing) fills in every bill still without one, in this order:
+  1. its visit's type;
+  2. IP for an IPD final bill;
+  3. OP otherwise.
+- Values already set (by hand, or by ADR-134's migration) are left alone.
+- The OP category still includes a null encounter type, as a safety net.
+
+**Consequences**
+- Deploy: Billing Migrate, then API restart. The user had already corrected the client's rows by hand; the migration leaves them as they are.
+- A pharmacy sale is now an OP bill, so where Pharmacy is on, its lines show in OP Report (under Pharmacy) and in the OP Collection Summary, as they already did in the OP Accounts bill list.
+
 ### ADR-202: OP Report's "Grand total" becomes "Total Amount", and a new Grand Amount is net of discount
 **Date:** 2026-12-06
 **Status:** Accepted

@@ -358,6 +358,22 @@ public class InvoiceServiceEditTests
     }
 
     [Fact]
+    public async Task UpdateAsync_MovingABillToAPatientWithNoVisit_SavesItAsOp()
+    {
+        // ADR-203: a bill with no visit is an OP bill, not one with no encounter type.
+        var invoice = Invoice.Create("INV-2026-58", _patientId, _visitId, "Kavin Murugesan", "41012", [Injection()], createdBy: null, VisitType.Emergency);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        var otherPatientId = Guid.NewGuid();
+        GivenVisit(otherPatientId, otherPatientId);
+        var request = AsSaved(invoice) with { PatientId = otherPatientId, VisitId = otherPatientId, PatientName = "Mary Jebakani", PatientUhid = "41013" };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        invoice.EncounterType.Should().Be(VisitType.OP);
+    }
+
+    [Fact]
     public async Task UpdateAsync_RefusesMovingABillWhoseSampleIsCollected()
     {
         var invoice = GivenBill(paid: false, LabTest(Guid.NewGuid()));

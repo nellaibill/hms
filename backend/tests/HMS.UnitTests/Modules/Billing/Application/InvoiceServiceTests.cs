@@ -1038,12 +1038,18 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_ForACounterBillWithNoVisit_SavesNoEncounterType()
+    public async Task CreateAsync_ForACounterBillWithNoVisit_SavesItAsOp()
     {
+        // ADR-203: a patient billed with no visit on record (say an old patient brought over by
+        // UHID) is an OP bill. Saved with none, OP Report and Collection Summary left it out.
+        Invoice? saved = null;
+        await _repository.AddAsync(Arg.Do<Invoice>(i => saved = i), Arg.Any<CancellationToken>());
+
         var result = await _sut.CreateAsync(ValidRequest() with { VisitId = _patientId }, actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.EncounterType.Should().BeNull();
+        result.Value!.EncounterType.Should().Be(VisitType.OP);
+        saved!.EncounterType.Should().Be(VisitType.OP);
     }
 
     [Fact]
