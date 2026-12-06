@@ -72,6 +72,7 @@ public class PlatformBackupsController : ControllerBase
             Key = key,
             Label = label,
             LastBackupDate = latest?.Date,
+            LastBackupAt = latest?.TakenAt,
             SizeBytes = latest?.SizeBytes,
             IsAvailable = latest is not null,
         };

@@ -99,6 +99,9 @@ export const API_ROUTES = {
   backups: {
     mine: '/api/v1/backups/mine',
     mineDownload: '/api/v1/backups/mine/download',
+    mineHistory: '/api/v1/backups/mine/history',
+    mineHistoryDownload: (backupId: string) =>
+      `/api/v1/backups/mine/history/${encodeURIComponent(backupId)}/download`,
     mineFiles: '/api/v1/backups/mine/files',
     mineFilesDownload: '/api/v1/backups/mine/files/download',
   },
