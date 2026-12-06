@@ -60,7 +60,7 @@ export interface OpdPatientListQuery {
 }
 
 /** Mirrors HMS.Modules.Patients.Contracts.OpdConsultationSummaryItem — one row of the OPD
- * Consultant List tab, aggregated per consultant/department for the given date range. Not
+ * Consultants List tab, aggregated per consultant/department for the given date range. Not
  * paginated — the backend returns a plain list (one row per consultant with any activity). */
 export interface OpdConsultationSummaryItem {
   consultantId: string;

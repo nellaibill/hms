@@ -411,7 +411,7 @@ export default function OpdPage() {
             </TabsTrigger>
             <TabsTrigger value="consultations" className="gap-1.5">
               <Stethoscope className="h-4 w-4" />
-              Consultant List
+              Consultants List
             </TabsTrigger>
             {showInvestigations && (
               <TabsTrigger value="investigations" className="gap-1.5">

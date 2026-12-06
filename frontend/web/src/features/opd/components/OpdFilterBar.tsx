@@ -14,7 +14,7 @@ import { todayIsoDate, type OpdFilterValues, type OpdTab } from '../types';
 /** Per-tab option list for the shared Status dropdown — each tab's list endpoint filters on
  * a different underlying status field (OpdConsultationStatus / LabOrderItemStatus /
  * InvoicePaymentStatus / AdmissionStatus), per the OPD module's real endpoint shapes. The
- * Consultant List tab's summary endpoint has no status filter at all (it returns
+ * Consultants List tab's summary endpoint has no status filter at all (it returns
  * per-consultant counts across every status at once), so it reuses the OPD status list only
  * for label consistency — the value is never actually sent for that tab. */
 function statusOptionsForTab(tab: OpdTab): readonly string[] {
