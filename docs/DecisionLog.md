@@ -37,6 +37,31 @@ _To be documented._
 
 ## Decisions
 
+### ADR-204: A consultation billed at the counter is put on today's visit with its doctor, so it gets its token
+**Date:** 2026-12-06
+**Status:** Accepted (amends ADR-199)
+
+**Context**
+OPD tokens (ADR-199) are given at payment to a visit's consultation line whose doctor matches the paid consultation. The user found that a patient recorded through Add Visit got a token, but a patient picked in OPD Billing Entry and billed a consultation there did not. That bill went on whatever visit the page chose:
+- **No visit at all** (an old patient brought over by UHID): the bill had no visit, so no token, no OP No, and the patient was missing from the doctor's OPD list.
+- **The patient's newest visit, from an earlier day**: either without that doctor (no line to give the token to), or with the same doctor (a returning patient), whose old line kept the old day's token.
+- **Today's visit without that doctor**: no line for the doctor.
+
+**Decision**
+- When a bill with consultation lines is saved, Billing calls Patients' `EnsureCounterConsultationsAsync` before numbering the bill. It runs after every check, so a refused bill records nothing.
+- Patients makes sure each billed doctor is on a current OP visit:
+  - a **current visit** (recorded today, or booked for today or later) with the doctor on it: nothing changes;
+  - a current visit **without** the doctor: the doctor's line is added, for now (or on the booked day, if the visit is booked ahead);
+  - **no visit**, or an OP visit from an **earlier day** (even with the same doctor): a new OP visit is recorded for today with every billed doctor, as Add Visit records one, and the bill goes on it;
+  - a visit that isn't OP (Emergency, IP…), and an IPD final bill, are left as they are.
+- The consultation line's type and department come from the bill line. The doctor must offer the type, as in Add Visit; otherwise the bill is refused.
+- An Activity Log line records it: "Recorded an OP visit with … when their consultation was billed without one", or "Added … to this visit when their consultation was billed".
+- Payment then gives the OP No and token as for any visit (ADR-103, ADR-199).
+
+**Consequences**
+- API only; no migration. Bills already paid without a token keep "—"; this applies to bills saved from now on.
+- Edit Bill is unchanged: it moves a consultation line to the corrected doctor (ADR-199), but doesn't record a visit for a bill that has none.
+
 ### ADR-203: A bill with no visit is saved as OP, never with no encounter type
 **Date:** 2026-12-06
 **Status:** Accepted (amends ADR-134)

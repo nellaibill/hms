@@ -37,6 +37,21 @@ public interface IPatientVisitService
     /// of every line that matched, kept and new.</summary>
     Task<Result<IReadOnlyList<OpdTokenResponse>>> AssignOpTokensAsync(Guid patientId, Guid visitId, IReadOnlyList<PaidConsultation> paidConsultations, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>ADR-204: makes sure each consultation billed at the counter is on an OP visit for
+    /// its doctor, so its fee, once paid, gets the visit's OP No and the doctor's OPD token, and
+    /// the patient shows in that doctor's OPD list, as when the visit was recorded first.
+    /// <list type="bullet">
+    /// <item>A current visit (recorded today, or booked for today or later) with the doctor on
+    /// it: nothing changes.</item>
+    /// <item>A current visit without the doctor: the doctor's line is added to it.</item>
+    /// <item>No visit (<paramref name="visitId"/> null), or an OP visit from an earlier day, even
+    /// one with the same doctor (a returning patient): a new OP visit is recorded for today with
+    /// every consultation, as Add Visit records one.</item>
+    /// <item>A visit that isn't OP (Emergency, IP…) is left as it is.</item>
+    /// </list>
+    /// Returns the visit the bill belongs on.</summary>
+    Task<Result<Guid>> EnsureCounterConsultationsAsync(Guid patientId, Guid? visitId, IReadOnlyList<VisitConsultationRequest> consultations, Guid? actorId, CancellationToken cancellationToken);
+
     /// <summary>Moves a visit's consultation line from one consultant to another when the bill's
     /// consultant is corrected in Edit Bill (ADR-199), so the patient waits in the right doctor's
     /// queue. Only a line not seen yet (Waiting/Checked in) moves, and not when the visit already

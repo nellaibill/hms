@@ -231,12 +231,30 @@ internal partial class InvoiceService : IInvoiceService
             : null;
     }
 
+    /// <summary>ADR-204: the bill's consultation lines as visit lines (one per consultant), for
+    /// EnsureCounterConsultationsAsync. A line without a readable consultant or department can't
+    /// go on a visit and is left out.</summary>
+    private static List<VisitConsultationRequest> CounterConsultations(IEnumerable<CreateInvoiceLineItemRequest> items)
+        => items
+            .Where(i => i.BillingType == BillingType.Consultation)
+            .Select(i => (Item: i, Consultant: Guid.TryParse(i.ConsultantId, out var consultantId) ? consultantId : (Guid?)null, Department: Guid.TryParse(i.DepartmentId, out var departmentId) ? departmentId : (Guid?)null))
+            .Where(x => x.Consultant is not null && x.Department is not null)
+            .DistinctBy(x => x.Consultant)
+            .Select(x => new VisitConsultationRequest
+            {
+                DepartmentId = x.Department!.Value,
+                ConsultantId = x.Consultant!.Value,
+                ConsultationTypeId = Guid.TryParse(x.Item.ServiceId, out var typeId) ? typeId : null,
+            })
+            .ToList();
+
     /// <summary>
     /// A Consultation line's type must be one its consultant offers (Masters → Consultant Edit →
     /// Consultation Types) — the same rule the Registration, Add Visit and Billing pickers apply
     /// in the UI. Lines whose ConsultantId/ServiceId aren't ids, or whose consultant can't be
     /// found, are left alone, same as ValidateConsultationChargesAsync above.
     /// </summary>
+
     private async Task<Result> ValidateConsultationTypesOfferedAsync(IReadOnlyCollection<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
     {
         foreach (var item in items.Where(i => i.BillingType == BillingType.Consultation))
@@ -758,6 +776,32 @@ internal partial class InvoiceService : IInvoiceService
 
         var lineCosts = await ResolveLineCostsAsync(request.Items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
 
+        // ADR-204: a consultation billed at the counter must be on a visit with its doctor, or its
+        // paid fee gets no token, no OP No and no place in the doctor's OPD list. Patients adds
+        // the doctor to the bill's visit when it is a current OP visit, or records today's OP
+        // visit when there is none (or only an earlier day's). Done after every check above, so a
+        // refused bill records nothing. Not for an IPD final bill, nor a non-OP visit.
+        var billedVisitId = request.VisitId;
+        var counterConsultations = CounterConsultations(request.Items);
+        if (counterConsultations.Count > 0
+            && visitType is null or VisitType.OP
+            && !request.Items.Any(i => i.BillingType == BillingType.InpatientCharge))
+        {
+            var ensured = await _patientVisitService.EnsureCounterConsultationsAsync(
+                request.PatientId,
+                request.VisitId == request.PatientId ? null : request.VisitId,
+                counterConsultations,
+                actorId,
+                cancellationToken);
+            if (!ensured.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(ensured.ErrorCode!, ensured.Error!);
+            }
+
+            billedVisitId = ensured.Value;
+            visitType = VisitType.OP;
+        }
+
         var invoiceNumber = await _numberGenerator.NextInvoiceNumberAsync(cancellationToken);
 
         var itemSpecs = request.Items
@@ -786,7 +830,7 @@ internal partial class InvoiceService : IInvoiceService
         var invoice = Invoice.Create(
             invoiceNumber,
             request.PatientId,
-            request.VisitId,
+            billedVisitId,
             request.PatientName,
             request.PatientUhid,
             itemSpecs,
@@ -866,7 +910,7 @@ internal partial class InvoiceService : IInvoiceService
             try
             {
                 string? source = null;
-                var visitResult = await _patientVisitService.GetByIdAsync(request.PatientId, request.VisitId, cancellationToken);
+                var visitResult = await _patientVisitService.GetByIdAsync(request.PatientId, invoice.VisitId, cancellationToken);
                 if (visitResult.IsSuccess)
                 {
                     source = visitResult.Value!.VisitType.ToString();
