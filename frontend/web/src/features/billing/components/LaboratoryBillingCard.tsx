@@ -124,8 +124,15 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
           services={services}
           packages={packages}
           consultants={consultants}
-          showRemove={fields.length > 1}
+          // The empty row at the end is only there to pick the next test into, so it has no X.
+          showRemove={fields.length > 1 && !(index === fields.length - 1 && !rows?.[index]?.itemId)}
           onRemove={() => remove(index)}
+          // Picking a test or package in the last row adds an empty row under it, so the next
+          // test can be picked without pressing "Add another laboratory test" first. An empty
+          // row is left off the bill and skipped by validation (isLaboratoryEntryActive).
+          onItemPicked={() => {
+            if (index === fields.length - 1) append({ ...emptyLaboratoryRow }, { shouldFocus: false });
+          }}
           isLast={index === fields.length - 1}
           isLoadingItems={isLoadingItems}
           defaultConsultantId={defaultConsultantId}
@@ -144,6 +151,8 @@ interface LaboratoryBillingRowProps {
   consultants: ServiceConsultant[];
   showRemove: boolean;
   onRemove: () => void;
+  /** Called after a test or package is picked in this row. */
+  onItemPicked: () => void;
   isLast: boolean;
   isLoadingItems: boolean;
   defaultConsultantId?: string;
@@ -158,6 +167,7 @@ function LaboratoryBillingRow({
   consultants,
   showRemove,
   onRemove,
+  onItemPicked,
   isLast,
   isLoadingItems,
   defaultConsultantId,
@@ -219,6 +229,7 @@ function LaboratoryBillingRow({
                   if (!parsed) return;
                   setValue(`${basePath}.itemType`, parsed.itemType);
                   field.onChange(parsed.itemId);
+                  onItemPicked();
                 }}
                 options={itemOptions}
                 placeholder={isLoadingItems ? 'Loading items…' : 'Select a test or package'}
