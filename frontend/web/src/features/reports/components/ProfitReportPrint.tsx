@@ -37,6 +37,8 @@ interface ProfitReportPrintProps {
   hidden?: HiddenProfitColumns;
   /** The doctor's share and running cost columns, as on screen (Radiology OP Report, ADR-155). */
   showCostSplit?: boolean;
+  /** The Token column, as on screen (Consultation OP Report, ADR-200). */
+  showToken?: boolean;
   /** Discount after the shares, as on screen (OP Report, ADR-165). */
   discountLast?: boolean;
   /** OP Report's All Services (ADR-171): the lines head by head, each with a heading and a
@@ -67,6 +69,7 @@ export function ProfitReportPrint({
   labels = DEFAULT_PROFIT_LABELS,
   hidden = {},
   showCostSplit = false,
+  showToken = false,
   discountLast = false,
   headGroups,
 }: ProfitReportPrintProps) {
@@ -107,7 +110,7 @@ export function ProfitReportPrint({
   // Columns before Charge that the totals row spans: S.No., Date, Invoice, Patient, Type,
   // Service, Department, Consultant, Qty — less whichever are hidden. S.No. is print-only, so it
   // is added to the screen table's counts.
-  const columnCounts = profitTableColumnCounts(hidden, showCostSplit);
+  const columnCounts = profitTableColumnCounts(hidden, showCostSplit, showToken);
   const leadingColumns = columnCounts.leading + 1;
   const allColumns = columnCounts.total + 1;
 
@@ -129,6 +132,7 @@ export function ProfitReportPrint({
         <td className="py-1 pr-2">{row.serviceLabel}</td>
         {!hidden.department && <td className="py-1 pr-2">{resolveRecordLabel('department', row.departmentId)}</td>}
         {!hidden.consultant && <td className="py-1 pr-2">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+        {showToken && <td className="py-1 pr-2 whitespace-nowrap">{row.tokenLabel ?? '—'}</td>}
         <td className="py-1 pr-2 text-right">{row.quantity}</td>
         <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.charge)}</td>
         {!discountLast && discountCell}
@@ -184,6 +188,7 @@ export function ProfitReportPrint({
             <th className="py-1 pr-2 font-semibold">Service</th>
             {!hidden.department && <th className="py-1 pr-2 font-semibold">Department</th>}
             {!hidden.consultant && <th className="py-1 pr-2 font-semibold">Consultant</th>}
+            {showToken && <th className="py-1 pr-2 font-semibold">Token</th>}
             <th className="py-1 pr-2 text-right font-semibold">Qty</th>
             <th className="py-1 pr-2 text-right font-semibold">Charge</th>
             {!discountLast && discountHeader}

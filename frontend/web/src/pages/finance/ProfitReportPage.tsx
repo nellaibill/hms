@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { useInvoicesForReportQuery } from '@/features/billing';
-import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
+import { useAllDiagnosticServicesQuery, useDiagnosticCategoriesQuery, useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
@@ -80,6 +80,23 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const { services: laboratoryServices } = useDiagnosticServices('Laboratory');
   const diagnosticPackages = usePrimeDiagnosticPackageCache();
 
+  // The Radiology OP Report's Category filter (ADR-200): the categories that hold a scan, in the
+  // Price List's order — by their first scan's list order (ADR-154), then by name.
+  const { data: allRadiologyServices } = useAllDiagnosticServicesQuery('Radiology');
+  const { data: diagnosticCategories } = useDiagnosticCategoriesQuery({ pageSize: 200, sort: 'name' });
+  const scanCategoryOptions = useMemo(() => {
+    if (!subReport.showScanCategory) return undefined;
+    const firstOrder = new Map<string, number>();
+    for (const service of allRadiologyServices ?? []) {
+      const order = service.sortOrder ?? Number.MAX_SAFE_INTEGER;
+      firstOrder.set(service.categoryId, Math.min(firstOrder.get(service.categoryId) ?? Number.MAX_SAFE_INTEGER, order));
+    }
+    return (diagnosticCategories?.items ?? [])
+      .filter((category) => firstOrder.has(category.id))
+      .sort((a, b) => (firstOrder.get(a.id) ?? 0) - (firstOrder.get(b.id) ?? 0) || a.name.localeCompare(b.name))
+      .map((category) => ({ value: category.id, label: category.name }));
+  }, [subReport.showScanCategory, allRadiologyServices, diagnosticCategories]);
+
   const rows = useMemo(
     () => getProfitRows(onlyOpAccountBillings(billings ?? []), appliedRange),
     [
@@ -126,6 +143,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
     !subReport.billingType && billingTypesSummary(appliedFilters),
     departmentId && `Department: ${resolveRecordLabel('department', departmentId)}`,
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.scanCategoryId &&
+      `Category: ${scanCategoryOptions?.find((option) => option.value === appliedFilters.scanCategoryId)?.label ?? appliedFilters.scanCategoryId}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
 
@@ -147,6 +166,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
             showBillingType={!subReport.billingType}
             showDepartment={subReport.showDepartment}
             showConsultant={subReport.showConsultant}
+            scanCategoryOptions={scanCategoryOptions}
             exportSlot={
               <>
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()} disabled={filteredRows.length === 0}>
@@ -161,6 +181,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                   hideMargin
                   hidden={hidden}
                   showCostSplit={subReport.showCostSplit}
+                  showToken={subReport.showToken}
                   discountLast
                   headGroups={headGroups}
                   totals={totals}
@@ -195,6 +216,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                   labels={labels}
                   hidden={hidden}
                   showCostSplit={subReport.showCostSplit}
+                  showToken={subReport.showToken}
                   discountLast
                   headGroups={headGroups}
                   grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
@@ -224,6 +246,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
         labels={labels}
         hidden={hidden}
         showCostSplit={subReport.showCostSplit}
+        showToken={subReport.showToken}
         discountLast
         headGroups={headGroups}
       />

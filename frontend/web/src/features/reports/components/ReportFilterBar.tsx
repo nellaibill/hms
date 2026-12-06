@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Building2, CalendarRange, ChevronDown, Layers, RotateCcw, Search, User } from 'lucide-react';
+import { Building2, CalendarRange, ChevronDown, Layers, RotateCcw, ScanLine, Search, User } from 'lucide-react';
 import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery, type MasterRecord } from '@/features/masters';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -112,6 +112,10 @@ interface ReportFilterBarProps {
    * all (Income & Expense — Income is invoice-level with no per-department breakdown, Expenses
    * are hospital-wide entries with no department concept yet). Defaults to shown. */
   showDepartment?: boolean;
+  /** The Radiology OP Report's Category dropdown (ADR-200): Digital X-ray, Cardiology,
+   * Ultrasound… as `{ value: categoryId, label: name }`, led by the bar's own "All categories".
+   * Left out when not given. */
+  scanCategoryOptions?: SearchableSelectOption[];
   /** Rendered after Reset, in the same row — each page supplies its own export control
    * (or omits this entirely, like Consultant Profit Report, which has none yet) rather than this
    * shared bar owning export behavior itself. */
@@ -140,6 +144,7 @@ export function ReportFilterBar({
   showBillingType = true,
   showConsultant = true,
   showDepartment = true,
+  scanCategoryOptions,
   exportSlot,
   searchPlaceholder = 'Search by service, package, patient or invoice…',
 }: ReportFilterBarProps) {
@@ -220,6 +225,25 @@ export function ReportFilterBar({
             placeholder="All departments"
             searchPlaceholder="Search by name or code…"
             ariaLabel="Filter by department"
+            className="w-44"
+          />
+        </div>
+      )}
+
+      {scanCategoryOptions && (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="report-filter-scan-category" className="flex items-center gap-1.5">
+            <ScanLine className="h-4 w-4 text-muted-foreground" />
+            Category
+          </Label>
+          <SearchableSelect
+            id="report-filter-scan-category"
+            value={filters.scanCategoryId ?? ''}
+            onValueChange={(value) => onFiltersChange({ ...filters, scanCategoryId: value || undefined })}
+            options={[{ value: '', label: 'All categories' }, ...scanCategoryOptions]}
+            placeholder="All categories"
+            searchPlaceholder="Search by name…"
+            ariaLabel="Filter by category"
             className="w-44"
           />
         </div>

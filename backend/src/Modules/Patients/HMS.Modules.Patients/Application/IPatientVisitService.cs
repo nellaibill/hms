@@ -59,4 +59,9 @@ public interface IPatientVisitService
     /// lookup — lets Billing tag a page of invoices without one call per bill (ADR-121). Ids
     /// that match no visit are left out.</summary>
     Task<IReadOnlyDictionary<Guid, VisitType>> GetVisitTypesAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
+
+    /// <summary>The OPD tokens (ADR-199) on these visits' consultation lines, by visit, in one
+    /// lookup — lets Billing show each consultation line's token on a page of bills (the OP
+    /// Report). Visits with no token are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<OpdTokenResponse>>> GetOpdTokensAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
 }

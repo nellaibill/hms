@@ -14,6 +14,7 @@ using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace HMS.UnitTests.Modules.Billing.Application;
@@ -904,6 +905,108 @@ public class InvoiceServiceTests
             Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 3 && ids.Contains(opVisitId) && ids.Contains(emergencyVisitId) && ids.Contains(missingVisitId)),
             Arg.Any<CancellationToken>());
         await _patientVisitService.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default, default);
+    }
+
+    // ADR-200: the OP Report shows each consultation line's OPD token.
+    private static OpdTokenResponse Token(Guid consultantId, OpdTokenQueue queue, int number) => new()
+    {
+        ConsultationId = Guid.NewGuid(),
+        ConsultantId = consultantId,
+        TokenDate = new DateOnly(2026, 12, 6),
+        TokenQueue = queue,
+        TokenNumber = number,
+        TokenLabel = OpdTokenLabel.Format(queue, number),
+    };
+
+    [Fact]
+    public async Task GetPagedAsync_GivesEachConsultationLineItsDoctorsTokenInOneLookup()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var drLakshmanan = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
+        var opBill = Invoice.Create(
+            "INV-2026-137",
+            _patientId,
+            visitId,
+            "Petchiammal Muthu",
+            "41030",
+            [
+                new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 250m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.Consultation, "gen-med", drLakshmanan.ToString(), null, null, 1, 250m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.Laboratory, "lab", drKarthikeyan.ToString(), "cbc", null, 1, 250m, 0m, false, null),
+            ],
+            createdBy: null);
+        // A walk-in bill with no registered visit carries the patient's id as its visit.
+        var walkInBill = Invoice.Create(
+            "INV-2026-138",
+            _patientId,
+            _patientId,
+            "Petchiammal Muthu",
+            "41030",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>())
+            .Returns((new List<Invoice> { opBill, walkInBill }, 2));
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType>());
+        // Only Dr. Karthikeyan's line is paid, so only it has a token.
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, IReadOnlyList<OpdTokenResponse>> { [visitId] = [Token(drKarthikeyan, OpdTokenQueue.Regular, 3)] });
+
+        var page = await _sut.GetPagedAsync(new InvoiceListQuery(), CancellationToken.None);
+
+        page.Items[0].Items.Select(i => (i.TokenLabel, i.TokenQueue)).Should().Equal(
+            ("R-3", OpdTokenQueue.Regular),
+            (null, null),
+            (null, null));
+        page.Items[1].Items.Single().TokenLabel.Should().BeNull();
+        await _patientVisitService.Received(1).GetOpdTokensAsync(
+            Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(visitId)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WhenTheTokenLookupFails_StillListsTheBills()
+    {
+        var bill = Invoice.Create(
+            "INV-2026-139",
+            _patientId,
+            Guid.NewGuid(),
+            "Vanitha Selvakumar",
+            "41032",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "gen-med", Guid.NewGuid().ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>()).Returns((new List<Invoice> { bill }, 1));
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType>());
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
+
+        var page = await _sut.GetPagedAsync(new InvoiceListQuery(), CancellationToken.None);
+
+        page.Items.Should().ContainSingle().Which.Items.Single().TokenLabel.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_GivesTheConsultationLineItsToken()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
+        var bill = Invoice.Create(
+            "INV-2026-138",
+            _patientId,
+            visitId,
+            "Isakki Raja",
+            "41031",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 400m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(bill.Id, Arg.Any<CancellationToken>()).Returns(bill);
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, IReadOnlyList<OpdTokenResponse>> { [visitId] = [Token(drKarthikeyan, OpdTokenQueue.Priority, 1)] });
+
+        var result = await _sut.GetByIdAsync(bill.Id, CancellationToken.None);
+
+        result.Value!.Items.Single().Should().Match<InvoiceLineItemResponse>(i => i.TokenLabel == "P-1" && i.TokenQueue == OpdTokenQueue.Priority);
     }
 
     // ADR-134: the bill keeps its visit's encounter type so Accounts can list OP and IP apart.

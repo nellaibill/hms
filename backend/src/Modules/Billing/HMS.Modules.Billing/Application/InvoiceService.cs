@@ -941,7 +941,60 @@ internal partial class InvoiceService : IInvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        return Result<InvoiceResponse>.Success(invoice.ToResponse());
+        var withTokens = await WithOpdTokensAsync([invoice.ToResponse()], cancellationToken);
+        return Result<InvoiceResponse>.Success(withTokens[0]);
+    }
+
+    /// <summary>
+    /// ADR-200: each Consultation line gets its OPD token (ADR-199) from the visit's line for the
+    /// consultant billed — one lookup for the whole page, like the encounter types below. A bill
+    /// with no registered visit (VisitId = PatientId) or no consultation is skipped. Best-effort:
+    /// a failed lookup leaves the tokens out rather than failing the read.
+    /// </summary>
+    private async Task<IReadOnlyList<InvoiceResponse>> WithOpdTokensAsync(IReadOnlyList<InvoiceResponse> invoices, CancellationToken cancellationToken)
+    {
+        var visitIds = invoices
+            .Where(i => i.VisitId != i.PatientId && i.Items.Any(item => item.BillingType == BillingType.Consultation))
+            .Select(i => i.VisitId)
+            .Distinct()
+            .ToList();
+        if (visitIds.Count == 0)
+        {
+            return invoices;
+        }
+
+        IReadOnlyDictionary<Guid, IReadOnlyList<OpdTokenResponse>> tokensByVisit;
+        try
+        {
+            tokensByVisit = await _patientVisitService.GetOpdTokensAsync(visitIds, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Patients: reading the OPD tokens of {Count} visits for a page of bills failed — the bills are shown without tokens.", visitIds.Count);
+            return invoices;
+        }
+
+        if (tokensByVisit is null || tokensByVisit.Count == 0)
+        {
+            return invoices;
+        }
+
+        return invoices
+            .Select(invoice => tokensByVisit.TryGetValue(invoice.VisitId, out var tokens)
+                ? invoice with { Items = invoice.Items.Select(item => WithOpdToken(item, tokens)).ToList() }
+                : invoice)
+            .ToList();
+    }
+
+    private static InvoiceLineItemResponse WithOpdToken(InvoiceLineItemResponse item, IReadOnlyList<OpdTokenResponse> tokens)
+    {
+        if (item.BillingType != BillingType.Consultation || !Guid.TryParse(item.BilledConsultantId ?? item.ConsultantId, out var consultantId))
+        {
+            return item;
+        }
+
+        var token = tokens.FirstOrDefault(t => t.ConsultantId == consultantId);
+        return token is null ? item : item with { TokenLabel = token.TokenLabel, TokenQueue = token.TokenQueue };
     }
 
     public async Task<PagedResult<InvoiceResponse>> GetPagedAsync(InvoiceListQuery query, CancellationToken cancellationToken)
@@ -957,7 +1010,7 @@ internal partial class InvoiceService : IInvoiceService
         var responses = items
             .Select(i => i.ToResponse() with { EncounterType = i.EncounterType ?? (visitTypes.TryGetValue(i.VisitId, out var visitType) ? visitType : null) })
             .ToList();
-        return new PagedResult<InvoiceResponse>(responses, query.Page, query.PageSize, totalCount);
+        return new PagedResult<InvoiceResponse>(await WithOpdTokensAsync(responses, cancellationToken), query.Page, query.PageSize, totalCount);
     }
 
     public async Task<Result<IReadOnlyList<InvoiceResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)
