@@ -7,7 +7,8 @@ export interface LabRangeBounds {
 }
 
 /** Mirrors HMS.Modules.Laboratory.Contracts.LabReferenceRangeEntry (ADR-208). `key` names the
- * result line: "LFT:sgot" for a line of a built-in template, "service:{id}" for a single test. */
+ * result line: "line:sgot" for a line of the built-in templates (ADR-209), "service:{id}" for a
+ * test with no template. */
 export interface LabReferenceRangeEntry {
   key: string;
   unit?: string | null;

@@ -39,7 +39,7 @@ public class LabReferenceRangeServiceTests
     {
         var saved = new LabReferenceRangesRequest
         {
-            Entries = [new LabReferenceRangeEntry { Key = "LFT:sgot", All = new LabRangeBounds { Low = "5", High = "35" } }],
+            Entries = [new LabReferenceRangeEntry { Key = "line:sgot", All = new LabRangeBounds { Low = "5", High = "35" } }],
         };
         var settings = LabSettings.Create(JsonSerializer.Serialize(saved, JsonOptions), createdBy: null);
         _repository.GetAsync(Arg.Any<CancellationToken>()).Returns(settings);
@@ -67,12 +67,12 @@ public class LabReferenceRangeServiceTests
         var actorId = Guid.NewGuid();
 
         var result = await _sut.UpdateAsync(
-            new LabReferenceRangesRequest { Entries = [new LabReferenceRangeEntry { Key = "LFT:alp", Male = new LabRangeBounds { Low = "40", High = "129" } }] },
+            new LabReferenceRangesRequest { Entries = [new LabReferenceRangeEntry { Key = "line:alp", Male = new LabRangeBounds { Low = "40", High = "129" } }] },
             actorId,
             CancellationToken.None);
 
         await _repository.Received(1).AddAsync(
-            Arg.Is<LabSettings>(s => s.CreatedBy == actorId && s.ReferenceRangesJson.Contains("\"LFT:alp\"")),
+            Arg.Is<LabSettings>(s => s.CreatedBy == actorId && s.ReferenceRangesJson.Contains("\"line:alp\"")),
             Arg.Any<CancellationToken>());
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         result.Entries.Should().ContainSingle().Which.Male!.High.Should().Be("129");
@@ -82,19 +82,19 @@ public class LabReferenceRangeServiceTests
     [Fact]
     public async Task Update_ReplacesTheEntriesOnTheExistingRow()
     {
-        var settings = LabSettings.Create("{\"entries\":[{\"key\":\"LFT:sgot\",\"text\":\"old\"}]}", createdBy: null);
+        var settings = LabSettings.Create("{\"entries\":[{\"key\":\"line:sgot\",\"text\":\"old\"}]}", createdBy: null);
         _repository.GetAsync(Arg.Any<CancellationToken>()).Returns(settings);
         var actorId = Guid.NewGuid();
 
         await _sut.UpdateAsync(
-            new LabReferenceRangesRequest { Entries = [new LabReferenceRangeEntry { Key = "LFT:sgpt", All = new LabRangeBounds { Low = "5", High = "40" } }] },
+            new LabReferenceRangesRequest { Entries = [new LabReferenceRangeEntry { Key = "line:sgpt", All = new LabRangeBounds { Low = "5", High = "40" } }] },
             actorId,
             CancellationToken.None);
 
         await _repository.DidNotReceive().AddAsync(Arg.Any<LabSettings>(), Arg.Any<CancellationToken>());
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         settings.UpdatedBy.Should().Be(actorId);
-        settings.ReferenceRangesJson.Should().Contain("LFT:sgpt").And.NotContain("LFT:sgot");
+        settings.ReferenceRangesJson.Should().Contain("line:sgpt").And.NotContain("line:sgot");
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class LabReferenceRangeServiceTests
                         Male = new LabRangeBounds { Low = " ", High = "" },
                         Text = "  ",
                     },
-                    new LabReferenceRangeEntry { Key = "LFT:tbil", Unit = " ", All = new LabRangeBounds() },
+                    new LabReferenceRangeEntry { Key = "line:tbil", Unit = " ", All = new LabRangeBounds() },
                 ],
             },
             actorId: null,

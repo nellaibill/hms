@@ -16,10 +16,10 @@ public class LabReferenceRangesRequestValidatorTests
     public void Accepts_RangesTheLabTypes()
     {
         var result = _sut.Validate(With(
-            new LabReferenceRangeEntry { Key = "LFT:dbil", All = new LabRangeBounds { Low = "0.0", High = "0.3" } },
+            new LabReferenceRangeEntry { Key = "line:dbil", All = new LabRangeBounds { Low = "0.0", High = "0.3" } },
             new LabReferenceRangeEntry
             {
-                Key = "LFT:alp",
+                Key = "line:alp",
                 Male = new LabRangeBounds { Low = "40", High = "129" },
                 Female = new LabRangeBounds { Low = "35", High = "104" },
                 Child = new LabRangeBounds { Low = "100", High = "400" },
@@ -35,8 +35,8 @@ public class LabReferenceRangesRequestValidatorTests
     public void Rejects_ALineSavedTwice()
     {
         var result = _sut.Validate(With(
-            new LabReferenceRangeEntry { Key = "LFT:sgot", Text = "a" },
-            new LabReferenceRangeEntry { Key = "lft:SGOT", Text = "b" }));
+            new LabReferenceRangeEntry { Key = "line:sgot", Text = "a" },
+            new LabReferenceRangeEntry { Key = "LINE:SGOT", Text = "b" }));
 
         result.IsValid.Should().BeFalse();
     }
@@ -44,7 +44,7 @@ public class LabReferenceRangesRequestValidatorTests
     [Theory]
     [InlineData("")]
     [InlineData("sgot")]
-    [InlineData("LFT:sg ot")]
+    [InlineData("line:sg ot")]
     public void Rejects_AKeyThePageDoesNotMake(string key)
     {
         _sut.Validate(With(new LabReferenceRangeEntry { Key = key, Text = "a" })).IsValid.Should().BeFalse();
@@ -56,7 +56,7 @@ public class LabReferenceRangesRequestValidatorTests
     [InlineData("1", "1.2.3")]
     public void Rejects_ARangeEndThatIsNotANumber(string? low, string? high)
     {
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:sgot", All = new LabRangeBounds { Low = low, High = high } }))
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", All = new LabRangeBounds { Low = low, High = high } }))
             .IsValid.Should().BeFalse();
     }
 
@@ -65,10 +65,10 @@ public class LabReferenceRangesRequestValidatorTests
     {
         var bounds = new LabRangeBounds { Low = "129", High = "40" };
 
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:alp", All = bounds })).IsValid.Should().BeFalse();
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:alp", Male = bounds })).IsValid.Should().BeFalse();
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:alp", Female = bounds })).IsValid.Should().BeFalse();
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:alp", Child = bounds })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:alp", All = bounds })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:alp", Male = bounds })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:alp", Female = bounds })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:alp", Child = bounds })).IsValid.Should().BeFalse();
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class LabReferenceRangesRequestValidatorTests
     [Fact]
     public void Rejects_AnOverlongUnitOrText()
     {
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:sgot", Unit = new string('u', 31) })).IsValid.Should().BeFalse();
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "LFT:sgot", Text = new string('t', 201) })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Unit = new string('u', 31) })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Text = new string('t', 201) })).IsValid.Should().BeFalse();
     }
 }

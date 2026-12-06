@@ -37,7 +37,7 @@ public class LabReferenceRangesControllerTests
     {
         var request = new LabReferenceRangesRequest
         {
-            Entries = [new LabReferenceRangeEntry { Key = "LFT:sgot", All = new LabRangeBounds { Low = "40", High = "5" } }],
+            Entries = [new LabReferenceRangeEntry { Key = "line:sgot", All = new LabRangeBounds { Low = "40", High = "5" } }],
         };
 
         var result = await _sut.Update(request, CancellationToken.None);
@@ -51,7 +51,7 @@ public class LabReferenceRangesControllerTests
     {
         var request = new LabReferenceRangesRequest
         {
-            Entries = [new LabReferenceRangeEntry { Key = "LFT:sgot", All = new LabRangeBounds { Low = "5", High = "40" } }],
+            Entries = [new LabReferenceRangeEntry { Key = "line:sgot", All = new LabRangeBounds { Low = "5", High = "40" } }],
         };
         _service.UpdateAsync(request, _userId, Arg.Any<CancellationToken>()).Returns(new LabReferenceRangesResponse { Entries = request.Entries });
 

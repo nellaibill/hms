@@ -13,8 +13,8 @@ public record LabRangeBounds
 
 /// <summary>
 /// The lab's own range for one result line (ADR-208). <see cref="Key"/> names the line:
-/// "LFT:sgot" for a line of a built-in template (the template's code and the line's key), or
-/// "service:{diagnosticServiceId}" for a single billed test. The result form picks, in this
+/// "line:sgot" for a line of the built-in result templates (one key per line, whichever
+/// templates use it — ADR-209), or "service:{diagnosticServiceId}" for a test with no template. The result form picks, in this
 /// order: <see cref="Child"/> for a patient aged 1–15, then <see cref="Male"/> or
 /// <see cref="Female"/> by the patient's sex, then <see cref="All"/>, and prints
 /// <see cref="Text"/> when no number range applies (e.g. "Negative").

@@ -69,8 +69,9 @@ export default function LabOrderDetailPage() {
 
   const { data: order, isPending, isError } = useLabOrderQuery(id);
 
-  // ADR-206: billed tests that have a result template (the LFT pilot) are entered in one
-  // template form; every other test keeps the per-test form below. ADR-207 (result entry only):
+  // ADR-206 / ADR-209: billed tests that have a result template (every in-house test and
+  // package) are entered on one form per report section; any other test keeps the per-test
+  // form below. ADR-207 (result entry only):
   // radiology lines billed with the tests aren't shown, and the patient is read (when the user
   // may view patients) for age / sex ranges and the printed report's Age / Sex.
   const resultItems = order ? (LAB_RESULT_ENTRY_ONLY ? order.items.filter(isLabResultItem) : order.items) : [];

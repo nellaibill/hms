@@ -1,33 +1,36 @@
-import { Loader2, RotateCcw, Ruler, Search, Users } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, RotateCcw, Ruler, Search, Users, X } from 'lucide-react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useAllDiagnosticServicesQuery, useDiagnosticCategoriesQuery } from '@/features/diagnostics';
 import {
   CHILD_AGE_YEARS,
+  RANGES_BY_SEX_AND_AGE,
   RESULT_TEMPLATES,
+  lineRangeKey,
   normaliseTestName,
   parseResult,
   resolveRange,
   sameRange,
   serviceRangeKey,
-  templateRowRangeKey,
   useLabReferenceRangesQuery,
   useSaveLabReferenceRangesMutation,
   type LabReferenceRangeEntry,
+  type ResultRowSpec,
 } from '@/features/laboratory';
 import { cn } from '@/lib/utils';
 
 /**
- * Laboratory Workflow → Reference Ranges (ADR-208): where the lab sets the normal ranges and units
- * the result forms fill in. "Profiles" holds the lines of the built-in result templates (the Liver
- * Function Test), which start from their built-in ranges; "Single tests" holds every other active
- * lab test, which has no range until one is set here. A change applies to results entered from
- * now on — results already saved keep the range they were saved with.
+ * Laboratory Workflow → Reference Ranges (ADR-208, ADR-209): where the lab sets the normal ranges
+ * and units the result forms fill in. One tab per report section (Haematology, Blood Sugar, Liver
+ * Function Test…) holds that section's result lines, which start from their built-in ranges; the
+ * profile-only lines (sent-out results, synovial fluid) have their own tab, and "Sent-out Tests"
+ * holds every other active lab test, which has no range until one is set here. A search box
+ * finds a test in any tab. A change applies to results entered from now on — results already
+ * saved keep the range they were saved with.
  */
 
 /** One line as the page edits it: every box as typed. */
@@ -114,11 +117,11 @@ function draftErrors(draft: RangeDraft): string[] {
     else if (lowNumber !== null && highNumber !== null && lowNumber > highNumber) errors.push(`${BOUND_LABELS[prefix]}: low is higher than high.`);
   }
   if (draft.unit.trim().length > 30) errors.push('Unit: 30 characters at most.');
-  if (draft.text.trim().length > 200) errors.push('Text: 200 characters at most.');
+  if (draft.text.trim().length > 200) errors.push('Printed text: 200 characters at most.');
   return errors;
 }
 
-/** How the line prints when the patient's sex is not known — e.g. "Up to 5". */
+/** How the line prints on the report — e.g. "Up to 5", or the printed text. */
 function printsAs(draft: RangeDraft): string {
   return resolveRange(toEntry('', draft), { ageYears: null, gender: null }).text;
 }
@@ -127,14 +130,30 @@ interface LineSpec {
   key: string;
   label: string;
   detail?: string;
-  /** Profile lines only: the template's built-in unit and range. */
+  /** Typed figures get H / L from Low – High; picked or typed words ("Nil") use the printed text only. */
+  numeric: boolean;
+  /** Template lines only: the built-in unit and range. */
   builtIn?: RangeDraft;
+  /** The billed test, when it has several lines (Differential Count): shown as a heading row. */
+  group?: string;
+  /** Sent-out tests: for the sample filter. */
+  sampleType?: string;
+}
+
+interface Section {
+  id: string;
+  /** Tab name. */
+  name: string;
+  description: string;
+  lines: LineSpec[];
+  /** The sent-out tests tab: no built-in ranges, sample filter. */
+  sentOut?: boolean;
 }
 
 interface RangeLineProps {
   line: LineSpec;
   draft: RangeDraft;
-  /** Profile line: differs from its built-in range. */
+  /** Template line: differs from its built-in range. */
   changed: boolean;
   /** Typed in since the last save. */
   unsaved: boolean;
@@ -183,12 +202,16 @@ function BoundsInputs({
   );
 }
 
-// Memoised: only the line being typed in re-renders, which keeps a list of ~250 tests quick.
+// Memoised: only the line being typed in re-renders.
 const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expanded, readOnly, onChange, onToggle, onReset }: RangeLineProps) {
   const change = (patch: Partial<RangeDraft>) => onChange(line.key, patch);
   const errors = draftErrors(draft);
   const preview = printsAs(draft);
+  const special = hasSpecialRanges(draft);
   const specialCount = (['male', 'female', 'child'] as const).filter((prefix) => draft[`${prefix}Low`].trim() || draft[`${prefix}High`].trim()).length;
+  // A by-sex / age range saved before the switch was turned off stays visible, so it can be cleared.
+  const showSpecial = expanded && (RANGES_BY_SEX_AND_AGE || special);
+  const columns = RANGES_BY_SEX_AND_AGE ? 6 : 5;
 
   return (
     <>
@@ -196,7 +219,6 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
         <td className="px-3 py-1.5 align-top">
           <div className="font-medium text-foreground">{line.label}</div>
           {line.detail && <div className="text-[11px] text-muted-foreground">{line.detail}</div>}
-          {preview && <div className="text-[11px] text-muted-foreground">Prints: {preview}</div>}
         </td>
         <td className="px-3 py-1.5 align-top">
           <Input
@@ -204,28 +226,35 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
             value={draft.unit}
             disabled={readOnly}
             onChange={(event) => change({ unit: event.target.value })}
-            className="h-8 w-20 text-sm"
+            className="h-8 w-24 text-sm"
           />
         </td>
         <td className="px-3 py-1.5 align-top">
-          <BoundsInputs prefix="all" draft={draft} label={`${line.label} normal range`} readOnly={readOnly} onChange={change} />
+          {line.numeric || draft.allLow.trim() || draft.allHigh.trim() ? (
+            <BoundsInputs prefix="all" draft={draft} label={`${line.label} normal range`} readOnly={readOnly} onChange={change} />
+          ) : (
+            <span className="text-[11px] text-muted-foreground">Picked / typed result</span>
+          )}
         </td>
         <td className="px-3 py-1.5 align-top">
           <Input
-            aria-label={`${line.label} text`}
-            placeholder="e.g. Negative"
+            aria-label={`${line.label} printed text`}
+            placeholder={line.numeric ? 'Blank: prints the range' : 'e.g. Negative'}
             value={draft.text}
             disabled={readOnly}
             onChange={(event) => change({ text: event.target.value })}
-            className="h-8 w-32 text-sm"
+            className="h-8 w-full min-w-40 text-sm"
           />
+          {preview && <div className="mt-0.5 text-[11px] text-muted-foreground">Prints: {preview}</div>}
         </td>
-        <td className="px-3 py-1.5 align-top">
-          <Button type="button" variant={expanded ? 'secondary' : 'outline'} size="sm" className="h-8 gap-1.5" onClick={() => onToggle(line.key)}>
-            <Users className="h-3.5 w-3.5" />
-            Sex / age{specialCount > 0 ? ` (${specialCount})` : ''}
-          </Button>
-        </td>
+        {RANGES_BY_SEX_AND_AGE && (
+          <td className="px-3 py-1.5 align-top">
+            <Button type="button" variant={expanded ? 'secondary' : 'outline'} size="sm" className="h-8 gap-1.5" onClick={() => onToggle(line.key)}>
+              <Users className="h-3.5 w-3.5" />
+              Sex / age{specialCount > 0 ? ` (${specialCount})` : ''}
+            </Button>
+          </td>
+        )}
         <td className="px-3 py-1.5 align-top">
           <div className="flex items-center gap-2">
             {line.builtIn ? (
@@ -253,10 +282,10 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
           </div>
         </td>
       </tr>
-      {expanded && (
+      {showSpecial && (
         <tr className={cn(unsaved && 'bg-primary/5')}>
           <td />
-          <td colSpan={5} className="px-3 pb-2">
+          <td colSpan={columns - 1} className="px-3 pb-2">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border border-dashed border-border px-3 py-2">
               {(['male', 'female', 'child'] as const).map((prefix) => (
                 <div key={prefix} className="flex items-center gap-2">
@@ -265,8 +294,9 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
                 </div>
               ))}
               <p className="w-full text-[11px] text-muted-foreground">
-                Used instead of the normal range for that patient. With a child range set, a patient under {CHILD_AGE_YEARS.min} year or of unknown age
-                gets the ranges printed as text, with no H / L.
+                {RANGES_BY_SEX_AND_AGE
+                  ? `Used instead of the normal range for that patient. With a child range set, a patient under ${CHILD_AGE_YEARS.min} year or of unknown age gets the ranges printed as text, with no H / L.`
+                  : 'Ranges by sex and age are switched off: clear these boxes and put both ranges in the printed text instead (e.g. "M 13 - 17; F 12 - 15").'}
               </p>
             </div>
           </td>
@@ -275,7 +305,7 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
       {errors.length > 0 && (
         <tr>
           <td />
-          <td colSpan={5} className="px-3 pb-2 text-xs text-destructive" role="alert">
+          <td colSpan={columns - 1} className="px-3 pb-2 text-xs text-destructive" role="alert">
             {errors.join(' ')}
           </td>
         </tr>
@@ -303,6 +333,7 @@ function RangeTable({
   onToggle: RangeLineProps['onToggle'];
   onReset: RangeLineProps['onReset'];
 }) {
+  const columns = RANGES_BY_SEX_AND_AGE ? 6 : 5;
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full text-sm">
@@ -310,19 +341,31 @@ function RangeTable({
           <tr>
             <th className="px-3 py-2">Test</th>
             <th className="px-3 py-2">Unit</th>
-            <th className="whitespace-nowrap px-3 py-2">Normal Range</th>
-            <th className="px-3 py-2">Or Text</th>
-            <th className="px-3 py-2">By Sex / Age</th>
+            <th className="whitespace-nowrap px-3 py-2" title="Low – High: a result outside it is marked H or L">
+              Normal Range
+            </th>
+            <th className="whitespace-nowrap px-3 py-2" title="Printed on the report instead of Low – High, which still decide H / L">
+              Printed Text
+            </th>
+            {RANGES_BY_SEX_AND_AGE && <th className="px-3 py-2">By Sex / Age</th>}
             <th className="px-3 py-2" />
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {lines.map((line) => {
+          {lines.map((line, index) => {
             const base = baseline[line.key] ?? EMPTY_DRAFT;
             const draft = drafts[line.key] ?? base;
+            const startsGroup = line.group && line.group !== lines[index - 1]?.group;
             return (
-              <RangeLine
-                key={line.key}
+              <Fragment key={line.key}>
+                {startsGroup && (
+                  <tr className="bg-muted/40">
+                    <td colSpan={columns} className="px-3 py-1 text-xs font-medium text-muted-foreground">
+                      {line.group}
+                    </td>
+                  </tr>
+                )}
+                <RangeLine
                 line={line}
                 draft={draft}
                 changed={line.builtIn ? !sameRange(toEntry('', draft), toEntry('', line.builtIn)) : false}
@@ -331,8 +374,9 @@ function RangeTable({
                 readOnly={readOnly}
                 onChange={onChange}
                 onToggle={onToggle}
-                onReset={onReset}
-              />
+                  onReset={onReset}
+                />
+              </Fragment>
             );
           })}
         </tbody>
@@ -343,6 +387,54 @@ function RangeTable({
 
 const ALL_SAMPLES = 'All samples';
 const NOT_SET_FILTER = 'Not set yet';
+const SENT_OUT_ID = 'sent-out';
+
+const titleCase = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+    .replace(/\bLft\b/, 'LFT');
+
+function templateLine(row: ResultRowSpec, group?: string): LineSpec {
+  return {
+    key: lineRangeKey(row),
+    label: row.label,
+    detail: row.calc ? `Worked out: ${row.calc.formula}` : undefined,
+    numeric: (row.kind ?? 'number') === 'number',
+    builtIn: toDraft(row.defaultRange, row.unit),
+    group,
+  };
+}
+
+// Each report section is a tab; the lines only the profiles billed as one test have (sent-out
+// results, synovial fluid) share one more tab. Every line is in exactly one tab.
+const TEMPLATE_SECTIONS: Section[] = (() => {
+  const sections: Section[] = RESULT_TEMPLATES.filter((template) => !template.billedAsOneTest).map((template) => ({
+    id: template.code,
+    name: titleCase(template.title),
+    description: template.description,
+    lines: template.members.flatMap((member) => member.rows.map((row) => templateLine(row, member.rows.length > 1 ? member.testName : undefined))),
+  }));
+  const listed = new Set(sections.flatMap((section) => section.lines.map((line) => line.key)));
+  const profileLines = new Map<string, LineSpec>();
+  for (const template of RESULT_TEMPLATES.filter((candidate) => candidate.billedAsOneTest)) {
+    for (const row of template.members.flatMap((member) => member.rows)) {
+      const key = lineRangeKey(row);
+      if (listed.has(key)) continue;
+      const existing = profileLines.get(key);
+      const inProfile = titleCase(template.title);
+      profileLines.set(key, existing ? { ...existing, detail: `${existing.detail}, ${inProfile}` } : { ...templateLine(row), detail: `In ${inProfile}` });
+    }
+  }
+  sections.push({
+    id: 'profiles',
+    name: 'Package Profiles',
+    description:
+      'Lines only the packages billed as one test have. ANC, Fever, Labour and the other packages also use the section lines: a range changed in a section applies there too.',
+    lines: [...profileLines.values()],
+  });
+  return sections;
+})();
 
 export default function LabReferenceRangesPage() {
   const { hasPermission } = useAuth();
@@ -359,61 +451,52 @@ export default function LabReferenceRangesPage() {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
   const [sample, setSample] = useState(ALL_SAMPLES);
-  const [activeTab, setActiveTab] = useState('profiles');
+  const [activeId, setActiveId] = useState(TEMPLATE_SECTIONS[0].id);
 
   const savedEntries = useMemo(() => rangesQuery.data?.entries ?? [], [rangesQuery.data]);
   const savedByKey = useMemo(() => new Map(savedEntries.map((entry) => [entry.key, entry])), [savedEntries]);
 
-  const profileSections = useMemo(
-    () =>
-      RESULT_TEMPLATES.map((template) => ({
-        template,
-        lines: template.members.flatMap((member) =>
-          member.rows.map<LineSpec>((row) => ({
-            key: templateRowRangeKey(template, row),
-            label: row.label,
-            detail: row.calc ? `Worked out: ${row.calc.formula}` : undefined,
-            builtIn: toDraft(row.defaultRange, row.unit),
-          })),
-        ),
-      })),
-    [],
-  );
-
-  // Every active lab test but the packages (billed as one item, entered on their own tests) and
-  // the tests a profile above already covers.
-  const singleTests = useMemo(() => {
+  // Every active lab test but the packages (billed as one item) and the tests a section covers.
+  const sentOutSection = useMemo<Section>(() => {
     const categoryNames = new Map((categoriesQuery.data?.items ?? []).map((category) => [category.id, category.name]));
-    const inProfiles = new Set(RESULT_TEMPLATES.flatMap((template) => template.members.map((member) => normaliseTestName(member.testName))));
-    return (labQuery.data ?? [])
+    const inTemplates = new Set(RESULT_TEMPLATES.flatMap((template) => template.members.map((member) => normaliseTestName(member.testName))));
+    const lines = (labQuery.data ?? [])
       .filter((service) => service.isActive)
       .filter((service) => !/^packages?$/i.test((categoryNames.get(service.categoryId) ?? '').trim()))
-      .filter((service) => !inProfiles.has(normaliseTestName(service.name)))
+      .filter((service) => !inTemplates.has(normaliseTestName(service.name)))
       .sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
-      .map((service) => ({
+      .map<LineSpec>((service) => ({
         key: serviceRangeKey(service.id),
         label: service.name,
         detail: [service.sampleType, categoryNames.get(service.categoryId)].filter(Boolean).join(' · ') || undefined,
+        numeric: true,
         sampleType: service.sampleType ?? 'No sample set',
       }));
+    return {
+      id: SENT_OUT_ID,
+      name: 'Sent-out Tests',
+      description:
+        'Every other lab test — mostly sent out. A test with a range here gets its unit and range filled in on its result form; it has none until set.',
+      lines,
+      sentOut: true,
+    };
   }, [labQuery.data, categoriesQuery.data]);
 
-  // What each line holds before any typing: the saved entry, else the built-in range (profiles)
-  // or nothing (single tests).
+  const sections = useMemo(() => [...TEMPLATE_SECTIONS, sentOutSection], [sentOutSection]);
+  const allLines = useMemo(() => sections.flatMap((section) => section.lines), [sections]);
+
+  // What each line holds before any typing: the saved entry, else the built-in range (template
+  // lines) or nothing (sent-out tests).
   const baseline = useMemo(() => {
     const result: Record<string, RangeDraft> = {};
-    for (const section of profileSections) {
-      for (const line of section.lines) result[line.key] = savedByKey.has(line.key) ? toDraft(savedByKey.get(line.key), line.builtIn?.unit) : line.builtIn!;
+    for (const line of allLines) {
+      const saved = savedByKey.get(line.key);
+      result[line.key] = saved ? toDraft(saved, line.builtIn?.unit) : (line.builtIn ?? EMPTY_DRAFT);
     }
-    for (const test of singleTests) result[test.key] = toDraft(savedByKey.get(test.key));
     return result;
-  }, [profileSections, singleTests, savedByKey]);
+  }, [allLines, savedByKey]);
 
-  const builtInByKey = useMemo(() => {
-    const map = new Map<string, RangeDraft>();
-    for (const section of profileSections) for (const line of section.lines) map.set(line.key, line.builtIn!);
-    return map;
-  }, [profileSections]);
+  const builtInByKey = useMemo(() => new Map(allLines.flatMap((line) => (line.builtIn ? [[line.key, line.builtIn] as const] : []))), [allLines]);
 
   // Lines that already have a by-sex or child range open with it showing.
   useEffect(() => {
@@ -424,7 +507,9 @@ export default function LabReferenceRangesPage() {
     });
   }, [baseline]);
 
-  const changedKeys = Object.keys(edits).filter((key) => !sameRange(toEntry(key, edits[key]), toEntry(key, baseline[key] ?? EMPTY_DRAFT)));
+  const draftOf = (key: string) => edits[key] ?? baseline[key] ?? EMPTY_DRAFT;
+  const isChangedFromBase = (key: string) => key in edits && !sameRange(toEntry(key, edits[key]), toEntry(key, baseline[key] ?? EMPTY_DRAFT));
+  const changedKeys = Object.keys(edits).filter(isChangedFromBase);
   const invalidKeys = Object.keys(edits).filter((key) => draftErrors(edits[key]).length > 0);
   const isDirty = changedKeys.length > 0;
 
@@ -460,8 +545,8 @@ export default function LabReferenceRangesPage() {
     for (const [key, base] of Object.entries(baseline)) {
       const draft = edits[key] ?? base;
       const builtIn = builtInByKey.get(key);
-      // A profile line saves only when it differs from its built-in range, so a later change to
-      // the built-in range still reaches it; a single test saves when anything is filled in.
+      // A template line saves only when it differs from its built-in range, so a later change to
+      // the built-in range still reaches it; a sent-out test saves when anything is filled in.
       if (builtIn ? !sameRange(toEntry(key, draft), toEntry(key, builtIn)) : !isBlank(draft)) entries.push(toEntry(key, draft));
     }
     // Ranges for tests not listed here now (deactivated since) are kept as they are.
@@ -469,17 +554,96 @@ export default function LabReferenceRangesPage() {
     saveMutation.mutate({ entries }, { onSuccess: () => setEdits({}) });
   }
 
-  const sampleOptions = useMemo(() => [ALL_SAMPLES, ...new Set(singleTests.map((test) => test.sampleType)), NOT_SET_FILTER], [singleTests]);
-  const visibleSingleTests = singleTests.filter((test) => {
-    if (search.trim() && !test.label.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    if (sample === NOT_SET_FILTER) return isBlank(edits[test.key] ?? baseline[test.key] ?? EMPTY_DRAFT);
-    return sample === ALL_SAMPLES || test.sampleType === sample;
-  });
-  const singleSetCount = singleTests.filter((test) => !isBlank(edits[test.key] ?? baseline[test.key] ?? EMPTY_DRAFT)).length;
+  // Per tab: lines changed from built-in (or set, for sent-out tests) and lines typed in unsaved.
+  const tabCounts = (section: Section) => {
+    let changed = 0;
+    let unsaved = 0;
+    for (const line of section.lines) {
+      const draft = draftOf(line.key);
+      if (line.builtIn ? !sameRange(toEntry('', draft), toEntry('', line.builtIn)) : !isBlank(draft)) changed += 1;
+      if (isChangedFromBase(line.key)) unsaved += 1;
+    }
+    return { changed, unsaved };
+  };
+
+  const query = search.trim().toLowerCase();
+  const matches = (line: LineSpec) => !query || line.label.toLowerCase().includes(query) || (line.detail ?? '').toLowerCase().includes(query);
+  const active = sections.find((section) => section.id === activeId) ?? sections[0];
+
+  const sampleOptions = useMemo(() => [ALL_SAMPLES, ...new Set(sentOutSection.lines.map((line) => line.sampleType!)), NOT_SET_FILTER], [sentOutSection]);
+  const sentOutFilter = (line: LineSpec) => {
+    if (sample === NOT_SET_FILTER) return isBlank(draftOf(line.key));
+    return sample === ALL_SAMPLES || line.sampleType === sample;
+  };
+
+  const resetSection = (section: Section) =>
+    setEdits((previous) => {
+      const next = { ...previous };
+      for (const line of section.lines) if (line.builtIn) next[line.key] = line.builtIn;
+      return next;
+    });
 
   const isLoading = rangesQuery.isPending || labQuery.isPending || categoriesQuery.isPending;
   const loadError = rangesQuery.isError || labQuery.isError || categoriesQuery.isError;
   const savedAt = rangesQuery.data?.savedAt;
+
+  const table = (lines: LineSpec[]) => (
+    <RangeTable lines={lines} drafts={edits} baseline={baseline} expanded={expandedKeys} readOnly={readOnly} onChange={onChange} onToggle={onToggle} onReset={onReset} />
+  );
+
+  function sectionBody(section: Section) {
+    const lines = section.sentOut ? section.lines.filter(sentOutFilter) : section.lines;
+    const { changed } = tabCounts(section);
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">{section.name}</h2>
+            <p className="text-xs text-muted-foreground">{section.description}</p>
+          </div>
+          {!section.sentOut && !readOnly && changed > 0 && (
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => resetSection(section)}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              All back to built-in
+            </Button>
+          )}
+        </div>
+        {section.sentOut && (
+          <div className="flex flex-wrap gap-1.5">
+            {sampleOptions.map((option) => (
+              <Button key={option} type="button" size="sm" variant={sample === option ? 'default' : 'outline'} className="h-8" onClick={() => setSample(option)}>
+                {option}
+              </Button>
+            ))}
+          </div>
+        )}
+        {lines.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No tests match.</p>
+        ) : (
+          table(lines)
+        )}
+      </div>
+    );
+  }
+
+  function searchResults() {
+    const groups = sections.map((section) => ({ section, lines: section.lines.filter(matches) })).filter((group) => group.lines.length > 0);
+    if (groups.length === 0) {
+      return <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No test matches “{search.trim()}”.</p>;
+    }
+    return (
+      <div className="flex flex-col gap-5">
+        {groups.map(({ section, lines }) => (
+          <section key={section.id} className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold tracking-wide text-foreground">
+              {section.name} <span className="font-normal text-muted-foreground">({lines.length})</span>
+            </h2>
+            {table(lines)}
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col">
@@ -508,29 +672,43 @@ export default function LabReferenceRangesPage() {
         {!isLoading && !loadError && (
           <>
             <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 shadow-sm">
-              <p className="text-xs text-muted-foreground">
-                {readOnly
-                  ? 'You can view these ranges. Changing them needs permission to verify lab results.'
-                  : savedAt
-                    ? `Last saved ${new Date(savedAt).toLocaleString('en-IN')}.`
-                    : 'Not saved yet: the result forms use the built-in profile ranges, and single tests have none.'}
-              </p>
-              {!readOnly && (
-                <div className="flex items-center gap-2">
-                  {saveMutation.isSuccess && !isDirty && <span className="text-xs text-success">Ranges saved.</span>}
-                  {isDirty && (
-                    <span className="text-xs text-muted-foreground">
-                      {changedKeys.length} {changedKeys.length === 1 ? 'line' : 'lines'} changed
-                    </span>
-                  )}
-                  <Button type="button" variant="outline" size="sm" disabled={!isDirty || saveMutation.isPending} onClick={() => setEdits({})}>
-                    Discard Changes
-                  </Button>
-                  <Button type="button" size="sm" disabled={!isDirty || invalidKeys.length > 0 || saveMutation.isPending} onClick={save}>
-                    {saveMutation.isPending ? 'Saving…' : 'Save Ranges'}
-                  </Button>
-                </div>
-              )}
+              <div className="relative w-full max-w-sm">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input aria-label="Search all tests" placeholder="Search any test, e.g. SGPT" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 pl-8 pr-8" />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {readOnly
+                    ? 'View only: changing ranges needs permission to verify lab results.'
+                    : isDirty
+                      ? `${changedKeys.length} ${changedKeys.length === 1 ? 'line' : 'lines'} not saved yet`
+                      : saveMutation.isSuccess
+                        ? 'Ranges saved.'
+                        : savedAt
+                          ? `Last saved ${new Date(savedAt).toLocaleString('en-IN')}`
+                          : 'Using the built-in ranges'}
+                </span>
+                {!readOnly && (
+                  <>
+                    <Button type="button" variant="outline" size="sm" disabled={!isDirty || saveMutation.isPending} onClick={() => setEdits({})}>
+                      Discard Changes
+                    </Button>
+                    <Button type="button" size="sm" disabled={!isDirty || invalidKeys.length > 0 || saveMutation.isPending} onClick={save}>
+                      {saveMutation.isPending ? 'Saving…' : 'Save Ranges'}
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
 
             {invalidKeys.length > 0 && (
@@ -544,82 +722,48 @@ export default function LabReferenceRangesPage() {
               </p>
             )}
 
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList>
-                <TabsTrigger value="profiles">Profiles</TabsTrigger>
-                <TabsTrigger value="single">
-                  Single Tests ({singleSetCount} of {singleTests.length} set)
-                </TabsTrigger>
-              </TabsList>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+              <nav aria-label="Report sections" className="flex flex-wrap gap-1.5 lg:sticky lg:top-16 lg:w-56 lg:shrink-0 lg:flex-col lg:gap-0.5 lg:rounded-lg lg:border lg:border-border lg:bg-card lg:p-1.5">
+                {sections.map((section) => {
+                  const { changed, unsaved } = tabCounts(section);
+                  const found = query ? section.lines.filter(matches).length : null;
+                  const selected = !query && section.id === active.id;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      aria-current={selected ? 'page' : undefined}
+                      onClick={() => {
+                        setSearch('');
+                        setActiveId(section.id);
+                      }}
+                      className={cn(
+                        'flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-left text-sm transition-colors lg:border-transparent',
+                        selected ? 'bg-sidebar-active font-medium text-sidebar-active-foreground' : 'text-foreground hover:bg-muted',
+                        found === 0 && 'opacity-50',
+                      )}
+                    >
+                      <span className="truncate">{section.name}</span>
+                      <span className="flex shrink-0 items-center gap-1 text-[11px]">
+                        {found !== null ? (
+                          <span>{found}</span>
+                        ) : (
+                          <>
+                            {unsaved > 0 && <span className="h-2 w-2 rounded-full bg-primary" title={`${unsaved} not saved yet`} />}
+                            <span className={cn(!selected && 'text-muted-foreground')} title={section.sentOut ? 'Ranges set / tests' : 'Lines changed / lines'}>
+                              {changed > 0 ? `${changed}/` : ''}
+                              {section.lines.length}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
 
-              <TabsContent value="profiles" className="mt-4 flex flex-col gap-4">
-                <p className="text-xs text-muted-foreground">
-                  Tests entered together on one form. Each line starts from its built-in range; change it here to use your own.
-                </p>
-                {profileSections.map(({ template, lines }) => (
-                  <section key={template.code} className="flex flex-col gap-2">
-                    <h2 className="text-sm font-semibold tracking-wide text-foreground">{template.title}</h2>
-                    <RangeTable
-                      lines={lines}
-                      drafts={edits}
-                      baseline={baseline}
-                      expanded={expandedKeys}
-                      readOnly={readOnly}
-                      onChange={onChange}
-                      onToggle={onToggle}
-                      onReset={onReset}
-                    />
-                  </section>
-                ))}
-              </TabsContent>
-
-              <TabsContent value="single" className="mt-4 flex flex-col gap-3">
-                <p className="text-xs text-muted-foreground">
-                  Every other lab test. A test with a range here gets its unit and range filled in on the result form. Tests in a profile are on the
-                  Profiles tab; packages are entered on their own tests.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-full max-w-xs">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      aria-label="Search tests"
-                      placeholder="Search tests"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      className="h-9 pl-8"
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {sampleOptions.map((option) => (
-                      <Button
-                        key={option}
-                        type="button"
-                        size="sm"
-                        variant={sample === option ? 'default' : 'outline'}
-                        className="h-8"
-                        onClick={() => setSample(option)}
-                      >
-                        {option}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-                {visibleSingleTests.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No tests match.</p>
-                ) : (
-                  <RangeTable
-                    lines={visibleSingleTests}
-                    drafts={edits}
-                    baseline={baseline}
-                    expanded={expandedKeys}
-                    readOnly={readOnly}
-                    onChange={onChange}
-                    onToggle={onToggle}
-                    onReset={onReset}
-                  />
-                )}
-              </TabsContent>
-            </Tabs>
+              <div className="min-w-0 flex-1">{query ? searchResults() : sectionBody(active)}</div>
+            </div>
           </>
         )}
       </div>

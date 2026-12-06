@@ -37,6 +37,48 @@ _To be documented._
 
 ## Decisions
 
+### ADR-209: Every in-house lab test gets a result template; ranges by sex and age switched off
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted every lab test the receptionist bills to be ready for result entry in one release, with no range typed by hand: "we'll fill those values and give it the template… if they want it they will change it." The lab's old Word reports and the review sheet sent on 6 Dec (`LHS Lab Result Templates - review 2026-12-06.xlsx`) give each test's lines, units, usual values, ranges and calculations. The user also found ranges by sex and age confusing and asked to switch them off, to be turned on later if needed. The Reference Ranges page had to stay easy to use with many more lines: tabs, no long scrolling.
+
+**Decision**
+- **Templates for all 88 in-house tests and the 8 packages billed as one test**, in the web code (`features/laboratory/resultTemplates/labTemplates.ts`):
+  - 15 report sections, in the lab's report order: Haematology, Blood Sugar, Renal Function Test, Liver Function Test, Lipid Profile, Electrolytes, Coagulation Profile, Iron Profile, Thyroid Profile, Biochemistry, Endocrinology, Serology, Urine Examination, Stool Examination and Semen Analysis.
+  - 8 package profiles billed as one item: Thyroid Profile 3, Anemia Profile 1 and 2, Fever, ANC, Labour, Eclampsia and Synovial Fluid Analysis. They reuse the section lines. Their sent-out parts (Widal, cultures, Hb electrophoresis…) are text lines that start as "Result awaited".
+  - 188 lines. Each is a number (H / L against its range), a pick list ("Nil / Trace / Present (+)…", "Negative / Positive") or text ("2 min 10 sec").
+  - Billed tests match by their LHS Masters names, case and spacing ignored. A test with no template, mostly sent out, keeps the per-test form.
+- **One key per line**, shared by every template that uses it. A range saved for SGOT applies in the LFT section and in the ANC, Fever, Labour and Eclampsia profiles. Range entries are keyed `line:<key>`. ADR-208's `LFT:<line>` keys were never released, so nothing needs migrating.
+- **Result forms:**
+  - **Usual values.** A test with nothing saved yet opens with its usual values filled in ("Nil", "Negative", "No casts seen", "Result awaited").
+  - **Pick lists.** A pick list can switch to typing for a value not on the list.
+  - **Calculations:** indirect bilirubin, globulin, A/G ratio, VLDL, LDL (triglycerides up to 400), TC/HDL ratio, INR, transferrin saturation and total motility.
+    - A calculation is worked out once its inputs are typed.
+    - It can be typed itself when it can't be worked out.
+  - **Warnings, not blocks.** A differential count or semen motility that doesn't add up to 100 gets a warning. So does a number line holding words: the old reports print "No spermatozoa seen" on a count line, so words are saved as typed, with no H / L.
+- **Printed text.** A range's printed text, when set, prints in place of "low - high", while the numbers still decide H / L. Lipid lines print the risk categories and flag above the desirable limit. Vitamin D prints its categories and flags outside 30–100.
+- **Ranges by sex and age are switched off** (`RANGES_BY_SEX_AND_AGE = false`).
+  - Built-in ranges that differ by sex print both, as text with no H / L: Hb, RBC, PCV, ESR 1 hr, uric acid, iron, testosterone, prolactin, and ALP with its child range.
+  - The Reference Ranges page hides the sex / age column. A by-sex range saved earlier still shows, so it can be cleared.
+  - Storage and the resolver keep the support, so switching it on brings it back.
+- **Reference Ranges page:**
+  - **A tab per report section**, plus Package Profiles and Sent-out Tests (which have no built-in ranges, with sample filters). Each tab shows its count of changed lines and a dot for unsaved ones; on narrow screens the tabs wrap above the table.
+  - **One search across every tab.**
+  - **The Save bar stays at the top** with Discard and Save Ranges.
+  - **Lines grouped by billed test.** Lines billed together (Differential Count, MCV, Platelet…) sit under a heading row.
+  - **Printed Text column.** "Or Text" is now "Printed Text".
+  - **All back to built-in** in each section.
+- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right.
+
+**Consequences**
+- Ranges are the sheet's standard or kit values. The lab in-charge confirms or changes them on Reference Ranges; no data change is needed.
+- CBC is still entered line by line. The old reports often said "CBC report attached" (the analyzer printout); that option is not built.
+- A profile partly saved prints its usual values for lines not yet done (e.g. urine "Nil"). The technician changes them before printing.
+- Templates live in code, so a new line or test is a code change. The range of an existing line is not: the lab changes it on Reference Ranges.
+- No backend change beyond ADR-208. No change to Billing, Masters, OPD or Radiology.
+
 ### ADR-208: The lab sets its own reference ranges on Laboratory Workflow → Reference Ranges
 **Date:** 2026-12-06
 **Status:** Accepted
@@ -49,7 +91,7 @@ The LFT pilot's ranges (ADR-206) were written into the web code, and no other te
 - **API:** `GET` / `PUT api/v1/laboratory/reference-ranges`, behind the `laboratory` feature.
   - Reading needs `diagnostics.view`, like the rest of the lab workflow. The result forms read it too.
   - Saving needs `diagnostics.edit`, the permission that already guards verifying results. Saving replaces the whole list.
-- **One entry per result line.** The key is `LFT:<line>` for a template line or `service:<test id>` for a single test. An entry holds:
+- **One entry per result line.** The key is `line:<line>` for a template line (one key per line, whichever templates use it — ADR-209) or `service:<test id>` for a test with no template. An entry holds:
   - a unit;
   - low / high for everyone, Male, Female and Child (1–15 yrs);
   - a text such as "Negative", printed when no number range applies.

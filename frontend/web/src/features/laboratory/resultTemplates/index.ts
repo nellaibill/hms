@@ -1,14 +1,19 @@
-import { LFT_TEMPLATE } from './lft';
+import { LAB_TEMPLATES } from './labTemplates';
 import type { LabOrderItem } from '../types';
-import type { ResultTemplate, TemplateMember } from './types';
+import type { ResultRowSpec, ResultTemplate, TemplateMember } from './types';
 
 export * from './referenceRanges';
 export * from './templateMath';
 export * from './types';
-export { LFT_TEMPLATE } from './lft';
+export { LFT_TEMPLATE } from './labTemplates';
 
-/** The pilot ships one template; the rest come from the lab's corrected review sheet. */
-export const RESULT_TEMPLATES: ResultTemplate[] = [LFT_TEMPLATE];
+/** Every in-house test's template (ADR-209), in report order. */
+export const RESULT_TEMPLATES: ResultTemplate[] = LAB_TEMPLATES;
+
+/** Each result line once, in report order (a profile billed as one test reuses section lines). */
+export const ALL_RESULT_LINES: ResultRowSpec[] = [
+  ...new Map(RESULT_TEMPLATES.flatMap((template) => template.members.flatMap((member) => member.rows)).map((row) => [row.key, row])).values(),
+];
 
 export const normaliseTestName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
