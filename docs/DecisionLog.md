@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-206: Lab results are entered straight against the bill, one template form per profile (Liver Function Test pilot)
+**Date:** 2026-12-06
+**Status:** Accepted (pilot)
+
+**Context**
+The lab bills tests and then only needs to type the results. The lab worklist made a technician walk each billed test through Collect Sample, Receive and Start Processing before the result form even opened, and that form was free text: every unit, range and calculated value typed by hand for every patient. The lab's old Word reports show the same seven LFT lines typed every time, with indirect bilirubin and globulin worked out by hand. The user asked for one pilot on one medium-sized test, touching result entry only.
+
+**Decision**
+- **New save, Laboratory module only:** `PUT api/v1/laboratory/orders/{id}/results` (`diagnostics.create`) takes several items of one order with their result lines.
+  - Each item runs `LabOrderItem.EnterResults`. It calls the existing `CollectSample` (sample type from the template, remark "Recorded at result entry"), `ReceiveSample` and `StartProcessing` for whichever steps the item has not been through, then the existing `SaveResultDraft`. The item's status, timestamps and audit events read as if each step was clicked.
+  - All or nothing: an item not on the order, or one that cannot take results (Rejected, Recollection Required, Pending Verification, Verified), saves nothing.
+- **Template form on the order's Results tab:** billed tests whose Masters name is an LFT member (Bilirubin (Total+Direct), S G O T, S G P T, Alk.Phosphatase, Protein, Albumin, A/G Ratio) are shown together as one LIVER FUNCTION TEST form.
+  - Each line has its unit, decimals and reference range filled in, from the 6 Dec review sheet (standard ranges awaiting the lab in-charge's confirmation). Alkaline Phosphatase uses the patient's age and sex (child 1–15 yrs, adult male, adult female).
+  - Indirect Bilirubin, Globulin and A/G Ratio are worked out as the technician types, when their inputs are on the bill; otherwise they are typed.
+  - H / L is marked against the range and saved as the line's flag.
+  - Save Results, or Save & Submit for Verification (the existing submit, per item). Verification, report generation, release and the printout are unchanged.
+- Every other billed test keeps the existing per-test form. The template lives in web code for the pilot (`features/laboratory/resultTemplates`); no database change.
+
+**Consequences**
+- No change to Billing, Patients, OPD, Radiology or injections, no migration, and the existing item endpoints behave as before.
+- A lab order's detail page reads the patient (`patient-management.view` only) when an LFT test is on it, for the age / sex ranges. Without that permission the ranges that depend on them print as text, with no H / L.
+- Templates for the other tests, a result-entry-only setting, finalize and the new print follow once the lab returns the review sheet. Templates will move to the database then.
+
 ### ADR-205: Quick review buttons on the OPD note, and no review on a Sunday
 **Date:** 2026-12-06
 **Status:** Accepted

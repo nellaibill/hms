@@ -374,6 +374,7 @@ export const API_ROUTES = {
       receive: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/receive`,
       startProcessing: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/start-processing`,
       resultDraft: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/result-draft`,
+      results: (id: string) => `/api/v1/laboratory/orders/${id}/results`,
       submitForVerification: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/submit-for-verification`,
       verify: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/verify`,
       rejectForCorrection: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/reject-for-correction`,

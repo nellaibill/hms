@@ -76,6 +76,11 @@ public interface ILabOrderService
 
     Task<Result<LabOrderResponse>> SaveResultDraftAsync(Guid itemId, SaveResultDraftRequest request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>Result-entry-only flow (ADR-206): saves the results of several items of one
+    /// order in one go, catching each item up through collect / receive / start-processing
+    /// first. All or nothing — one refused item saves none.</summary>
+    Task<Result<LabOrderResponse>> SaveOrderResultsAsync(Guid orderId, SaveOrderResultsRequest request, Guid? actorId, CancellationToken cancellationToken);
+
     Task<Result<LabOrderResponse>> SubmitForVerificationAsync(Guid itemId, Guid? actorId, CancellationToken cancellationToken);
 
     Task<Result<LabOrderResponse>> VerifyAsync(Guid itemId, Guid? actorId, CancellationToken cancellationToken);
@@ -487,6 +492,46 @@ internal class LabOrderService : ILabOrderService
 
     public Task<Result<LabOrderResponse>> RejectForCorrectionAsync(Guid itemId, RejectForCorrectionRequest request, Guid? actorId, CancellationToken cancellationToken)
         => MutateItemAsync(itemId, item => item.RejectForCorrection(request.Reason, actorId), cancellationToken);
+
+    public async Task<Result<LabOrderResponse>> SaveOrderResultsAsync(Guid orderId, SaveOrderResultsRequest request, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByIdAsync(orderId, cancellationToken);
+        if (order is null)
+        {
+            return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.OrderNotFound, $"Lab order '{orderId}' was not found.");
+        }
+
+        // Every item is checked to be on this order before anything is touched, so a stray id
+        // never leaves the order half-changed in memory.
+        foreach (var entry in request.Items)
+        {
+            if (order.Items.All(i => i.Id != entry.ItemId))
+            {
+                return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.ItemNotFound, $"Lab order item '{entry.ItemId}' is not on lab order '{orderId}'.");
+            }
+        }
+
+        try
+        {
+            foreach (var entry in request.Items)
+            {
+                var item = order.Items.First(i => i.Id == entry.ItemId);
+                item.EnterResults(
+                    entry.Parameters.Select(p => new LabResultParameterSpec(p.ParameterName, p.ResultValue, p.Unit, p.ReferenceRange, p.Flag, p.Remarks)).ToList(),
+                    entry.SampleType,
+                    actorId);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Nothing is saved: the request's DbContext is thrown away with its unsaved changes.
+            return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.InvalidStatusTransition, ex.Message);
+        }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<LabOrderResponse>.Success(await ToOrderResponseAsync(order, cancellationToken));
+    }
 
     public async Task<Result<LabOrderResponse>> GenerateReportAsync(Guid orderId, Guid? actorId, CancellationToken cancellationToken)
     {

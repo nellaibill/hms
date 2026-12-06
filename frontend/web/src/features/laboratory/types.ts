@@ -17,6 +17,8 @@ export type {
   RejectSampleRequest,
   ResultParameterRequest,
   ResultParameterResponse as LabResultParameter,
+  SaveItemResultsRequest,
+  SaveOrderResultsRequest,
   SaveResultDraftRequest,
 } from '@hms/shared';
 

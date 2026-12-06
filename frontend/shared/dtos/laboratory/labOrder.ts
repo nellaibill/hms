@@ -39,6 +39,20 @@ export interface SaveResultDraftRequest {
   parameters: ResultParameterRequest[];
 }
 
+/** Mirrors HMS.Modules.Laboratory.Contracts.SaveItemResultsRequest — one item's lines in a
+ * result-entry-only save (ADR-206). sampleType is recorded only if the item wasn't collected. */
+export interface SaveItemResultsRequest {
+  itemId: string;
+  sampleType?: LabSampleType | null;
+  parameters: ResultParameterRequest[];
+}
+
+/** Mirrors HMS.Modules.Laboratory.Contracts.SaveOrderResultsRequest — several items of one
+ * order saved together from one template form, all or nothing (ADR-206). */
+export interface SaveOrderResultsRequest {
+  items: SaveItemResultsRequest[];
+}
+
 /** Mirrors HMS.Modules.Laboratory.Contracts.RejectForCorrectionRequest. */
 export interface RejectForCorrectionRequest {
   reason: string;

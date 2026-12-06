@@ -93,6 +93,24 @@ public record SaveResultDraftRequest
     public IReadOnlyList<ResultParameterRequest> Parameters { get; init; } = [];
 }
 
+/// <summary>Result-entry-only flow (ADR-206): the results of several items of one order,
+/// saved together from one template form (e.g. every Liver Function Test line).</summary>
+public record SaveOrderResultsRequest
+{
+    public IReadOnlyList<SaveItemResultsRequest> Items { get; init; } = [];
+}
+
+public record SaveItemResultsRequest
+{
+    public Guid ItemId { get; init; }
+
+    /// <summary>Recorded as the sample type when the item had not been collected yet; ignored
+    /// once it has.</summary>
+    public LabSampleType? SampleType { get; init; }
+
+    public IReadOnlyList<ResultParameterRequest> Parameters { get; init; } = [];
+}
+
 public record RejectForCorrectionRequest
 {
     public string Reason { get; init; } = string.Empty;
