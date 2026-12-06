@@ -503,6 +503,7 @@ ADR-170 reformats a name as it's typed on Registration and Edit Patient, but nam
 - A name that needs a capital inside a word ("McDonald") can't be kept that way.
 - Unit tests: `NameCaseTests`, with expected values checked against PostgreSQL 18's `initcap`.
 - Not browser-verified; the migrations were not run against a database.
+- **Fix (2026-12-06):** the Pharmacy `NameCasePatientNames` migration failed on every database (`42703: column "patient_id" does not exist`). It filtered `pharmacy_sale_returns` on `patient_id`, a column a return doesn't have. A return copies its sale's customer name, so the migration now picks returns whose sale has a `patient_id`. It was fixed in place, with the same migration ID, because it could not have applied anywhere. While it failed, Platform → Hospitals → Migrate (and new-hospital provisioning) stopped at Pharmacy, before Billing, Laboratory, Messaging, Discharge Summary, Radiology, Activity Log, OPD Consultation and Sync. Run Migrate again on every pharmacy-enabled hospital after deploying.
 
 ### ADR-181: Billing Status column on OPD Billing Entry's patient list
 **Date:** 2026-12-04
