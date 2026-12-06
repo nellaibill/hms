@@ -1,5 +1,5 @@
 import { ClipboardList, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Card, CardContent } from '@/components/ui/card';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -15,16 +15,40 @@ import {
 import { defaultReportDateRange, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 
 const RESULTS_PAGE_SIZE = 20;
+const CLEARED = '-';
 
 /** The full lab worklist ('/diagnostics/lab/worklist') — searchable, filterable by status/
- * priority/date-range, paginated. Mirrors InvoiceLedgerPage's own layout shape. */
+ * priority/date-range, paginated. Mirrors InvoiceLedgerPage's own layout shape. The search,
+ * filters and page live in the address, so Back from an order returns to the same list. */
 export default function LabWorklistPage() {
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<LabOrderStatus | undefined>(undefined);
-  const [priority, setPriority] = useState<LabOrderPriority | undefined>(undefined);
-  const [dateFrom, setDateFrom] = useState(() => defaultReportDateRange().from);
-  const [dateTo, setDateTo] = useState(() => defaultReportDateRange().to);
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const defaults = defaultReportDateRange();
+  const search = params.get('q') ?? '';
+  const status = (params.get('status') ?? undefined) as LabOrderStatus | undefined;
+  const priority = (params.get('priority') ?? undefined) as LabOrderPriority | undefined;
+  // A date cleared to show every day is kept as "-", so it doesn't fall back to the default.
+  const dateParam = (key: string, fallback: string) => {
+    const value = params.get(key);
+    return value === null ? fallback : value === CLEARED ? '' : value;
+  };
+  const dateFrom = dateParam('from', defaults.from);
+  const dateTo = dateParam('to', defaults.to);
+  const page = Math.max(1, Number(params.get('page')) || 1);
+
+  // Replace, not push: typing a search shouldn't fill the history with one entry per letter.
+  const update = (next: Record<string, string | undefined>) =>
+    setParams(
+      (current) => {
+        const merged = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(next)) {
+          if (value) merged.set(key, value);
+          else merged.delete(key);
+        }
+        return merged;
+      },
+      { replace: true },
+    );
+  const setPage = (next: number) => update({ page: next > 1 ? String(next) : undefined });
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -54,14 +78,16 @@ export default function LabWorklistPage() {
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
         <LabWorklistFilters
           filters={{ search, status, priority, dateFrom, dateTo }}
-          onChange={(next) => {
-            setSearch(next.search);
-            setStatus(next.status);
-            setPriority(next.priority);
-            setDateFrom(next.dateFrom);
-            setDateTo(next.dateTo);
-            setPage(1);
-          }}
+          onChange={(next) =>
+            update({
+              q: next.search || undefined,
+              status: next.status,
+              priority: next.priority,
+              from: next.dateFrom === defaults.from ? undefined : next.dateFrom || CLEARED,
+              to: next.dateTo === defaults.to ? undefined : next.dateTo || CLEARED,
+              page: undefined,
+            })
+          }
         />
 
         {isPending && (
@@ -90,7 +116,7 @@ export default function LabWorklistPage() {
 
         {!isPending && !isError && data && data.items.length > 0 && (
           <div className="flex flex-col gap-3">
-            <LabWorklistTable orders={data.items} />
+            <LabWorklistTable orders={data.items} backLabel="Back to Lab Worklist" />
             <Pagination meta={data.meta} onPageChange={setPage} />
           </div>
         )}

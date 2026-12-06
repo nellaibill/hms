@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   LAB_RESULT_ENTRY_ONLY,
+  LAB_WORKFLOW_BACK,
   LabDashboardSummaryCards,
   LabWorklistTable,
   useLabDashboardSummaryQuery,
@@ -34,8 +35,8 @@ export default function LabDashboardPage() {
         backTo="/diagnostics/lab"
         backLabel="Back to Central Laboratory"
         rightActions={
-          <Button asChild variant="outline" size="sm" className="gap-1.5">
-            <Link to="/diagnostics/lab/reference-ranges">
+          <Button asChild size="sm" className="gap-1.5 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
+            <Link to="/diagnostics/lab/reference-ranges" state={LAB_WORKFLOW_BACK}>
               <Ruler className="h-3.5 w-3.5" />
               Reference Ranges
             </Link>
@@ -82,7 +83,7 @@ export default function LabDashboardPage() {
             </Card>
           )}
 
-          {!ordersPending && !isError && recentOrders && recentOrders.items.length > 0 && <LabWorklistTable orders={recentOrders.items} />}
+          {!ordersPending && !isError && recentOrders && recentOrders.items.length > 0 && <LabWorklistTable orders={recentOrders.items} backLabel={LAB_WORKFLOW_BACK.backLabel} />}
         </div>
       </div>
     </div>

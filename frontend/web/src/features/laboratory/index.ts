@@ -27,6 +27,7 @@ export * from './hooks/useSaveResultDraftMutation';
 export * from './hooks/useStartProcessingMutation';
 export * from './hooks/useSubmitForVerificationMutation';
 export * from './hooks/useVerifyMutation';
+export * from './labBackLink';
 export * from './resultEntryMode';
 export * from './resultTemplates';
 export * from './types';

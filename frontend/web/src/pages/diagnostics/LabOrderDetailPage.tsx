@@ -25,6 +25,7 @@ import {
   toRangeLookup,
   useCollectSampleMutation,
   useGenerateReportMutation,
+  useLabBackLink,
   useLabOrderQuery,
   useLabReferenceRangesQuery,
   useReceiveSampleMutation,
@@ -66,6 +67,8 @@ export default function LabOrderDetailPage() {
   const { hasPermission } = useAuth();
   const canCreate = hasPermission('diagnostics.create');
   const canEdit = hasPermission('diagnostics.edit');
+  // Back to the page the order was opened from (the workflow, or the worklist with its filters).
+  const back = useLabBackLink({ backTo: '/diagnostics/lab/worklist', backLabel: 'Back to Lab Worklist' });
 
   const { data: order, isPending, isError } = useLabOrderQuery(id);
 
@@ -224,8 +227,8 @@ export default function LabOrderDetailPage() {
             · <span className="font-mono">{order.patientUhid}</span>
           </>
         }
-        backTo="/diagnostics/lab/worklist"
-        backLabel="Back to Lab Worklist"
+        backTo={back.backTo}
+        backLabel={back.backLabel}
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
