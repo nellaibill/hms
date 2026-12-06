@@ -74,6 +74,7 @@ After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted ev
 
 **Consequences**
 - Ranges are the sheet's standard or kit values. The lab in-charge confirms or changes them on Reference Ranges; no data change is needed.
+- Beta HCG, DHEA-S and AMH have no built-in range. Theirs depend on pregnancy week, age and sex as the kit insert gives them, and the sheet only said "kit insert table", so nothing prints until the lab sets them on Reference Ranges.
 - CBC is still entered line by line. The old reports often said "CBC report attached" (the analyzer printout); that option is not built.
 - A profile partly saved prints its usual values for lines not yet done (e.g. urine "Nil"). The technician changes them before printing.
 - Templates live in code, so a new line or test is a code change. The range of an existing line is not: the lab changes it on Reference Ranges.
