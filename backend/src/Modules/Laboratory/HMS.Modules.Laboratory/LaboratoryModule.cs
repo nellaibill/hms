@@ -38,12 +38,15 @@ public static class LaboratoryModule
         services.AddScoped<ILabOrderRepository, LabOrderRepository>();
         services.AddScoped<ILabOrderNumberGenerator, LabOrderNumberGenerator>();
         services.AddScoped<ILabOrderService, LabOrderService>();
+        services.AddScoped<ILabSettingsRepository, LabSettingsRepository>();
+        services.AddScoped<ILabReferenceRangeService, LabReferenceRangeService>();
 
         services.AddScoped<IValidator<CollectSampleRequest>, CollectSampleRequestValidator>();
         services.AddScoped<IValidator<RejectSampleRequest>, RejectSampleRequestValidator>();
         services.AddScoped<IValidator<SaveResultDraftRequest>, SaveResultDraftRequestValidator>();
         services.AddScoped<IValidator<SaveOrderResultsRequest>, SaveOrderResultsRequestValidator>();
         services.AddScoped<IValidator<RejectForCorrectionRequest>, RejectForCorrectionRequestValidator>();
+        services.AddScoped<IValidator<LabReferenceRangesRequest>, LabReferenceRangesRequestValidator>();
 
         return services;
     }
