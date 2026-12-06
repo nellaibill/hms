@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/*! ₹ sign from Noto Sans — Copyright 2022 The Noto Project Authors. SIL Open Font License 1.1 (src/assets/fonts/noto-sans-OFL.txt). */
+/*
+ * ADR-197: a 3 KB font holding only the ₹ sign (every weight), for PCs whose own fonts have none
+ * — Windows 7 without Microsoft's rupee update drew an empty box before every amount. Every font
+ * list names it after its own fonts (see lib/rupeeFont.ts), so it is only used where ₹ is
+ * missing, and unicode-range keeps the browser from using it for anything else.
+ */
+@font-face {
+  font-family: 'HMS Rupee';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/noto-sans-rupee.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+
 /*
  * Design tokens — cool-toned "enterprise healthcare" palette.
  *
@@ -76,7 +92,7 @@
     --icon: 215 16% 47%;
 
     /* Typography — admin-editable font family/size (Theme & Branding settings). */
-    --font-sans: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-sans: Inter, 'Segoe UI', 'HMS Rupee', system-ui, -apple-system, sans-serif;
     --font-size-base: 16px;
 
     /* Top bar action-icon size (Language/Notifications/Calendar/Calculator/Tasks/Expenses/
@@ -174,7 +190,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: var(--font-sans, Inter, 'Segoe UI', system-ui, -apple-system, sans-serif);
+    font-family: var(--font-sans, Inter, 'Segoe UI', 'HMS Rupee', system-ui, -apple-system, sans-serif);
   }
 }
 

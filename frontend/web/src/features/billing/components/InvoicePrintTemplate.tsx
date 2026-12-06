@@ -8,6 +8,7 @@ import { usePatientQuery } from '@/features/patients/hooks/usePatientQuery';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
 import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
+import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
 import { groupBillingLines } from '../billingLineGroups';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
@@ -85,7 +86,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   return (
     <div
       className="print-target hidden bg-white text-black print:block"
-      style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '11px', lineHeight: 1.35 }}
+      style={{ fontFamily: `Arial, Helvetica, ${RUPEE_FONT_FAMILY}, sans-serif`, fontSize: '11px', lineHeight: 1.35 }}
     >
       <PrintPageStyle document="invoice" fallbackPaperSize={isOpBill ? 'A5' : undefined} />
       <div className="border-b border-black pb-1.5 text-center">
