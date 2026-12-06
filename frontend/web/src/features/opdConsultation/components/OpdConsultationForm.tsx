@@ -42,6 +42,7 @@ import { resolveRecordLabel } from '@/features/masters';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useConsultationDiagnosesQuery, useCreateConsultationDiagnosisMutation, useInvestigationServicesQuery } from '../hooks/useConsultationCatalogQueries';
 import { AiNoteDictationPanel } from './AiNoteDictationPanel';
+import { FollowUpReviewFields } from './FollowUpReviewFields';
 import { textareaClassName } from './textareaClassName';
 
 function SectionCard({ icon: Icon, title, children }: { icon: React.ElementType; title: string; children: React.ReactNode }) {
@@ -818,16 +819,7 @@ export function OpdConsultationForm({
           </SectionCard>
 
           <SectionCard icon={CalendarClock} title="Follow-up / Review">
-            <div className="flex flex-wrap gap-4">
-              <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 160 }}>
-                <Label htmlFor="reviewDate">Review Date</Label>
-                <Input id="reviewDate" type="date" {...register('reviewDate')} />
-              </div>
-              <div className="flex flex-[2] flex-col gap-1.5" style={{ minWidth: 240 }}>
-                <Label htmlFor="followUpInstructions">Follow-up Instructions</Label>
-                <textarea id="followUpInstructions" rows={2} className={textareaClassName} {...register('followUpInstructions')} />
-              </div>
-            </div>
+            <FollowUpReviewFields control={control} register={register} setValue={setValue} />
           </SectionCard>
 
           <SectionCard icon={AlertTriangle} title="Emergency Review (SOS)">

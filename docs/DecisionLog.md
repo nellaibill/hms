@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-205: Quick review buttons on the OPD note, and no review on a Sunday
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+A doctor found picking the Review Date in the calendar slow. They asked for buttons: review after 1 week, 2 weeks, 1 month, 3 months or 6 months, with the date filled in for them. The OPD doesn't see patients on Sunday, so a review must never fall on one: a Sunday becomes the Monday after.
+
+**Decision**
+- The OPD Consultation's Follow-up / Review card gets a **Review after** row: 1 Week, 2 Weeks, 1 Month, 3 Months, 6 Months (`REVIEW_SPANS`, `reviewDate.ts`).
+- A button fills the Review Date from the **hospital's today** (ADR-147: the server's clock in India, never the PC's).
+  - Weeks add 7 or 14 days.
+  - Months add calendar months. A day the month doesn't have becomes its last day: 31 Jan + 1 month is 28 Feb.
+- **Sunday becomes Monday.** The date moves to the Monday after when it lands on a Sunday. This applies to a button's date and to one picked by hand. A hand-picked date is moved when the doctor leaves the box, not while typing.
+- Under the date, a note gives its weekday, e.g. "Monday", or "Monday (moved from Sunday)".
+- The button whose date is in the box shows as selected.
+- The date can still be picked in the calendar as before.
+
+**Consequences**
+- Web build only. The saved field, the printout and the PDF are unchanged.
+- The Sunday rule is fixed in code for every hospital. A hospital that sees OPD patients on Sunday would need it made a setting.
+
 ### ADR-204: A consultation billed at the counter is put on today's visit with its doctor, so it gets its token
 **Date:** 2026-12-06
 **Status:** Accepted (amends ADR-199)
