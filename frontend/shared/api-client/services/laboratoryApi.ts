@@ -6,6 +6,7 @@ import type {
   LabOrderResponse,
   RejectForCorrectionRequest,
   RejectSampleRequest,
+  SaveOrderResultsRequest,
   SaveResultDraftRequest,
 } from '../../dtos';
 import type { PaginationMeta } from '../../types';
@@ -90,6 +91,12 @@ export class LaboratoryApi {
 
   async saveResultDraft(itemId: string, request: SaveResultDraftRequest): Promise<LabOrderResponse> {
     const response = await this.client.put<LabOrderResponse>(API_ROUTES.laboratory.orders.resultDraft(itemId), request);
+    return response.data;
+  }
+
+  /** Result-entry-only save (ADR-206): several items of one order in one go. */
+  async saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrderResponse> {
+    const response = await this.client.put<LabOrderResponse>(API_ROUTES.laboratory.orders.results(orderId), request);
     return response.data;
   }
 

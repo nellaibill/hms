@@ -54,6 +54,26 @@ internal class SaveResultDraftRequestValidator : AbstractValidator<SaveResultDra
     }
 }
 
+/// <summary>ADR-206 result-entry-only save: at least one item, each item once, each with at
+/// least one result line — every line checked like a draft's.</summary>
+internal class SaveOrderResultsRequestValidator : AbstractValidator<SaveOrderResultsRequest>
+{
+    public SaveOrderResultsRequestValidator()
+    {
+        RuleFor(x => x.Items).NotEmpty();
+        RuleFor(x => x.Items)
+            .Must(items => items.Select(i => i.ItemId).Distinct().Count() == items.Count)
+            .WithMessage("Each test can appear only once.");
+        RuleForEach(x => x.Items).ChildRules(item =>
+        {
+            item.RuleFor(i => i.ItemId).NotEmpty();
+            item.RuleFor(i => i.SampleType).IsInEnum();
+            item.RuleFor(i => i.Parameters).NotEmpty();
+            item.RuleForEach(i => i.Parameters).SetValidator(new ResultParameterRequestValidator());
+        });
+    }
+}
+
 internal class RejectForCorrectionRequestValidator : AbstractValidator<RejectForCorrectionRequest>
 {
     public RejectForCorrectionRequestValidator()

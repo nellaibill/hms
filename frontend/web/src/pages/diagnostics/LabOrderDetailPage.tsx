@@ -13,7 +13,9 @@ import {
   ResultEntryForm,
   SampleCollectionDialog,
   SampleRejectionDialog,
+  TemplateResultEntryForm,
   VerificationPanel,
+  matchResultTemplates,
   useCollectSampleMutation,
   useGenerateReportMutation,
   useLabOrderQuery,
@@ -22,12 +24,15 @@ import {
   useRejectSampleMutation,
   useReleaseReportMutation,
   useRequestRecollectionMutation,
+  useSaveOrderResultsMutation,
   useSaveResultDraftMutation,
   useStartProcessingMutation,
   useSubmitForVerificationMutation,
   useVerifyMutation,
   type LabOrderItem,
+  type SaveOrderResultsRequest,
 } from '@/features/laboratory';
+import { usePatientQuery } from '@/features/patients';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -56,6 +61,15 @@ export default function LabOrderDetailPage() {
 
   const { data: order, isPending, isError } = useLabOrderQuery(id);
 
+  // ADR-206: billed tests that have a result template (the LFT pilot) are entered in one
+  // template form; every other test keeps the per-test form below. The patient is read only
+  // for age / sex ranges, only when a template is on the order and the user may view patients.
+  const templateMatches = order ? matchResultTemplates(order.items) : { matches: [], unmatched: [] };
+  const { data: patient } = usePatientQuery(
+    templateMatches.matches.length > 0 && hasPermission('patient-management.view') ? order?.patientId : undefined,
+  );
+  const patientRangeContext = { ageYears: patient?.age ?? null, gender: patient?.gender ?? null };
+
   const [activeTab, setActiveTab] = useState('overview');
   const [collectingItem, setCollectingItem] = useState<LabOrderItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<LabOrderItem | null>(null);
@@ -66,6 +80,7 @@ export default function LabOrderDetailPage() {
   const receiveSampleMutation = useReceiveSampleMutation();
   const startProcessingMutation = useStartProcessingMutation();
   const saveResultDraftMutation = useSaveResultDraftMutation();
+  const saveOrderResultsMutation = useSaveOrderResultsMutation();
   const submitForVerificationMutation = useSubmitForVerificationMutation();
   const verifyMutation = useVerifyMutation();
   const rejectForCorrectionMutation = useRejectForCorrectionMutation();
@@ -283,8 +298,37 @@ export default function LabOrderDetailPage() {
           </TabsContent>
 
           <TabsContent value="results" className="mt-4">
-            <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-              {order.items.map((item) => (
+            {templateMatches.matches.length > 0 && (
+              <div className="mb-4 flex flex-col gap-4">
+                {templateMatches.matches.map((match) => (
+                  <TemplateResultEntryForm
+                    key={match.template.code}
+                    match={match}
+                    patient={patientRangeContext}
+                    canEnter={canCreate}
+                    isSaving={saveOrderResultsMutation.isPending}
+                    isSubmitting={submitForVerificationMutation.isPending}
+                    onSave={(request: SaveOrderResultsRequest) => saveOrderResultsMutation.mutate({ orderId: order.id, request })}
+                    onSaveAndSubmit={async (request: SaveOrderResultsRequest) => {
+                      await saveOrderResultsMutation.mutateAsync({ orderId: order.id, request });
+                      for (const entry of request.items) {
+                        await submitForVerificationMutation.mutateAsync(entry.itemId);
+                      }
+                    }}
+                  />
+                ))}
+                {saveOrderResultsMutation.isError && (
+                  <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    {saveOrderResultsMutation.error instanceof Error ? saveOrderResultsMutation.error.message : 'The results could not be saved.'}
+                  </p>
+                )}
+                {saveOrderResultsMutation.isSuccess && !saveOrderResultsMutation.isPending && (
+                  <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">Results saved.</p>
+                )}
+              </div>
+            )}
+            <div className={templateMatches.unmatched.length > 0 ? 'flex flex-col divide-y divide-border rounded-md border border-border' : 'hidden'}>
+              {templateMatches.unmatched.map((item) => (
                 <div key={item.id} className="flex flex-col gap-2 px-4 py-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">{item.testName}</span>

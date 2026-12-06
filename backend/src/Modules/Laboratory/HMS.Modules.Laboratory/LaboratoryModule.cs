@@ -42,6 +42,7 @@ public static class LaboratoryModule
         services.AddScoped<IValidator<CollectSampleRequest>, CollectSampleRequestValidator>();
         services.AddScoped<IValidator<RejectSampleRequest>, RejectSampleRequestValidator>();
         services.AddScoped<IValidator<SaveResultDraftRequest>, SaveResultDraftRequestValidator>();
+        services.AddScoped<IValidator<SaveOrderResultsRequest>, SaveOrderResultsRequestValidator>();
         services.AddScoped<IValidator<RejectForCorrectionRequest>, RejectForCorrectionRequestValidator>();
 
         return services;

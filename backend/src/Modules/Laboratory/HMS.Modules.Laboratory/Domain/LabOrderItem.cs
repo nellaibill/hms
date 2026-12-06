@@ -241,6 +241,33 @@ internal class LabOrderItem : Entity
         _events.Add(LabOrderItemEvent.Create(Id, LabOrderItemEventType.ResultDraftSaved, actorId, null));
     }
 
+    /// <summary>Result-entry-only flow (ADR-206): the lab enters results straight against what
+    /// was billed, with no separate collect / receive / start-processing clicks. Any of those
+    /// steps the item has not been through yet is run here through the same methods the full
+    /// workflow uses, so the item's status, timestamps and event history read exactly as if
+    /// each step had been clicked, then the parameters are saved as a draft. Items that are
+    /// Rejected, RecollectionRequired, PendingVerification or Verified are refused by those
+    /// methods' own guards — this never moves an item backwards or past verification.</summary>
+    public void EnterResults(IReadOnlyList<LabResultParameterSpec> parameters, LabSampleType? sampleType, Guid? actorId)
+    {
+        if (Status == LabOrderItemStatus.PendingCollection)
+        {
+            CollectSample(sampleType ?? SampleType ?? LabSampleType.Other, null, null, "Recorded at result entry", actorId);
+        }
+
+        if (Status == LabOrderItemStatus.Collected)
+        {
+            ReceiveSample(actorId);
+        }
+
+        if (Status == LabOrderItemStatus.Received)
+        {
+            StartProcessing(actorId);
+        }
+
+        SaveResultDraft(parameters, actorId);
+    }
+
     /// <summary>Valid only from ResultEntryInProgress; requires at least one saved parameter.</summary>
     public void SubmitForVerification(Guid? actorId)
     {

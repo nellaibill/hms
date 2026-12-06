@@ -1,0 +1,144 @@
+using FluentAssertions;
+using HMS.Modules.Laboratory.Application;
+using HMS.Modules.Laboratory.Application.Abstractions;
+using HMS.Modules.Laboratory.Application.Validators;
+using HMS.Modules.Laboratory.Contracts;
+using HMS.Modules.Laboratory.Domain;
+using HMS.Modules.Masters.Application;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Xunit;
+
+namespace HMS.UnitTests.Modules.Laboratory.Application;
+
+/// <summary>ADR-206: one save for every line of a template form (e.g. all of a Liver Function
+/// Test's items), all or nothing.</summary>
+public class LabOrderServiceSaveOrderResultsTests
+{
+    private readonly ILabOrderRepository _repository = Substitute.For<ILabOrderRepository>();
+    private readonly LabOrderService _sut;
+
+    public LabOrderServiceSaveOrderResultsTests()
+    {
+        _sut = new LabOrderService(
+            _repository,
+            Substitute.For<ILabOrderNumberGenerator>(),
+            Substitute.For<IDiagnosticServiceService>(),
+            Substitute.For<IDiagnosticPackageService>(),
+            Substitute.For<ILogger<LabOrderService>>());
+    }
+
+    private static LabOrder BuildLftOrder()
+    {
+        var packageId = Guid.NewGuid();
+        LabOrderItemSpec Spec(string name) => new(Guid.NewGuid(), packageId, name, Guid.NewGuid(), null, null, null);
+        return LabOrder.Create(
+            "LAB-2026-000001", Guid.NewGuid(), Guid.NewGuid(), "Selvi Pandian", "41001", Guid.NewGuid(), "OP",
+            [Spec("S G O T"), Spec("S G P T")],
+            createdBy: null);
+    }
+
+    private static SaveItemResultsRequest Entry(Guid itemId, string name, string value) => new()
+    {
+        ItemId = itemId,
+        SampleType = LabSampleType.Serum,
+        Parameters = [new ResultParameterRequest { ParameterName = name, ResultValue = value, Unit = "U/L", ReferenceRange = "5 - 40", Flag = LabResultFlag.Normal }],
+    };
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_SavesEveryItemOnceAndReturnsTheOrder()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        var sgpt = order.Items.Single(i => i.TestName == "S G P T");
+
+        var result = await _sut.SaveOrderResultsAsync(
+            order.Id,
+            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), Entry(sgpt.Id, "SGPT (ALT)", "28")] },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Should().OnlyContain(i => i.Status == LabOrderItemStatus.ResultEntryInProgress);
+        sgot.Parameters.Single().ResultValue.Should().Be("32");
+        sgpt.Parameters.Single().ResultValue.Should().Be("28");
+        await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_LeavesItemsThatAreNotInTheRequestAlone()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        var sgpt = order.Items.Single(i => i.TestName == "S G P T");
+
+        await _sut.SaveOrderResultsAsync(order.Id, new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32")] }, null, CancellationToken.None);
+
+        sgpt.Status.Should().Be(LabOrderItemStatus.PendingCollection);
+        sgpt.Events.Select(e => e.EventType).Should().Equal(LabOrderItemEventType.Created);
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_WhenTheOrderIsMissing_ReturnsOrderNotFound()
+    {
+        _repository.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((LabOrder?)null);
+
+        var result = await _sut.SaveOrderResultsAsync(Guid.NewGuid(), new SaveOrderResultsRequest { Items = [Entry(Guid.NewGuid(), "SGOT (AST)", "32")] }, null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(LaboratoryErrorCodes.OrderNotFound);
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_WhenAnItemIsNotOnTheOrder_ReturnsItemNotFoundAndTouchesNothing()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+
+        var result = await _sut.SaveOrderResultsAsync(
+            order.Id,
+            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), Entry(Guid.NewGuid(), "SGPT (ALT)", "28")] },
+            null,
+            CancellationToken.None);
+
+        result.ErrorCode.Should().Be(LaboratoryErrorCodes.ItemNotFound);
+        sgot.Status.Should().Be(LabOrderItemStatus.PendingCollection);
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_WhenOneItemCannotTakeResults_SavesNothing()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        var sgpt = order.Items.Single(i => i.TestName == "S G P T");
+        sgpt.CollectSample(LabSampleType.Serum, null, null, null, null);
+        sgpt.RejectSample(LabSampleRejectionReason.HemolyzedSample, null, null);
+
+        var result = await _sut.SaveOrderResultsAsync(
+            order.Id,
+            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), Entry(sgpt.Id, "SGPT (ALT)", "28")] },
+            null,
+            CancellationToken.None);
+
+        result.ErrorCode.Should().Be(LaboratoryErrorCodes.InvalidStatusTransition);
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Validator_RejectsAnEmptyRequest_ARepeatedItem_AndAnItemWithNoLines()
+    {
+        var validator = new SaveOrderResultsRequestValidator();
+        var itemId = Guid.NewGuid();
+
+        validator.Validate(new SaveOrderResultsRequest()).IsValid.Should().BeFalse();
+        validator.Validate(new SaveOrderResultsRequest { Items = [Entry(itemId, "SGOT (AST)", "32"), Entry(itemId, "SGOT (AST)", "33")] }).IsValid.Should().BeFalse();
+        validator.Validate(new SaveOrderResultsRequest { Items = [new SaveItemResultsRequest { ItemId = itemId }] }).IsValid.Should().BeFalse();
+        validator.Validate(new SaveOrderResultsRequest { Items = [Entry(itemId, "SGOT (AST)", " ")] }).IsValid.Should().BeFalse();
+        validator.Validate(new SaveOrderResultsRequest { Items = [Entry(itemId, "SGOT (AST)", "32")] }).IsValid.Should().BeTrue();
+    }
+}

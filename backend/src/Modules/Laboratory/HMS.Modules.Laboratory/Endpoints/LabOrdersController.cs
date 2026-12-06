@@ -36,19 +36,22 @@ public class LabOrdersController : ControllerBase
     private readonly IValidator<RejectSampleRequest> _rejectSampleValidator;
     private readonly IValidator<SaveResultDraftRequest> _saveResultDraftValidator;
     private readonly IValidator<RejectForCorrectionRequest> _rejectForCorrectionValidator;
+    private readonly IValidator<SaveOrderResultsRequest> _saveOrderResultsValidator;
 
     public LabOrdersController(
         ILabOrderService service,
         IValidator<CollectSampleRequest> collectSampleValidator,
         IValidator<RejectSampleRequest> rejectSampleValidator,
         IValidator<SaveResultDraftRequest> saveResultDraftValidator,
-        IValidator<RejectForCorrectionRequest> rejectForCorrectionValidator)
+        IValidator<RejectForCorrectionRequest> rejectForCorrectionValidator,
+        IValidator<SaveOrderResultsRequest> saveOrderResultsValidator)
     {
         _service = service;
         _collectSampleValidator = collectSampleValidator;
         _rejectSampleValidator = rejectSampleValidator;
         _saveResultDraftValidator = saveResultDraftValidator;
         _rejectForCorrectionValidator = rejectForCorrectionValidator;
+        _saveOrderResultsValidator = saveOrderResultsValidator;
     }
 
     /// <summary>Lists lab orders with paging, search, sorting, and status/priority/date-range filtering — the lab worklist.</summary>
@@ -198,6 +201,27 @@ public class LabOrdersController : ControllerBase
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
         var result = await _service.SaveResultDraftAsync(itemId, request, actorId: User.GetUserId(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
+    /// <summary>Result-entry-only save (ADR-206): saves the results of several items of this
+    /// order together, catching each one up through collect / receive / start-processing
+    /// first. All or nothing — one item that can't take results saves none.</summary>
+    [Authorize]
+    [RequirePermission("diagnostics.create")]
+    [HttpPut("{id:guid}/results")]
+    [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SaveOrderResults(Guid id, [FromBody] SaveOrderResultsRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null) return BadRequest(BuildRequestRequiredError());
+
+        var validation = await _saveOrderResultsValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
+
+        var result = await _service.SaveOrderResultsAsync(id, request, actorId: User.GetUserId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 

@@ -6,6 +6,7 @@ import type {
   LabOrderListQuery,
   RejectForCorrectionRequest,
   RejectSampleRequest,
+  SaveOrderResultsRequest,
   SaveResultDraftRequest,
 } from './types';
 
@@ -57,6 +58,10 @@ export async function startProcessing(itemId: string): Promise<LabOrder> {
 
 export async function saveResultDraft(itemId: string, request: SaveResultDraftRequest): Promise<LabOrder> {
   return laboratoryApi.saveResultDraft(itemId, request);
+}
+
+export async function saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrder> {
+  return laboratoryApi.saveOrderResults(orderId, request);
 }
 
 export async function submitForVerification(itemId: string): Promise<LabOrder> {

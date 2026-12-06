@@ -26,7 +26,8 @@ public class LabOrdersControllerTests
             Substitute.For<IValidator<CollectSampleRequest>>(),
             Substitute.For<IValidator<RejectSampleRequest>>(),
             Substitute.For<IValidator<SaveResultDraftRequest>>(),
-            Substitute.For<IValidator<RejectForCorrectionRequest>>());
+            Substitute.For<IValidator<RejectForCorrectionRequest>>(),
+            Substitute.For<IValidator<SaveOrderResultsRequest>>());
     }
 
     [Fact]
