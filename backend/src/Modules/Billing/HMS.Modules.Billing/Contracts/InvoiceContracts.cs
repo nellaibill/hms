@@ -229,6 +229,12 @@ public record InvoiceLineItemResponse
     public string? DiscountApprovedBy { get; init; }
     public PaymentStatus PaymentStatus { get; init; }
     public decimal Total { get; init; }
+
+    /// <summary>ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199), read from the
+    /// visit's line for the consultant billed. Filled on the bill list and a single bill; null on
+    /// every other line, and until the consultation fee is paid.</summary>
+    public string? TokenLabel { get; init; }
+    public PatientsContracts.OpdTokenQueue? TokenQueue { get; init; }
 }
 
 public record InvoiceResponse

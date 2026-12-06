@@ -22,6 +22,14 @@ export function primeDiagnosticPackageCache(packages: DiagnosticPackage[]): void
   for (const pkg of packages) packageCache.set(pkg.id, pkg);
 }
 
+/** A scan's or test's Diagnostic Category id (Digital X-ray, Cardiology, Ultrasound…), or
+ * undefined when the service isn't cached yet — the Radiology OP Report's Category filter
+ * (ADR-200). */
+export function resolveDiagnosticServiceCategoryId(id: string | undefined | null): string | undefined {
+  if (!id) return undefined;
+  return serviceCache.get(id)?.categoryId;
+}
+
 export function resolveDiagnosticServiceLabel(id: string | undefined | null): string {
   if (!id) return '—';
   return serviceCache.get(id)?.name ?? id;

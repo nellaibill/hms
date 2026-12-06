@@ -1,4 +1,4 @@
-import type { InvoiceDiscountRequestStatus, OpdToken } from '@hms/shared';
+import type { InvoiceDiscountRequestStatus, OpdToken, OpdTokenQueue } from '@hms/shared';
 
 export const BILLING_TYPES = ['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File'] as const;
 export type BillingType = (typeof BILLING_TYPES)[number];
@@ -82,6 +82,10 @@ export interface BillingItem {
   discountApprovedBy?: string;
   paymentStatus: PaymentStatus;
   total: number;
+  /** ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199), as the bill list and a
+   * single bill read it from the visit. Unset on other lines and until the fee is paid. */
+  tokenLabel?: string;
+  tokenQueue?: OpdTokenQueue;
 }
 
 /** One department/consultant pairing on the visit behind a recent bill. */

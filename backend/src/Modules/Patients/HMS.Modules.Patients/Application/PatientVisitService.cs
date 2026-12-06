@@ -414,6 +414,14 @@ internal class PatientVisitService : IPatientVisitService
     public Task<IReadOnlyDictionary<Guid, VisitType>> GetVisitTypesAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken)
         => _repository.GetVisitTypesAsync(visitIds, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<OpdTokenResponse>>> GetOpdTokensAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken)
+    {
+        var lines = await _repository.GetTokenedConsultationsAsync(visitIds, cancellationToken);
+        return lines
+            .GroupBy(line => line.VisitId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<OpdTokenResponse>)group.Select(ToToken).ToList());
+    }
+
     public async Task<PagedResult<PatientVisitResponse>> GetAllAsync(PatientVisitListQuery query, CancellationToken cancellationToken)
     {
         var (items, totalCount) = await _repository.GetPagedAsync(query, cancellationToken);

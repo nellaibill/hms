@@ -65,6 +65,10 @@ internal interface IPatientVisitRepository
     /// <summary>Each visit's type, in one query. Ids that match no visit are left out.</summary>
     Task<IReadOnlyDictionary<Guid, VisitType>> GetVisitTypesAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
 
+    /// <summary>The consultation lines of these visits that hold an OPD token (ADR-199), in one
+    /// query, untracked. Lines without a token are left out.</summary>
+    Task<IReadOnlyList<PatientVisitConsultation>> GetTokenedConsultationsAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
+
     /// <summary>Up to <paramref name="take"/> OP visits (Consultations included) that still have
     /// a Waiting/CheckedIn/InConsultation line whose AppointmentTime is before
     /// <paramref name="beforeUtc"/> — one batch for the nightly day-close job (ADR-110). Never
