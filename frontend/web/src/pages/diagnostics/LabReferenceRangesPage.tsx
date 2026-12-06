@@ -167,7 +167,7 @@ function BoundsInputs({
         value={draft[`${prefix}Low`]}
         disabled={readOnly}
         onChange={(event) => onChange({ [`${prefix}Low`]: event.target.value })}
-        className="h-8 w-20 text-sm"
+        className="h-8 w-16 text-sm"
       />
       <span className="text-muted-foreground">–</span>
       <Input
@@ -177,7 +177,7 @@ function BoundsInputs({
         value={draft[`${prefix}High`]}
         disabled={readOnly}
         onChange={(event) => onChange({ [`${prefix}High`]: event.target.value })}
-        className="h-8 w-20 text-sm"
+        className="h-8 w-16 text-sm"
       />
     </div>
   );
@@ -204,7 +204,7 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
             value={draft.unit}
             disabled={readOnly}
             onChange={(event) => change({ unit: event.target.value })}
-            className="h-8 w-24 text-sm"
+            className="h-8 w-20 text-sm"
           />
         </td>
         <td className="px-3 py-1.5 align-top">
@@ -217,21 +217,25 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
             value={draft.text}
             disabled={readOnly}
             onChange={(event) => change({ text: event.target.value })}
-            className="h-8 w-36 text-sm"
+            className="h-8 w-32 text-sm"
           />
         </td>
         <td className="px-3 py-1.5 align-top">
           <Button type="button" variant={expanded ? 'secondary' : 'outline'} size="sm" className="h-8 gap-1.5" onClick={() => onToggle(line.key)}>
             <Users className="h-3.5 w-3.5" />
-            By sex / age{specialCount > 0 ? ` (${specialCount})` : ''}
+            Sex / age{specialCount > 0 ? ` (${specialCount})` : ''}
           </Button>
         </td>
         <td className="px-3 py-1.5 align-top">
           <div className="flex items-center gap-2">
             {line.builtIn ? (
-              <Badge variant={changed ? 'warning' : 'secondary'}>{changed ? 'Changed' : 'Built-in'}</Badge>
+              <Badge variant={changed ? 'warning' : 'secondary'} className="whitespace-nowrap">
+                {changed ? 'Changed' : 'Built-in'}
+              </Badge>
             ) : (
-              <Badge variant={isBlank(draft) ? 'secondary' : 'success'}>{isBlank(draft) ? 'Not set' : 'Set'}</Badge>
+              <Badge variant={isBlank(draft) ? 'secondary' : 'success'} className="whitespace-nowrap">
+                {isBlank(draft) ? 'Not set' : 'Set'}
+              </Badge>
             )}
             {!readOnly && (line.builtIn ? changed : !isBlank(draft)) && (
               <Button
@@ -306,9 +310,9 @@ function RangeTable({
           <tr>
             <th className="px-3 py-2">Test</th>
             <th className="px-3 py-2">Unit</th>
-            <th className="px-3 py-2">Normal Range (Low – High)</th>
+            <th className="whitespace-nowrap px-3 py-2">Normal Range</th>
             <th className="px-3 py-2">Or Text</th>
-            <th className="px-3 py-2">Male / Female / Child</th>
+            <th className="px-3 py-2">By Sex / Age</th>
             <th className="px-3 py-2" />
           </tr>
         </thead>

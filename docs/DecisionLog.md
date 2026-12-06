@@ -70,7 +70,9 @@ The LFT pilot's ranges (ADR-206) were written into the web code, and no other te
   - The forms wait for the ranges to load before they open.
 
 **Consequences**
-- A changed range applies to results entered from then on. Saved results and printed reports keep the range saved with them; re-saving a result does not refresh its range.
+- A changed range applies to results entered from then on. Saved results and printed reports keep the range saved with them.
+  - Saving the LFT form again saves each line with the current range.
+  - A single test saved again keeps the range in its Reference Range box, unless it is changed there.
 - **Deploy:** run the hospital's **Migrate** on Platform Admin to create `laboratory.lab_settings`. Until then the page and the result forms can't read ranges, and the forms open with the built-in LFT ranges.
 - Only the first line of a single test is filled in. A test with several lines (e.g. urine routine) needs a template, as the review sheet plans.
 - Not logged in the Activity Log: the Laboratory module doesn't reference ActivityLog (architecture rule). The row keeps who saved last and when.
