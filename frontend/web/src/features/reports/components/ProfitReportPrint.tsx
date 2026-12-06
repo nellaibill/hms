@@ -13,6 +13,7 @@ import {
   displayedUnknownRevenue,
   displayedGroupCost,
   DEFAULT_PROFIT_LABELS,
+  grandAmount,
   profitTableColumnCounts,
   sortRowsByInvoiceAscending,
   type HiddenProfitColumns,
@@ -224,9 +225,17 @@ export function ProfitReportPrint({
         <tfoot>
           <tr className="border-y-2 border-black font-bold">
             <td className="py-1.5 pr-2" colSpan={leadingColumns}>
-              {printGroups ? 'Grand total' : 'Total'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
+              Total Amount · {rows.length} line item{rows.length === 1 ? '' : 's'}
             </td>
             {totalsCells(totals, displayedTotalCost(totals, labels))}
+          </tr>
+          {/* ADR-202: what the patients were billed after discounts. */}
+          <tr className="border-b-2 border-black font-bold">
+            <td className="py-1.5 pr-2" colSpan={leadingColumns}>
+              Grand Amount · Total Amount − Discount
+            </td>
+            <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatCurrency(grandAmount(totals))}</td>
+            <td colSpan={allColumns - leadingColumns - 1} />
           </tr>
         </tfoot>
       </table>

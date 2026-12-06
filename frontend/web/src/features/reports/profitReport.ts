@@ -534,6 +534,12 @@ export function sortRowsByInvoiceAscending<T extends Pick<ProfitReportRow, 'invo
  * Charge, Discount, Revenue, Doctor's share, Running cost, cost, profit, Margin — less the
  * hidden ones. `leading` is the columns before Charge (Date … Token, Qty) that a totals row's
  * label spans; Token only where the report shows it (ADR-200). */
+/** OP Report's Grand Amount (ADR-202): the Total Amount (every line's charge) less the discount
+ * given, i.e. what the patients were billed after discounts. */
+export function grandAmount(totals: Pick<ProfitTotals, 'totalCharge' | 'totalDiscount'>): number {
+  return roundToPaise(totals.totalCharge - totals.totalDiscount);
+}
+
 export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSplit: boolean, showToken = false): { leading: number; total: number } {
   const leading = 8 + (showToken ? 1 : 0) - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
   const money = [true, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, true, !hidden.margin].filter(Boolean).length;
