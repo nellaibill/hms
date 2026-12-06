@@ -8,6 +8,7 @@ import {
   displayedTotalCost,
   displayedTotalProfit,
   DEFAULT_PROFIT_LABELS,
+  grandAmount,
   type HiddenProfitColumns,
   type ProfitHeadGroup,
   type ProfitLabels,
@@ -92,7 +93,11 @@ function buildSections(
   const lines: Cell[][] = headGroups
     ? headGroups.flatMap((group) => [...group.rows.map(lineOf), totalLineOf(`${group.label} subtotal`, group.totals, displayedGroupCost(group, labels))])
     : rows.map(lineOf);
-  if (totals) lines.push(totalLineOf(headGroups ? 'Grand total' : 'Total', totals, displayedTotalCost(totals, labels)));
+  if (totals) {
+    lines.push(totalLineOf('Total Amount', totals, displayedTotalCost(totals, labels)));
+    // ADR-202: the Total Amount less the discount, under the Charge column.
+    lines.push(shown.map((column, index) => (index === 0 ? 'Grand Amount (Total Amount - Discount)' : column.header === 'Charge' ? grandAmount(totals) : '')));
+  }
 
   return [
     {

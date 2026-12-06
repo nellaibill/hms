@@ -11,6 +11,7 @@ import {
   displayedProfit,
   displayedTotalCost,
   displayedTotalProfit,
+  grandAmount,
   profitTableColumnCounts,
   roundToPaise,
   type HiddenProfitColumns,
@@ -37,7 +38,8 @@ interface ProfitTableProps {
   /** OP Report's All Services (ADR-171): every head of the whole report, in order. `rows` (one
    * page of them) then get a heading row where a head starts and its subtotal where it ends. */
   headGroups?: ProfitHeadGroup[];
-  /** A Grand total row under the table — OP Report passes it on the last page (ADR-171). */
+  /** The Total Amount row under the table, then the Grand Amount (Total Amount − Discount,
+   * ADR-202). OP Report passes it on the last page (ADR-171). */
   grandTotal?: { totals: ProfitTotals; lineCount: number };
 }
 
@@ -214,9 +216,16 @@ export function ProfitTable({
           <tfoot>
             <tr className="border-t-2 border-border bg-muted/60 font-bold">
               <td colSpan={columns.leading} className="px-4 py-3 text-foreground">
-                Grand total <span className="font-normal text-muted-foreground">· {lineItems(grandTotal.lineCount)}</span>
+                Total Amount <span className="font-normal text-muted-foreground">· {lineItems(grandTotal.lineCount)}</span>
               </td>
               {totalsCells(grandTotal.totals, displayedTotalCost(grandTotal.totals, labels))}
+            </tr>
+            <tr className="border-t border-border bg-muted/60 font-bold">
+              <td colSpan={columns.leading} className="px-4 py-3 text-foreground">
+                Grand Amount <span className="font-normal text-muted-foreground">· Total Amount − Discount</span>
+              </td>
+              <td className={`px-4 py-3 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(grandAmount(grandTotal.totals))}</td>
+              <td colSpan={columns.total - columns.leading - 1} />
             </tr>
           </tfoot>
         )}

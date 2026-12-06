@@ -1,7 +1,7 @@
 import { formatCurrency } from '@/features/billing';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
-import { displayedTotalCost, displayedTotalProfit, type HiddenProfitColumns, type ProfitHeadGroup, type ProfitLabels, type ProfitTotals } from '../profitReport';
+import { displayedTotalCost, displayedTotalProfit, grandAmount, type HiddenProfitColumns, type ProfitHeadGroup, type ProfitLabels, type ProfitTotals } from '../profitReport';
 
 interface ProfitTotalsBarProps {
   totals: ProfitTotals;
@@ -16,8 +16,9 @@ interface ProfitTotalsBarProps {
 
 /**
  * OP Report's totals, kept in sight at the foot of the screen while the table is scrolled or
- * paged through (ADR-171): each head's charge, then the grand total split the way the table's
- * columns are. Screen only; the printout has its own subtotal and total rows.
+ * paged through (ADR-171): each head's charge, then the Total Amount split the way the table's
+ * columns are, then the Grand Amount, the Total Amount less the discount (ADR-202). Screen only;
+ * the printout has its own subtotal and total rows.
  */
 export function ProfitTotalsBar({ totals, lineCount, labels, hidden, showCostSplit = false, headGroups = [], onSelectHead }: ProfitTotalsBarProps) {
   const figures: { label: string; value: number; className?: string; shown: boolean }[] = [
@@ -47,7 +48,7 @@ export function ProfitTotalsBar({ totals, lineCount, labels, hidden, showCostSpl
       )}
       <div className="ml-auto flex flex-wrap items-baseline gap-x-5 gap-y-1">
         <span className="flex items-baseline gap-2">
-          <span className="font-semibold text-foreground">Grand total</span>
+          <span className="font-semibold text-foreground">Total Amount</span>
           <span className="text-xs text-muted-foreground">
             {lineCount} line item{lineCount === 1 ? '' : 's'}
           </span>
@@ -63,6 +64,10 @@ export function ProfitTotalsBar({ totals, lineCount, labels, hidden, showCostSpl
               </span>
             </span>
           ))}
+        <span className="flex items-baseline gap-2 border-l border-border pl-5" title="Total Amount − Discount">
+          <span className="font-semibold text-foreground">Grand Amount</span>
+          <span className={cn('text-base font-bold', CHARGE_TEXT_CLASS)}>{formatCurrency(grandAmount(totals))}</span>
+        </span>
       </div>
     </div>
   );

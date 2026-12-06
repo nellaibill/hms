@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-202: OP Report's "Grand total" becomes "Total Amount", and a new Grand Amount is net of discount
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+OP Report's footer read "Grand total ₹76,840 … Discount −₹4,635". The "Grand total" was the sum of every line's charge before discounts, so it read as what was collected when the discount had not come off it. The user found it confusing and asked to rename it "Total Amount" and add a new "Grand Amount" with the discount taken off.
+
+**Decision**
+- **Total Amount** is the new name for the old Grand total: every line's charge (Qty × price), before discounts. The figure itself is unchanged.
+- **Grand Amount** = Total Amount − Discount (`grandAmount(totals)` in `profitReport.ts`), e.g. ₹76,840 − ₹4,635 = ₹72,205.
+- **Where it shows** (OP Report and each sub-report):
+  - the sticky totals bar, after Discount;
+  - a second foot row under the table on the last page, under the Charge column;
+  - the printout's foot;
+  - the Excel/PDF/CSV export, as a "Grand Amount (Total Amount - Discount)" line.
+- The single-head printout and export, which said "Total", now say "Total Amount" too.
+
+**Consequences**
+- Web build only.
+- The summary cards (Total Charge … Total Discount) and the head subtotals are unchanged.
+
 ### ADR-201: A consultant can have their own hospital charge for a consultation type
 **Date:** 2026-12-06
 **Status:** Accepted
