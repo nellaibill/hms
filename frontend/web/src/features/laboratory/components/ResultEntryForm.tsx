@@ -6,7 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { generateClientId } from '@/lib/id';
+import { flagFor, parseRangeText } from '../resultTemplates';
 import { LAB_RESULT_FLAGS, type LabOrderItem, type LabResultFlag, type ResultParameterRequest } from '../types';
+
+/** Result-entry-only flow: no flag picked, but the typed range is a plain "low - high", so the
+ * result is marked H / L / Normal against it. */
+function autoFlag(value: string, referenceRange: string | null | undefined): LabResultFlag | null {
+  const range = parseRangeText(referenceRange);
+  return range ? flagFor(value, range) : null;
+}
 
 const EDITABLE_STATUSES: LabOrderItem['status'][] = ['Processing', 'ResultEntryInProgress', 'CorrectionRequired'];
 
@@ -14,9 +22,9 @@ interface DraftRow extends ResultParameterRequest {
   key: string;
 }
 
-function toDraftRows(item: LabOrderItem): DraftRow[] {
+function toDraftRows(item: LabOrderItem, defaultParameterName = ''): DraftRow[] {
   if (item.parameters.length === 0) {
-    return [{ key: generateClientId(), parameterName: '', resultValue: '', unit: '', referenceRange: '', flag: null, remarks: '' }];
+    return [{ key: generateClientId(), parameterName: defaultParameterName, resultValue: '', unit: '', referenceRange: '', flag: null, remarks: '' }];
   }
   return item.parameters.map((parameter) => ({
     key: parameter.id,
@@ -34,7 +42,13 @@ interface ResultEntryFormProps {
   isSavingDraft: boolean;
   isSubmitting: boolean;
   onSaveDraft: (parameters: ResultParameterRequest[]) => void;
-  onSubmitForVerification: (parameters: ResultParameterRequest[]) => void;
+  /** Left out in the result-entry-only flow (ADR-207), where a save completes the test. */
+  onSubmitForVerification?: (parameters: ResultParameterRequest[]) => void;
+  /** Result-entry-only flow: editable whatever the item's status (the save catches it up). */
+  alwaysEditable?: boolean;
+  saveLabel?: string;
+  /** Fills the first empty row's parameter name, e.g. the test's own name. */
+  defaultParameterName?: string;
 }
 
 /**
@@ -44,9 +58,18 @@ interface ResultEntryFormProps {
  * the Tests/Results tab's item list) so its local draft state naturally resets when the viewer
  * switches items, with no extra effect needed.
  */
-export function ResultEntryForm({ item, isSavingDraft, isSubmitting, onSaveDraft, onSubmitForVerification }: ResultEntryFormProps) {
-  const [rows, setRows] = useState<DraftRow[]>(() => toDraftRows(item));
-  const isEditable = EDITABLE_STATUSES.includes(item.status);
+export function ResultEntryForm({
+  item,
+  isSavingDraft,
+  isSubmitting,
+  onSaveDraft,
+  onSubmitForVerification,
+  alwaysEditable,
+  saveLabel = 'Save Draft',
+  defaultParameterName,
+}: ResultEntryFormProps) {
+  const [rows, setRows] = useState<DraftRow[]>(() => toDraftRows(item, defaultParameterName));
+  const isEditable = alwaysEditable ?? EDITABLE_STATUSES.includes(item.status);
 
   function updateRow(key: string, patch: Partial<DraftRow>) {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -62,13 +85,16 @@ export function ResultEntryForm({ item, isSavingDraft, isSubmitting, onSaveDraft
 
   function toRequest(): ResultParameterRequest[] {
     return rows
-      .filter((row) => row.parameterName.trim().length > 0 || row.resultValue.trim().length > 0)
+      // A row the result-entry-only flow pre-fills with the test's name counts only once a result is typed.
+      .filter((row) =>
+        alwaysEditable ? row.resultValue.trim().length > 0 : row.parameterName.trim().length > 0 || row.resultValue.trim().length > 0,
+      )
       .map((row) => ({
-        parameterName: row.parameterName.trim(),
+        parameterName: row.parameterName.trim() || (alwaysEditable ? (defaultParameterName ?? '') : ''),
         resultValue: row.resultValue.trim(),
         unit: row.unit?.trim() || null,
         referenceRange: row.referenceRange?.trim() || null,
-        flag: row.flag ?? null,
+        flag: row.flag ?? (alwaysEditable ? autoFlag(row.resultValue, row.referenceRange) : null),
         remarks: row.remarks?.trim() || null,
       }));
   }
@@ -222,17 +248,25 @@ export function ResultEntryForm({ item, isSavingDraft, isSubmitting, onSaveDraft
           Add Parameter
         </Button>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={isSavingDraft || isSubmitting} onClick={() => onSaveDraft(toRequest())}>
-            {isSavingDraft ? 'Saving…' : 'Save Draft'}
-          </Button>
           <Button
             type="button"
+            variant={onSubmitForVerification ? 'outline' : 'default'}
             size="sm"
-            disabled={isSavingDraft || isSubmitting || toRequest().length === 0}
-            onClick={() => onSubmitForVerification(toRequest())}
+            disabled={isSavingDraft || isSubmitting || (!onSubmitForVerification && toRequest().length === 0)}
+            onClick={() => onSaveDraft(toRequest())}
           >
-            {isSubmitting ? 'Submitting…' : 'Submit for Verification'}
+            {isSavingDraft ? 'Saving…' : saveLabel}
           </Button>
+          {onSubmitForVerification && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSavingDraft || isSubmitting || toRequest().length === 0}
+              onClick={() => onSubmitForVerification(toRequest())}
+            >
+              {isSubmitting ? 'Submitting…' : 'Submit for Verification'}
+            </Button>
+          )}
         </div>
       </div>
     </div>

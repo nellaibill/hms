@@ -37,6 +37,38 @@ _To be documented._
 
 ## Decisions
 
+### ADR-207: The lab works result entry only: enter, save, print, edit any time
+**Date:** 2026-12-06
+**Status:** Accepted (supersedes ADR-206's "saved as a draft" and Save & Submit)
+
+**Context**
+After trying the LFT pilot (ADR-206), the user asked for the simplest flow so the product can be released now. The lab enters the results of whatever was billed, saves, and prints the report. They edit a result and print again when needed. They don't track collection or verification at all. The full workflow is kept for later.
+
+**Decision**
+- **Saving results completes the test.** `LabOrderItem.EnterResults` runs the steps the test hasn't been through, whatever its status, ending **Verified**.
+  - The steps are collect, receive, start processing, save, submit and verify, recorded as the person who entered the results.
+  - A rejected sample is put back for recollection first.
+  - A test already Verified can be saved again: its results are replaced, it stays Verified, and a new **ResultsEdited** event is recorded.
+  - Same endpoint as ADR-206: `PUT api/v1/laboratory/orders/{id}/results`.
+- **One switch, `LAB_RESULT_ENTRY_ONLY` (web, `features/laboratory/resultEntryMode.ts`), on.** While it's on:
+  - A lab order's page has only **Results** (opens first), **Report** and **Overview**. Tests, Samples, Verification and Audit History are hidden.
+  - The header and Overview show "x of y tests entered".
+  - Results: the LFT form (ADR-206) and a form per other test. Each opens ready to type, with the test's name filled in, and has one **Save Results**.
+    - A typed "low - high" range marks the result H / L automatically when no flag is picked.
+    - Radiology lines billed with the tests aren't shown.
+  - Report: just **Print**, enabled once any test has results. There is no Generate or Release step.
+    - The report preview shows on screen.
+    - The printout has only tests with results; LFT prints as one section in template order. It shows the patient's Age / Sex, and no "verified" footer.
+    - Editing a result and printing again updates the report.
+  - The worklist shows "x of y entered" instead of a status, and its Status filter is hidden. The Laboratory Workflow page drops its stage-count tiles.
+- Setting the switch to false brings back the full workflow unchanged. The per-test form's new options are optional, so the full workflow's form is the same as before.
+
+**Consequences**
+- An order whose tests are all entered reads Verified to the backend, worklist query and dashboard counts. One partly entered reads Pending Collection there. The page and worklist show entered counts instead.
+- No change to Billing, Patients, OPD, Radiology, injections or the database (event type is stored as text; no migration).
+- The `laboratory` feature must be switched on for a hospital to reach these pages.
+- The switch is in code for every hospital; it would need to become a hospital setting if one hospital wants the full workflow.
+
 ### ADR-206: Lab results are entered straight against the bill, one template form per profile (Liver Function Test pilot)
 **Date:** 2026-12-06
 **Status:** Accepted (pilot)

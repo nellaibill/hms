@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { humanize } from '@/features/patients/humanize';
+import { LAB_RESULT_ENTRY_ONLY } from '../resultEntryMode';
 import { LAB_ORDER_PRIORITIES, LAB_ORDER_STATUSES, type LabOrderPriority, type LabOrderStatus } from '../types';
 
 export interface LabWorklistFilterValues {
@@ -38,7 +39,8 @@ export function LabWorklistFilters({ filters, onChange }: LabWorklistFiltersProp
         </div>
       </div>
 
-      <div className="flex flex-col gap-1">
+      {/* The full workflow's statuses mean nothing in the result-entry-only flow (ADR-207). */}
+      <div className={LAB_RESULT_ENTRY_ONLY ? 'hidden' : 'flex flex-col gap-1'}>
         <Label htmlFor="worklist-status">Status</Label>
         <Select
           value={filters.status ?? 'all'}

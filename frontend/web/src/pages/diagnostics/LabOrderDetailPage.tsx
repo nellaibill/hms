@@ -12,9 +12,12 @@ import {
   LabStatusBadge,
   ResultEntryForm,
   SampleCollectionDialog,
+  LAB_RESULT_ENTRY_ONLY,
   SampleRejectionDialog,
   TemplateResultEntryForm,
   VerificationPanel,
+  hasResults,
+  isLabResultItem,
   matchResultTemplates,
   useCollectSampleMutation,
   useGenerateReportMutation,
@@ -62,15 +65,18 @@ export default function LabOrderDetailPage() {
   const { data: order, isPending, isError } = useLabOrderQuery(id);
 
   // ADR-206: billed tests that have a result template (the LFT pilot) are entered in one
-  // template form; every other test keeps the per-test form below. The patient is read only
-  // for age / sex ranges, only when a template is on the order and the user may view patients.
-  const templateMatches = order ? matchResultTemplates(order.items) : { matches: [], unmatched: [] };
+  // template form; every other test keeps the per-test form below. ADR-207 (result entry only):
+  // radiology lines billed with the tests aren't shown, and the patient is read (when the user
+  // may view patients) for age / sex ranges and the printed report's Age / Sex.
+  const resultItems = order ? (LAB_RESULT_ENTRY_ONLY ? order.items.filter(isLabResultItem) : order.items) : [];
+  const templateMatches = matchResultTemplates(resultItems);
   const { data: patient } = usePatientQuery(
-    templateMatches.matches.length > 0 && hasPermission('patient-management.view') ? order?.patientId : undefined,
+    (LAB_RESULT_ENTRY_ONLY || templateMatches.matches.length > 0) && hasPermission('patient-management.view') ? order?.patientId : undefined,
   );
   const patientRangeContext = { ageYears: patient?.age ?? null, gender: patient?.gender ?? null };
+  const enteredCount = resultItems.filter(hasResults).length;
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(LAB_RESULT_ENTRY_ONLY ? 'results' : 'overview');
   const [collectingItem, setCollectingItem] = useState<LabOrderItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<LabOrderItem | null>(null);
 
@@ -185,7 +191,15 @@ export default function LabOrderDetailPage() {
       <PageBanner
         icon={FlaskConical}
         title={<span className="whitespace-nowrap font-mono">{order.labOrderNumber}</span>}
-        titleExtra={<LabStatusBadge status={order.overallStatus} className="whitespace-nowrap" />}
+        titleExtra={
+          LAB_RESULT_ENTRY_ONLY ? (
+            <Badge variant={enteredCount === resultItems.length && enteredCount > 0 ? 'success' : 'secondary'} className="whitespace-nowrap">
+              {enteredCount} of {resultItems.length} tests entered
+            </Badge>
+          ) : (
+            <LabStatusBadge status={order.overallStatus} className="whitespace-nowrap" />
+          )
+        }
         subtitle={
           <>
             <PatientNameLink patientId={order.patientId} className="font-normal text-inherit hover:text-inherit">
@@ -201,15 +215,23 @@ export default function LabOrderDetailPage() {
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList>
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="tests">Tests</TabsTrigger>
-            <TabsTrigger value="samples">Samples</TabsTrigger>
-            <TabsTrigger value="results">Results</TabsTrigger>
-            {canEdit && <TabsTrigger value="verification">Verification</TabsTrigger>}
-            <TabsTrigger value="report">Report</TabsTrigger>
-            <TabsTrigger value="audit">Audit History</TabsTrigger>
-          </TabsList>
+          {LAB_RESULT_ENTRY_ONLY ? (
+            <TabsList>
+              <TabsTrigger value="results">Results</TabsTrigger>
+              <TabsTrigger value="report">Report</TabsTrigger>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+            </TabsList>
+          ) : (
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="tests">Tests</TabsTrigger>
+              <TabsTrigger value="samples">Samples</TabsTrigger>
+              <TabsTrigger value="results">Results</TabsTrigger>
+              {canEdit && <TabsTrigger value="verification">Verification</TabsTrigger>}
+              <TabsTrigger value="report">Report</TabsTrigger>
+              <TabsTrigger value="audit">Audit History</TabsTrigger>
+            </TabsList>
+          )}
 
           <TabsContent value="overview" className="mt-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -237,7 +259,11 @@ export default function LabOrderDetailPage() {
                   <Field label="Source" value={order.source ?? '—'} />
                   <Field label="Priority" value={order.priority} />
                   <Field label="Created" value={new Date(order.createdAt).toLocaleString('en-IN')} />
-                  <Field label="Overall Status" value={<LabStatusBadge status={order.overallStatus} />} />
+                  {LAB_RESULT_ENTRY_ONLY ? (
+                    <Field label="Results" value={`${enteredCount} of ${resultItems.length} tests entered`} />
+                  ) : (
+                    <Field label="Overall Status" value={<LabStatusBadge status={order.overallStatus} />} />
+                  )}
                 </dl>
               </SectionCard>
             </div>
@@ -298,6 +324,14 @@ export default function LabOrderDetailPage() {
           </TabsContent>
 
           <TabsContent value="results" className="mt-4">
+            {saveOrderResultsMutation.isError && (
+              <p role="alert" className="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {saveOrderResultsMutation.error instanceof Error ? saveOrderResultsMutation.error.message : 'The results could not be saved.'}
+              </p>
+            )}
+            {saveOrderResultsMutation.isSuccess && !saveOrderResultsMutation.isPending && (
+              <p className="mb-4 rounded-md bg-success/10 px-3 py-2 text-sm text-success">Results saved.</p>
+            )}
             {templateMatches.matches.length > 0 && (
               <div className="mb-4 flex flex-col gap-4">
                 {templateMatches.matches.map((match) => (
@@ -307,24 +341,9 @@ export default function LabOrderDetailPage() {
                     patient={patientRangeContext}
                     canEnter={canCreate}
                     isSaving={saveOrderResultsMutation.isPending}
-                    isSubmitting={submitForVerificationMutation.isPending}
                     onSave={(request: SaveOrderResultsRequest) => saveOrderResultsMutation.mutate({ orderId: order.id, request })}
-                    onSaveAndSubmit={async (request: SaveOrderResultsRequest) => {
-                      await saveOrderResultsMutation.mutateAsync({ orderId: order.id, request });
-                      for (const entry of request.items) {
-                        await submitForVerificationMutation.mutateAsync(entry.itemId);
-                      }
-                    }}
                   />
                 ))}
-                {saveOrderResultsMutation.isError && (
-                  <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                    {saveOrderResultsMutation.error instanceof Error ? saveOrderResultsMutation.error.message : 'The results could not be saved.'}
-                  </p>
-                )}
-                {saveOrderResultsMutation.isSuccess && !saveOrderResultsMutation.isPending && (
-                  <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">Results saved.</p>
-                )}
               </div>
             )}
             <div className={templateMatches.unmatched.length > 0 ? 'flex flex-col divide-y divide-border rounded-md border border-border' : 'hidden'}>
@@ -332,23 +351,43 @@ export default function LabOrderDetailPage() {
                 <div key={item.id} className="flex flex-col gap-2 px-4 py-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">{item.testName}</span>
-                    <LabStatusBadge status={item.status} />
+                    {LAB_RESULT_ENTRY_ONLY ? (
+                      <Badge variant={hasResults(item) ? 'success' : 'secondary'}>{hasResults(item) ? 'Entered' : 'Not entered'}</Badge>
+                    ) : (
+                      <LabStatusBadge status={item.status} />
+                    )}
                   </div>
-                  {item.correctionReason && (
+                  {item.correctionReason && !LAB_RESULT_ENTRY_ONLY && (
                     <p className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1.5 text-xs text-warning">
                       Sent back for correction: {item.correctionReason}
                     </p>
                   )}
-                  <ResultEntryForm
-                    item={item}
-                    isSavingDraft={saveResultDraftMutation.isPending && saveResultDraftMutation.variables?.itemId === item.id}
-                    isSubmitting={submitForVerificationMutation.isPending && submitForVerificationMutation.variables === item.id}
-                    onSaveDraft={(parameters) => saveResultDraftMutation.mutate({ itemId: item.id, request: { parameters } })}
-                    onSubmitForVerification={async (parameters) => {
-                      await saveResultDraftMutation.mutateAsync({ itemId: item.id, request: { parameters } });
-                      await submitForVerificationMutation.mutateAsync(item.id);
-                    }}
-                  />
+                  {LAB_RESULT_ENTRY_ONLY ? (
+                    <ResultEntryForm
+                      item={item}
+                      alwaysEditable={canCreate}
+                      saveLabel="Save Results"
+                      defaultParameterName={item.testName}
+                      isSavingDraft={
+                        saveOrderResultsMutation.isPending && saveOrderResultsMutation.variables?.request.items[0]?.itemId === item.id
+                      }
+                      isSubmitting={false}
+                      onSaveDraft={(parameters) =>
+                        saveOrderResultsMutation.mutate({ orderId: order.id, request: { items: [{ itemId: item.id, parameters }] } })
+                      }
+                    />
+                  ) : (
+                    <ResultEntryForm
+                      item={item}
+                      isSavingDraft={saveResultDraftMutation.isPending && saveResultDraftMutation.variables?.itemId === item.id}
+                      isSubmitting={submitForVerificationMutation.isPending && submitForVerificationMutation.variables === item.id}
+                      onSaveDraft={(parameters) => saveResultDraftMutation.mutate({ itemId: item.id, request: { parameters } })}
+                      onSubmitForVerification={async (parameters) => {
+                        await saveResultDraftMutation.mutateAsync({ itemId: item.id, request: { parameters } });
+                        await submitForVerificationMutation.mutateAsync(item.id);
+                      }}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -382,11 +421,23 @@ export default function LabOrderDetailPage() {
           <TabsContent value="report" className="mt-4">
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" className="gap-1.5" onClick={() => window.print()}>
+                <Button
+                  variant={LAB_RESULT_ENTRY_ONLY ? 'default' : 'outline'}
+                  className="gap-1.5"
+                  disabled={LAB_RESULT_ENTRY_ONLY && enteredCount === 0}
+                  onClick={() => window.print()}
+                >
                   <Printer className="h-4 w-4" />
                   Print
                 </Button>
-                {canEdit && (
+                {LAB_RESULT_ENTRY_ONLY && (
+                  <span className="text-xs text-muted-foreground">
+                    {enteredCount === 0
+                      ? 'Enter results on the Results tab to print the report.'
+                      : `Prints the ${enteredCount} test${enteredCount === 1 ? '' : 's'} with results. Edit a result and print again to update the report.`}
+                  </span>
+                )}
+                {canEdit && !LAB_RESULT_ENTRY_ONLY && (
                   <Button
                     className="gap-1.5"
                     disabled={!everyItemVerified || Boolean(order.reportGeneratedAt) || generateReportMutation.isPending}
@@ -396,7 +447,7 @@ export default function LabOrderDetailPage() {
                     {generateReportMutation.isPending ? 'Generating…' : 'Generate Report'}
                   </Button>
                 )}
-                {canEdit && (
+                {canEdit && !LAB_RESULT_ENTRY_ONLY && (
                   <Button
                     variant="success"
                     className="gap-1.5"
@@ -407,15 +458,17 @@ export default function LabOrderDetailPage() {
                     {releaseReportMutation.isPending ? 'Releasing…' : 'Release Report'}
                   </Button>
                 )}
-                {!everyItemVerified && !order.reportGeneratedAt && (
+                {!LAB_RESULT_ENTRY_ONLY && !everyItemVerified && !order.reportGeneratedAt && (
                   <span className="text-xs text-muted-foreground">Every test must be verified before a report can be generated.</span>
                 )}
                 {order.reportReleasedAt && <Badge variant="success">Released {new Date(order.reportReleasedAt).toLocaleString('en-IN')}</Badge>}
               </div>
 
               <div className="rounded-lg border border-border bg-muted/20 p-4">
-                <p className="mb-3 text-xs text-muted-foreground">Print preview (visible on the printed page only):</p>
-                <LabReportPrintTemplate order={order} />
+                <p className="mb-3 text-xs text-muted-foreground">
+                  {LAB_RESULT_ENTRY_ONLY ? 'Report preview: this is what prints.' : 'Print preview (visible on the printed page only):'}
+                </p>
+                <LabReportPrintTemplate order={order} entryOnly={LAB_RESULT_ENTRY_ONLY} patient={patient ? patientRangeContext : undefined} />
               </div>
             </div>
           </TabsContent>

@@ -99,4 +99,7 @@ public enum LabOrderItemEventType
     SubmittedForVerification,
     Verified,
     CorrectionRequested,
+
+    /// <summary>A Verified item's results replaced through result entry (ADR-207).</summary>
+    ResultsEdited,
 }

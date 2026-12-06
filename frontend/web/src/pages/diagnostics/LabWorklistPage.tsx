@@ -4,7 +4,14 @@ import { PageBanner } from '@/components/PageBanner';
 import { Card, CardContent } from '@/components/ui/card';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Pagination } from '@/features/billing';
-import { LabWorklistFilters, LabWorklistTable, useLabOrdersQuery, type LabOrderPriority, type LabOrderStatus } from '@/features/laboratory';
+import {
+  LAB_RESULT_ENTRY_ONLY,
+  LabWorklistFilters,
+  LabWorklistTable,
+  useLabOrdersQuery,
+  type LabOrderPriority,
+  type LabOrderStatus,
+} from '@/features/laboratory';
 import { defaultReportDateRange, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 
 const RESULTS_PAGE_SIZE = 20;
@@ -39,7 +46,7 @@ export default function LabWorklistPage() {
       <PageBanner
         icon={ClipboardList}
         title="Lab Worklist"
-        subtitle="Every lab order — sample collection through report release."
+        subtitle={LAB_RESULT_ENTRY_ONLY ? 'Every lab order: open one to enter its results and print the report.' : 'Every lab order — sample collection through report release.'}
         backTo="/diagnostics/lab/dashboard"
         backLabel="Back to Laboratory Workflow"
       />
