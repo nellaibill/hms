@@ -76,9 +76,9 @@ public interface ILabOrderService
 
     Task<Result<LabOrderResponse>> SaveResultDraftAsync(Guid itemId, SaveResultDraftRequest request, Guid? actorId, CancellationToken cancellationToken);
 
-    /// <summary>Result-entry-only flow (ADR-206): saves the results of several items of one
-    /// order in one go, catching each item up through collect / receive / start-processing
-    /// first. All or nothing — one refused item saves none.</summary>
+    /// <summary>Result-entry-only flow (ADR-206, ADR-207): saves the results of several items of
+    /// one order in one go; each item is complete (Verified) once saved and can be edited again.
+    /// All or nothing — one refused item saves none.</summary>
     Task<Result<LabOrderResponse>> SaveOrderResultsAsync(Guid orderId, SaveOrderResultsRequest request, Guid? actorId, CancellationToken cancellationToken);
 
     Task<Result<LabOrderResponse>> SubmitForVerificationAsync(Guid itemId, Guid? actorId, CancellationToken cancellationToken);

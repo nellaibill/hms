@@ -3,7 +3,13 @@ import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { LabDashboardSummaryCards, LabWorklistTable, useLabDashboardSummaryQuery, useLabOrdersQuery } from '@/features/laboratory';
+import {
+  LAB_RESULT_ENTRY_ONLY,
+  LabDashboardSummaryCards,
+  LabWorklistTable,
+  useLabDashboardSummaryQuery,
+  useLabOrdersQuery,
+} from '@/features/laboratory';
 
 const RECENT_ORDERS_COUNT = 10;
 
@@ -20,13 +26,18 @@ export default function LabDashboardPage() {
       <PageBanner
         icon={Microscope}
         title="Laboratory Workflow"
-        subtitle="Sample collection through result entry, verification, and report release — the day-to-day lab worklist."
+        subtitle={
+          LAB_RESULT_ENTRY_ONLY
+            ? 'Enter the results of billed lab tests and print the report.'
+            : 'Sample collection through result entry, verification, and report release — the day-to-day lab worklist.'
+        }
         backTo="/diagnostics/lab"
         backLabel="Back to Central Laboratory"
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
-        <LabDashboardSummaryCards summary={summary} isLoading={summaryPending} />
+        {/* The tiles count the full workflow's stages, which the result-entry-only flow (ADR-207) skips. */}
+        {!LAB_RESULT_ENTRY_ONLY && <LabDashboardSummaryCards summary={summary} isLoading={summaryPending} />}
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">

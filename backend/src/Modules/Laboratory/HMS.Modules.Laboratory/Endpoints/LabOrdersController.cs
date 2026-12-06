@@ -204,9 +204,9 @@ public class LabOrdersController : ControllerBase
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
-    /// <summary>Result-entry-only save (ADR-206): saves the results of several items of this
-    /// order together, catching each one up through collect / receive / start-processing
-    /// first. All or nothing — one item that can't take results saves none.</summary>
+    /// <summary>Result-entry-only save (ADR-206, ADR-207): saves the results of several items of
+    /// this order together; each item is complete once saved, and saving again edits it. All or
+    /// nothing — one item that can't take results saves none.</summary>
     [Authorize]
     [RequirePermission("diagnostics.create")]
     [HttpPut("{id:guid}/results")]

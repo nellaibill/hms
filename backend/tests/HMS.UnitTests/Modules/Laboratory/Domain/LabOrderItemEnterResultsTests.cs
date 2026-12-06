@@ -5,8 +5,8 @@ using Xunit;
 
 namespace HMS.UnitTests.Modules.Laboratory.Domain;
 
-/// <summary>ADR-206: result entry straight against a billed test, with no separate collect /
-/// receive / start-processing clicks.</summary>
+/// <summary>ADR-206 / ADR-207: results entered straight against a billed test complete it, with
+/// no separate collect / receive / process / verify clicks, and can be edited at any time.</summary>
 public class LabOrderItemEnterResultsTests
 {
     private static readonly Guid Actor = Guid.NewGuid();
@@ -22,23 +22,25 @@ public class LabOrderItemEnterResultsTests
         [new LabResultParameterSpec("SGOT (AST)", value, "U/L", "5 - 40", LabResultFlag.Normal, null)];
 
     [Fact]
-    public void EnterResults_OnAPendingCollectionItem_RunsCollectReceiveProcessAndSavesTheDraft()
+    public void EnterResults_OnAPendingCollectionItem_RunsEveryStepAndEndsVerified()
     {
         var item = BuildItem();
 
         item.EnterResults(Sgot(), LabSampleType.Serum, Actor);
 
-        item.Status.Should().Be(LabOrderItemStatus.ResultEntryInProgress);
+        item.Status.Should().Be(LabOrderItemStatus.Verified);
         item.SampleType.Should().Be(LabSampleType.Serum);
         item.CollectedBy.Should().Be(Actor);
-        item.CollectedAt.Should().NotBeNull();
+        item.VerifiedBy.Should().Be(Actor);
         item.Parameters.Should().ContainSingle(p => p.ParameterName == "SGOT (AST)" && p.ResultValue == "32");
         item.Events.Select(e => e.EventType).Should().Equal(
             LabOrderItemEventType.Created,
             LabOrderItemEventType.SampleCollected,
             LabOrderItemEventType.SampleReceived,
             LabOrderItemEventType.ProcessingStarted,
-            LabOrderItemEventType.ResultDraftSaved);
+            LabOrderItemEventType.ResultDraftSaved,
+            LabOrderItemEventType.SubmittedForVerification,
+            LabOrderItemEventType.Verified);
     }
 
     [Fact]
@@ -59,48 +61,64 @@ public class LabOrderItemEnterResultsTests
 
         item.EnterResults(Sgot(), LabSampleType.Serum, Actor);
 
-        item.Status.Should().Be(LabOrderItemStatus.ResultEntryInProgress);
+        item.Status.Should().Be(LabOrderItemStatus.Verified);
         item.SampleType.Should().Be(LabSampleType.Blood);
         item.Events.Count(e => e.EventType == LabOrderItemEventType.SampleCollected).Should().Be(1);
     }
 
     [Fact]
-    public void EnterResults_Again_ReplacesTheSavedValuesWithoutRepeatingTheCatchUpSteps()
+    public void EnterResults_OnAVerifiedItem_ReplacesTheValuesAndRecordsAnEdit()
     {
         var item = BuildItem();
         item.EnterResults(Sgot("32"), LabSampleType.Serum, Actor);
+        var eventsBefore = item.Events.Count;
 
         item.EnterResults(Sgot("48"), LabSampleType.Serum, Actor);
 
+        item.Status.Should().Be(LabOrderItemStatus.Verified);
         item.Parameters.Should().ContainSingle().Which.ResultValue.Should().Be("48");
-        item.Events.Count(e => e.EventType == LabOrderItemEventType.SampleCollected).Should().Be(1);
-        item.Events.Count(e => e.EventType == LabOrderItemEventType.ResultDraftSaved).Should().Be(2);
+        item.Events.Should().HaveCount(eventsBefore + 1);
+        item.Events.Last().EventType.Should().Be(LabOrderItemEventType.ResultsEdited);
     }
 
     [Fact]
-    public void EnterResults_OnAnItemAwaitingVerification_IsRefused()
+    public void EnterResults_OnAnItemAwaitingVerification_ReplacesTheSubmittedValuesAndVerifies()
     {
         var item = BuildItem();
-        item.EnterResults(Sgot(), LabSampleType.Serum, Actor);
+        item.CollectSample(LabSampleType.Serum, null, null, null, Actor);
+        item.ReceiveSample(Actor);
+        item.StartProcessing(Actor);
+        item.SaveResultDraft(Sgot("32"), Actor);
         item.SubmitForVerification(Actor);
 
-        var act = () => item.EnterResults(Sgot("50"), LabSampleType.Serum, Actor);
+        item.EnterResults(Sgot("50"), LabSampleType.Serum, Actor);
 
-        act.Should().Throw<InvalidOperationException>();
-        item.Status.Should().Be(LabOrderItemStatus.PendingVerification);
-        item.Parameters.Should().ContainSingle().Which.ResultValue.Should().Be("32");
+        item.Status.Should().Be(LabOrderItemStatus.Verified);
+        item.Parameters.Should().ContainSingle().Which.ResultValue.Should().Be("50");
     }
 
     [Fact]
-    public void EnterResults_OnARejectedSample_IsRefused()
+    public void EnterResults_OnARejectedSample_PutsItBackForRecollectionThenCompletesIt()
     {
         var item = BuildItem();
         item.CollectSample(LabSampleType.Blood, null, null, null, Actor);
         item.RejectSample(LabSampleRejectionReason.InsufficientSample, null, Actor);
 
-        var act = () => item.EnterResults(Sgot(), LabSampleType.Serum, Actor);
+        item.EnterResults(Sgot(), LabSampleType.Serum, Actor);
+
+        item.Status.Should().Be(LabOrderItemStatus.Verified);
+        item.RejectionReason.Should().BeNull();
+        item.Events.Should().Contain(e => e.EventType == LabOrderItemEventType.RecollectionRequested);
+    }
+
+    [Fact]
+    public void EnterResults_WithNoLines_IsRefusedBeforeVerification()
+    {
+        var item = BuildItem();
+
+        var act = () => item.EnterResults([], LabSampleType.Serum, Actor);
 
         act.Should().Throw<InvalidOperationException>();
-        item.Status.Should().Be(LabOrderItemStatus.Rejected);
+        item.Status.Should().NotBe(LabOrderItemStatus.Verified);
     }
 }

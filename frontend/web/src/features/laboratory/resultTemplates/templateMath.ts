@@ -9,6 +9,16 @@ export function fixedRange(low: number, high: number, decimals: number): Resolve
   return { low, high, text: rangeText(low, high, decimals) };
 }
 
+/** A typed "low - high" range ("12.0 - 15.0", "5–40") as numbers, or null for anything else
+ * ("Up to 5", "Nil", "M 40 - 129; F 35 - 104"). */
+export function parseRangeText(text: string | null | undefined): ResolvedRange | null {
+  const match = /^\s*(\d*\.?\d+)\s*[-–]\s*(\d*\.?\d+)\s*$/.exec(text ?? '');
+  if (!match) return null;
+  const low = Number(match[1]);
+  const high = Number(match[2]);
+  return low <= high ? { low, high, text: (text ?? '').trim() } : null;
+}
+
 /** A typed result as a number, or null when it isn't one ("Nil", "", "12a"). */
 export function parseResult(value: string): number | null {
   const trimmed = value.trim();

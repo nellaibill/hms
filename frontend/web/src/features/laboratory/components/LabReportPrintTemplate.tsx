@@ -3,12 +3,50 @@ import { useBrandLogo } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { humanize } from '@/features/patients/humanize';
-import type { LabOrder } from '../types';
+import { hasResults, isLabResultItem } from '../resultEntryMode';
+import { matchResultTemplates } from '../resultTemplates';
+import type { LabOrder, LabResultParameter } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 
 interface LabReportPrintTemplateProps {
   order: LabOrder;
+  /** Result-entry-only flow (ADR-207): print only the lab tests that have results, a template's
+   * tests (e.g. LFT) as one section, and no "verified" footer. */
+  entryOnly?: boolean;
+  /** Printed under the patient's name when known. */
+  patient?: { ageYears: number | null; gender: string | null };
+}
+
+interface ReportSection {
+  key: string;
+  title: string;
+  sampleType?: string | null;
+  parameters: LabResultParameter[];
+}
+
+/** The sections to print: every item on its own (the full workflow), or, in the result-entry-only
+ * flow, only lab items with results, a template's items merged in template line order. */
+function reportSections(order: LabOrder, entryOnly: boolean): ReportSection[] {
+  if (!entryOnly) {
+    return order.items.map((item) => ({ key: item.id, title: item.testName, sampleType: item.sampleType, parameters: item.parameters }));
+  }
+
+  const { matches, unmatched } = matchResultTemplates(order.items.filter((item) => isLabResultItem(item) && hasResults(item)));
+  const templateSections = matches.map(({ template, entries }) => ({
+    key: template.code,
+    title: template.title,
+    sampleType: template.sampleType,
+    parameters: entries.flatMap(({ item, member }) => {
+      const position = (name: string) => {
+        const index = member.rows.findIndex((row) => row.label === name);
+        return index === -1 ? member.rows.length : index;
+      };
+      return [...item.parameters].sort((a, b) => position(a.parameterName) - position(b.parameterName));
+    }),
+  }));
+  const otherSections = unmatched.map((item) => ({ key: item.id, title: item.testName, sampleType: item.sampleType, parameters: item.parameters }));
+  return [...templateSections, ...otherSections];
 }
 
 /**
@@ -17,7 +55,7 @@ interface LabReportPrintTemplateProps {
  * with its own fixed black/white/serif layout independent of the app's on-screen theme. No PDF
  * library — browser print only, per this repo's established convention.
  */
-export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
+export function LabReportPrintTemplate({ order, entryOnly = false, patient }: LabReportPrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
   const appTitle = brandingConfig?.appTitle ?? branding.systemName;
@@ -25,7 +63,11 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
   const printLogo = useBrandLogo('print');
 
   return (
-    <div className="print-target hidden bg-white p-10 text-black print:block" style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}>
+    // Result-entry-only flow: also shown on screen, as the Report tab's preview of what prints.
+    <div
+      className={entryOnly ? 'print-target bg-white p-10 text-black' : 'print-target hidden bg-white p-10 text-black print:block'}
+      style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
+    >
       <PrintPageStyle document="labReport" />
       <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
         <img src={printLogo.url} alt={hospitalName} className="max-w-full" style={{ width: printLogo.display.width, height: printLogo.display.height, objectFit: printLogo.display.fit }} />
@@ -39,6 +81,11 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Patient</span>
           <span className="text-base font-semibold">{order.patientName}</span>
           <span className="text-sm text-gray-700">UHID: {order.patientUhid}</span>
+          {patient && (patient.ageYears !== null || patient.gender) && (
+            <span className="text-sm text-gray-700">
+              Age / Sex: {patient.ageYears !== null ? `${patient.ageYears} Yrs` : '—'} / {patient.gender ?? '—'}
+            </span>
+          )}
           {order.source && <span className="text-sm text-gray-700">Source: {order.source}</span>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1 text-right">
@@ -56,13 +103,15 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
       </div>
 
       <div className="mt-8 flex flex-col gap-6">
-        {order.items.map((item) => (
-          <div key={item.id} className="flex flex-col gap-2">
+        {reportSections(order, entryOnly).map((section) => (
+          <div key={section.key} className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between border-b border-black pb-1">
-              <span className="text-base font-bold">{item.testName}</span>
-              {item.sampleType && <span className="text-xs text-gray-600">Sample: {item.sampleType}</span>}
+              <span className="text-base font-bold">{section.title}</span>
+              {section.sampleType && !(entryOnly && section.sampleType === 'Other') && (
+                <span className="text-xs text-gray-600">Sample: {section.sampleType}</span>
+              )}
             </div>
-            {item.parameters.length === 0 ? (
+            {section.parameters.length === 0 ? (
               <p className="text-sm text-gray-600">No result parameters recorded.</p>
             ) : (
               <table className="w-full border-collapse text-sm">
@@ -76,7 +125,7 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {item.parameters.map((parameter) => (
+                  {section.parameters.map((parameter) => (
                     <tr key={parameter.id} className="border-b border-gray-300">
                       <td className="py-1.5 pr-2">{parameter.parameterName}</td>
                       <td className="py-1.5 pr-2 font-semibold">{parameter.resultValue}</td>
@@ -93,7 +142,7 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
       </div>
 
       <div className="mt-10 flex items-end justify-between border-t border-gray-300 pt-3 text-xs text-gray-600">
-        <span>Every result verified prior to report generation.</span>
+        <span>{entryOnly ? '' : 'Every result verified prior to report generation.'}</span>
         <span>Printed {serverNow().toLocaleString('en-IN')}</span>
       </div>
       <p className="mt-6 text-center text-sm italic text-gray-700">This report is generated electronically and is valid without a signature.</p>

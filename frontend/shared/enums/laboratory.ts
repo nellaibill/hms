@@ -74,5 +74,6 @@ export const LAB_ORDER_ITEM_EVENT_TYPES = [
   'SubmittedForVerification',
   'Verified',
   'CorrectionRequested',
+  'ResultsEdited',
 ] as const;
 export type LabOrderItemEventType = (typeof LAB_ORDER_ITEM_EVENT_TYPES)[number];

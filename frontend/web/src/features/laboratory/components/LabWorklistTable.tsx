@@ -2,8 +2,20 @@ import { PackageSearch } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LAB_RESULT_ENTRY_ONLY, hasResults, isLabResultItem } from '../resultEntryMode';
 import type { LabOrder } from '../types';
 import { LabStatusBadge } from './LabStatusBadge';
+
+/** Result-entry-only flow (ADR-207): how many of the order's lab tests have results. */
+function EnteredBadge({ order }: { order: LabOrder }) {
+  const labItems = order.items.filter(isLabResultItem);
+  const entered = labItems.filter(hasResults).length;
+  return (
+    <Badge variant={entered === labItems.length && entered > 0 ? 'success' : 'secondary'}>
+      {entered} of {labItems.length} entered
+    </Badge>
+  );
+}
 import { PatientNameLink } from '@/components/PatientNameLink';
 
 interface LabWorklistTableProps {
@@ -27,7 +39,7 @@ export function LabWorklistTable({ orders }: LabWorklistTableProps) {
             <th className="px-4 py-2.5">Tests</th>
             <th className="px-4 py-2.5">Source</th>
             <th className="px-4 py-2.5">Priority</th>
-            <th className="px-4 py-2.5">Status</th>
+            <th className="px-4 py-2.5">{LAB_RESULT_ENTRY_ONLY ? 'Results' : 'Status'}</th>
             <th className="px-4 py-2.5">Created</th>
             <th className="px-4 py-2.5 text-right">Actions</th>
           </tr>
@@ -74,7 +86,7 @@ export function LabWorklistTable({ orders }: LabWorklistTableProps) {
                   </Badge>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">
-                  <LabStatusBadge status={order.overallStatus} />
+                  {LAB_RESULT_ENTRY_ONLY ? <EnteredBadge order={order} /> : <LabStatusBadge status={order.overallStatus} />}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted-foreground">
                   {new Date(order.createdAt).toLocaleString('en-IN')}

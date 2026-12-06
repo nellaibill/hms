@@ -11,8 +11,8 @@ using Xunit;
 
 namespace HMS.UnitTests.Modules.Laboratory.Application;
 
-/// <summary>ADR-206: one save for every line of a template form (e.g. all of a Liver Function
-/// Test's items), all or nothing.</summary>
+/// <summary>ADR-206 / ADR-207: one save for every line of a result form (e.g. all of a Liver
+/// Function Test's items), all or nothing; saved items are complete.</summary>
 public class LabOrderServiceSaveOrderResultsTests
 {
     private readonly ILabOrderRepository _repository = Substitute.For<ILabOrderRepository>();
@@ -60,7 +60,8 @@ public class LabOrderServiceSaveOrderResultsTests
             CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.Items.Should().OnlyContain(i => i.Status == LabOrderItemStatus.ResultEntryInProgress);
+        result.Value!.Items.Should().OnlyContain(i => i.Status == LabOrderItemStatus.Verified);
+        result.Value.OverallStatus.Should().Be(LabOrderStatus.Verified);
         sgot.Parameters.Single().ResultValue.Should().Be("32");
         sgpt.Parameters.Single().ResultValue.Should().Be("28");
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
@@ -110,23 +111,37 @@ public class LabOrderServiceSaveOrderResultsTests
     }
 
     [Fact]
-    public async Task SaveOrderResultsAsync_WhenOneItemCannotTakeResults_SavesNothing()
+    public async Task SaveOrderResultsAsync_WhenOneItemCannotBeCompleted_SavesNothing()
     {
         var order = BuildLftOrder();
         _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
         var sgot = order.Items.Single(i => i.TestName == "S G O T");
         var sgpt = order.Items.Single(i => i.TestName == "S G P T");
-        sgpt.CollectSample(LabSampleType.Serum, null, null, null, null);
-        sgpt.RejectSample(LabSampleRejectionReason.HemolyzedSample, null, null);
 
+        // No result lines (the validator stops this at the endpoint; the domain refuses it too).
         var result = await _sut.SaveOrderResultsAsync(
             order.Id,
-            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), Entry(sgpt.Id, "SGPT (ALT)", "28")] },
+            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), new SaveItemResultsRequest { ItemId = sgpt.Id }] },
             null,
             CancellationToken.None);
 
         result.ErrorCode.Should().Be(LaboratoryErrorCodes.InvalidStatusTransition);
         await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_OnAlreadyEnteredItems_EditsThem()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        await _sut.SaveOrderResultsAsync(order.Id, new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32")] }, null, CancellationToken.None);
+
+        var result = await _sut.SaveOrderResultsAsync(order.Id, new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "45")] }, null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        sgot.Status.Should().Be(LabOrderItemStatus.Verified);
+        sgot.Parameters.Single().ResultValue.Should().Be("45");
     }
 
     [Fact]

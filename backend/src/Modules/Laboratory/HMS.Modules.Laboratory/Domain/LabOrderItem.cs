@@ -229,11 +229,7 @@ internal class LabOrderItem : Entity
             throw new InvalidOperationException($"Cannot save result parameters while the item is '{Status}'.");
         }
 
-        _parameters.Clear();
-        foreach (var spec in parameters)
-        {
-            _parameters.Add(LabResultParameter.Create(Id, spec.ParameterName, spec.ResultValue, spec.Unit, spec.ReferenceRange, spec.Flag, spec.Remarks, actorId));
-        }
+        ReplaceParameters(parameters, actorId);
 
         Status = LabOrderItemStatus.ResultEntryInProgress;
 
@@ -241,16 +237,29 @@ internal class LabOrderItem : Entity
         _events.Add(LabOrderItemEvent.Create(Id, LabOrderItemEventType.ResultDraftSaved, actorId, null));
     }
 
-    /// <summary>Result-entry-only flow (ADR-206): the lab enters results straight against what
-    /// was billed, with no separate collect / receive / start-processing clicks. Any of those
-    /// steps the item has not been through yet is run here through the same methods the full
-    /// workflow uses, so the item's status, timestamps and event history read exactly as if
-    /// each step had been clicked, then the parameters are saved as a draft. Items that are
-    /// Rejected, RecollectionRequired, PendingVerification or Verified are refused by those
-    /// methods' own guards — this never moves an item backwards or past verification.</summary>
+    /// <summary>Result-entry-only flow (ADR-206, ADR-207): the lab enters results straight
+    /// against what was billed and the test is complete — no separate collect / receive /
+    /// process / verify clicks. Whatever the item's status, the steps it hasn't been through are
+    /// run here through the same methods the full workflow uses (a rejected sample is put back
+    /// for recollection first), so its status, timestamps and event history read as if each step
+    /// was clicked by the person entering the results; it ends Verified. A Verified item can be
+    /// entered again at any time: its results are replaced and a ResultsEdited event recorded.</summary>
     public void EnterResults(IReadOnlyList<LabResultParameterSpec> parameters, LabSampleType? sampleType, Guid? actorId)
     {
-        if (Status == LabOrderItemStatus.PendingCollection)
+        if (Status == LabOrderItemStatus.Verified)
+        {
+            ReplaceParameters(parameters, actorId);
+            MarkUpdated(actorId);
+            _events.Add(LabOrderItemEvent.Create(Id, LabOrderItemEventType.ResultsEdited, actorId, null));
+            return;
+        }
+
+        if (Status == LabOrderItemStatus.Rejected)
+        {
+            RequestRecollection(actorId);
+        }
+
+        if (Status is LabOrderItemStatus.PendingCollection or LabOrderItemStatus.RecollectionRequired)
         {
             CollectSample(sampleType ?? SampleType ?? LabSampleType.Other, null, null, "Recorded at result entry", actorId);
         }
@@ -265,7 +274,30 @@ internal class LabOrderItem : Entity
             StartProcessing(actorId);
         }
 
-        SaveResultDraft(parameters, actorId);
+        if (Status == LabOrderItemStatus.PendingVerification)
+        {
+            // Submitted under the full workflow and not yet verified: the new values replace the
+            // submitted ones before the item is verified.
+            ReplaceParameters(parameters, actorId);
+            MarkUpdated(actorId);
+            _events.Add(LabOrderItemEvent.Create(Id, LabOrderItemEventType.ResultDraftSaved, actorId, null));
+        }
+        else
+        {
+            SaveResultDraft(parameters, actorId);
+            SubmitForVerification(actorId);
+        }
+
+        Verify(actorId);
+    }
+
+    private void ReplaceParameters(IReadOnlyList<LabResultParameterSpec> parameters, Guid? actorId)
+    {
+        _parameters.Clear();
+        foreach (var spec in parameters)
+        {
+            _parameters.Add(LabResultParameter.Create(Id, spec.ParameterName, spec.ResultValue, spec.Unit, spec.ReferenceRange, spec.Flag, spec.Remarks, actorId));
+        }
     }
 
     /// <summary>Valid only from ResultEntryInProgress; requires at least one saved parameter.</summary>

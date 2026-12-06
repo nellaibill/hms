@@ -6,18 +6,6 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { flagFor, formatResult, parseResult, type PatientRangeContext, type ResultRowSpec, type TemplateMatch } from '../resultTemplates';
 import type { LabOrderItem, LabResultFlag, SaveOrderResultsRequest } from '../types';
-import { LabStatusBadge } from './LabStatusBadge';
-
-/** Every status an item can take results from in the result-entry-only flow (ADR-206): the
- * backend runs any collect / receive / start-processing step the item has not been through. */
-const ENTERABLE_STATUSES: LabOrderItem['status'][] = [
-  'PendingCollection',
-  'Collected',
-  'Received',
-  'Processing',
-  'ResultEntryInProgress',
-  'CorrectionRequired',
-];
 
 interface FormRow {
   spec: ResultRowSpec;
@@ -28,11 +16,11 @@ interface FormRow {
 interface TemplateResultEntryFormProps {
   match: TemplateMatch;
   patient: PatientRangeContext;
+  /** Results can be entered, and edited again, whatever the tests' status (ADR-207): the save
+   * runs whatever steps a test hasn't been through. */
   canEnter: boolean;
   isSaving: boolean;
-  isSubmitting: boolean;
   onSave: (request: SaveOrderResultsRequest) => void;
-  onSaveAndSubmit: (request: SaveOrderResultsRequest) => void;
 }
 
 function savedValue(item: LabOrderItem, label: string): string {
@@ -52,13 +40,13 @@ function flagLetter(flag: LabResultFlag | null): string {
  * range. Lines are saved against the billed item they belong to — the order and its items are
  * the same ones the existing per-test form uses.
  */
-export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, isSubmitting, onSave, onSaveAndSubmit }: TemplateResultEntryFormProps) {
+export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, onSave }: TemplateResultEntryFormProps) {
   const { template, entries } = match;
 
   const rows: FormRow[] = useMemo(
     () =>
       entries.flatMap(({ item, member }) =>
-        member.rows.map((spec) => ({ spec, item, editable: canEnter && ENTERABLE_STATUSES.includes(item.status) })),
+        member.rows.map((spec) => ({ spec, item, editable: canEnter })),
       ),
     [entries, canEnter],
   );
@@ -119,8 +107,7 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, is
   }
 
   const request = buildRequest();
-  const busy = isSaving || isSubmitting;
-  const canSave = editableRows.length > 0 && request.items.length > 0 && notANumber.length === 0 && !busy;
+  const canSave = editableRows.length > 0 && request.items.length > 0 && notANumber.length === 0 && !isSaving;
   const allRanges = patient.ageYears !== null && patient.gender !== null;
 
   return (
@@ -156,7 +143,9 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, is
                   <td colSpan={5} className="px-3 py-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-muted-foreground">Billed: {item.testName}</span>
-                      <LabStatusBadge status={item.status} />
+                      <Badge variant={item.parameters.length > 0 ? 'success' : 'secondary'}>
+                        {item.parameters.length > 0 ? 'Entered' : 'Not entered'}
+                      </Badge>
                     </div>
                   </td>
                 </tr>
@@ -220,19 +209,14 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, is
         </p>
       )}
 
-      {editableRows.length > 0 ? (
+      {canEnter ? (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={!canSave} onClick={() => onSave(request)}>
-            {isSaving && !isSubmitting ? 'Saving…' : 'Save Results'}
-          </Button>
-          <Button type="button" size="sm" disabled={!canSave} onClick={() => onSaveAndSubmit(request)}>
-            {isSubmitting ? 'Submitting…' : 'Save & Submit for Verification'}
+          <Button type="button" size="sm" disabled={!canSave} onClick={() => onSave(request)}>
+            {isSaving ? 'Saving…' : 'Save Results'}
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          {canEnter ? 'These results are past entry (awaiting verification or verified).' : 'You can view these results but not enter them.'}
-        </p>
+        <p className="text-xs text-muted-foreground">You can view these results but not enter them.</p>
       )}
     </div>
   );
