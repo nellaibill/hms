@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export type OpdTabName = 'Patient List' | 'Consultation List' | 'Investigations List' | 'Procedures List' | 'Admissions List';
+export type OpdTabName = 'Patient List' | 'Consultant List' | 'Investigations List' | 'Procedures List' | 'Admissions List';
 
 /** The OPD work-list at /clinical/opd — filter bar plus five list tabs. */
 export class OpdPage {

@@ -1,5 +1,5 @@
 /** A subset of Consultant/OpdConsultationSummaryItem carrying just the availability fields —
- * shared by the Masters Consultant list (row subtitle) and the OPD Consultation List tab
+ * shared by the Masters Consultant list (row subtitle) and the OPD Consultant List tab
  * (Availability column), so both render this identically. */
 export interface ConsultantAvailability {
   availableDays: string[];
