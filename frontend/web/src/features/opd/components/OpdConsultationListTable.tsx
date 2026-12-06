@@ -14,7 +14,7 @@ interface OpdConsultationListTableProps {
   onViewPatients: (consultantId: string) => void;
 }
 
-/** OPD Consultation List tab — one row per consultant with any OPD activity in the selected
+/** OPD Consultant List tab — one row per consultant with any OPD activity in the selected
  * date range, aggregated by HMS.Modules.Patients.Contracts.OpdConsultationSummaryItem. Not
  * paginated (the backend returns a plain list); this endpoint only filters on from/to/
  * departmentId/consultantId — the shared filter bar's Status/Search fields don't apply here. */

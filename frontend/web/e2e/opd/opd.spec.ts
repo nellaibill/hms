@@ -23,7 +23,7 @@ test.describe('OPD work-list', () => {
     await expect(opd.refreshButton).toBeVisible();
     await expect(opd.exportButton).toBeVisible();
 
-    for (const name of ['Patient List', 'Consultation List', 'Investigations List', 'Procedures List', 'Admissions List'] as const) {
+    for (const name of ['Patient List', 'Consultant List', 'Investigations List', 'Procedures List', 'Admissions List'] as const) {
       await expect(opd.tab(name)).toBeVisible();
     }
     await expect(opd.tab('Patient List')).toHaveAttribute('aria-selected', 'true');
@@ -78,7 +78,7 @@ test.describe('OPD work-list', () => {
   });
 
   test('switches between the five list tabs', async () => {
-    await opd.openTab('Consultation List');
+    await opd.openTab('Consultant List');
     await expect(opd.panel.getByRole('columnheader', { name: 'Consultant' }).or(opd.panel.getByText(/^No .* found$/))).toBeVisible();
 
     await opd.openTab('Investigations List');
@@ -131,8 +131,8 @@ test.describe('OPD consultation — end to end', () => {
       await expect(row.getByRole('button', { name: 'Consult' })).toBeVisible();
     });
 
-    await test.step('the consultant\'s queue in the Consultation List counts the patient', async () => {
-      await opd.openTab('Consultation List');
+    await test.step('the consultant\'s queue in the Consultant List counts the patient', async () => {
+      await opd.openTab('Consultant List');
       const consultantRow = opd.rows.filter({ hasText: patient.consultant });
       await expect(consultantRow).toHaveCount(1);
       // Total Patients / Waiting columns are at least 1 now.
