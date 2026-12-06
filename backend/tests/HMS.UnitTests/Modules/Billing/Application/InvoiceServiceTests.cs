@@ -69,6 +69,9 @@ public class InvoiceServiceTests
         _numberGenerator.NextInvoiceNumberAsync(Arg.Any<CancellationToken>()).Returns("INV-2026-000001");
         _patientVisitService.GetByIdAsync(_patientId, _visitId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitId = _visitId, PatientId = _patientId, VisitType = VisitType.OP }));
+        // ADR-204: by default the bill stays on the visit it was sent for (its doctors already on it).
+        _patientVisitService.EnsureCounterConsultationsAsync(default, default, default!, default, default)
+            .ReturnsForAnyArgs(ci => Result<Guid>.Success(ci.ArgAt<Guid?>(1) ?? ci.ArgAt<Guid>(0)));
     }
 
     private CreateInvoiceRequest ValidRequest() => new()
@@ -82,6 +85,84 @@ public class InvoiceServiceTests
             new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, DepartmentId = "cardiology", ConsultantId = "dr-revathi", Quantity = 1, UnitPrice = 720m },
         ],
     };
+
+    /// <summary>A consultation as OPD Billing Entry sends it: real consultant and department ids.</summary>
+    private CreateInvoiceRequest CounterConsultation(Guid visitId, Guid consultantId, Guid departmentId) => ValidRequest() with
+    {
+        VisitId = visitId,
+        Items =
+        [
+            new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, DepartmentId = departmentId.ToString(), ConsultantId = consultantId.ToString(), Quantity = 1, UnitPrice = 300m },
+        ],
+    };
+
+    // ADR-204: a patient picked in OPD Billing Entry with no visit got a consultation bill with no
+    // visit, so its paid fee got no token, no OP No and no place in the doctor's OPD list.
+    [Fact]
+    public async Task CreateAsync_ForAConsultationWithNoVisit_BillsItOnTheVisitPatientsRecords()
+    {
+        var consultantId = Guid.NewGuid();
+        var departmentId = Guid.NewGuid();
+        var recordedVisitId = Guid.NewGuid();
+        _patientVisitService.EnsureCounterConsultationsAsync(_patientId, Arg.Is<Guid?>(v => v == null), Arg.Any<IReadOnlyList<VisitConsultationRequest>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<Guid>.Success(recordedVisitId));
+        Invoice? saved = null;
+        await _repository.AddAsync(Arg.Do<Invoice>(i => saved = i), Arg.Any<CancellationToken>());
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, consultantId, departmentId), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        saved!.VisitId.Should().Be(recordedVisitId);
+        saved.EncounterType.Should().Be(VisitType.OP);
+        await _patientVisitService.Received(1).EnsureCounterConsultationsAsync(
+            _patientId,
+            Arg.Is<Guid?>(v => v == null),
+            Arg.Is<IReadOnlyList<VisitConsultationRequest>>(c => c.Count == 1 && c[0].ConsultantId == consultantId && c[0].DepartmentId == departmentId),
+            Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForAConsultationOnAVisit_LetsPatientsPutTheDoctorOnThatVisit()
+    {
+        var consultantId = Guid.NewGuid();
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, consultantId, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.VisitId.Should().Be(_visitId);
+        await _patientVisitService.Received(1).EnsureCounterConsultationsAsync(
+            _patientId, _visitId, Arg.Is<IReadOnlyList<VisitConsultationRequest>>(c => c.Single().ConsultantId == consultantId), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheVisitCantBeRecorded_RefusesTheBill()
+    {
+        _patientVisitService.EnsureCounterConsultationsAsync(default, default, default!, default, default)
+            .ReturnsForAnyArgs(Result<Guid>.Failure("PATIENT_DATA_VERIFICATION_REQUIRED", "Edit and save the patient's details first."));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, Guid.NewGuid(), Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("PATIENT_DATA_VERIFICATION_REQUIRED");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithNoConsultation_LeavesTheVisitAlone()
+    {
+        var request = ValidRequest() with
+        {
+            VisitId = _patientId,
+            Items = [new CreateInvoiceLineItemRequest { BillingType = BillingType.Injection, ConsultantId = Guid.NewGuid().ToString(), DepartmentId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 150m }],
+        };
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.VisitId.Should().Be(_patientId);
+        await _patientVisitService.DidNotReceiveWithAnyArgs().EnsureCounterConsultationsAsync(default, default, default!, default, default);
+    }
 
     [Fact]
     public async Task CreateAsync_WithValidRequest_SavesInvoiceAndReturnsSuccess()

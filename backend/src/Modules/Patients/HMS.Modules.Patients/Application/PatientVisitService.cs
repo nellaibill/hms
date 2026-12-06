@@ -77,39 +77,10 @@ internal class PatientVisitService : IPatientVisitService
             }
         }
 
-        foreach (var line in request.Consultations)
+        var consultationsCheck = await ValidateConsultationsAsync(request.Consultations, cancellationToken);
+        if (!consultationsCheck.IsSuccess)
         {
-            var department = await _departmentService.GetByIdAsync(line.DepartmentId, cancellationToken);
-            if (!department.IsSuccess)
-            {
-                return Result<PatientVisitResponse>.Failure(PatientErrorCodes.InvalidDepartment, $"Department '{line.DepartmentId}' was not found.");
-            }
-
-            var consultant = await _consultantService.GetByIdAsync(line.ConsultantId, cancellationToken);
-            if (!consultant.IsSuccess)
-            {
-                return Result<PatientVisitResponse>.Failure(PatientErrorCodes.InvalidConsultant, $"Consultant '{line.ConsultantId}' was not found.");
-            }
-
-            if (line.ConsultationTypeId.HasValue)
-            {
-                var consultationType = await _consultationTypeService.GetByIdAsync(line.ConsultationTypeId.Value, cancellationToken);
-                if (!consultationType.IsSuccess)
-                {
-                    return Result<PatientVisitResponse>.Failure(PatientErrorCodes.InvalidConsultationType, $"Consultation type '{line.ConsultationTypeId}' was not found.");
-                }
-
-                // The consultant's own Consultation Types (Masters → Consultant Edit) are the one
-                // source of truth for which types can be booked with them — the same rule the
-                // Registration, Add Visit and Billing pickers apply, enforced here so no page (or
-                // direct API call) can record a type the doctor doesn't offer.
-                if (!consultant.Value!.ConsultationTypeCharges.Any(c => c.ConsultationTypeId == line.ConsultationTypeId.Value))
-                {
-                    return Result<PatientVisitResponse>.Failure(
-                        PatientErrorCodes.ConsultationTypeNotOffered,
-                        $"{consultant.Value.Name} does not offer '{consultationType.Value!.Name}'. Pick one of the consultant's consultation types (Masters → Consultants).");
-                }
-            }
+            return Result<PatientVisitResponse>.Failure(consultationsCheck.ErrorCode!, consultationsCheck.Error!);
         }
 
         // Only an Emergency visit is numbered as it is recorded — its care and MLC paperwork can't
@@ -427,5 +398,177 @@ internal class PatientVisitService : IPatientVisitService
         var (items, totalCount) = await _repository.GetPagedAsync(query, cancellationToken);
         var mapped = items.Select(v => v.ToResponse()).ToList();
         return new PagedResult<PatientVisitResponse>(mapped, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<Result<Guid>> EnsureCounterConsultationsAsync(
+        Guid patientId,
+        Guid? visitId,
+        IReadOnlyList<VisitConsultationRequest> consultations,
+        Guid? actorId,
+        CancellationToken cancellationToken)
+    {
+        var wanted = consultations.DistinctBy(c => c.ConsultantId).ToList();
+        if (visitId is { } id)
+        {
+            var existing = await _repository.GetByIdAsync(id, cancellationToken);
+            if (existing is null || existing.PatientId != patientId)
+            {
+                return Result<Guid>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{id}' was not found for this patient.");
+            }
+
+            if (existing.VisitType != VisitType.OP)
+            {
+                return Result<Guid>.Success(id);
+            }
+
+            // A current visit takes the bill; one from an earlier day doesn't, even with the same
+            // doctor on it (below): a returning patient's consultation is today's, with today's
+            // token, not the old visit's. Its doctors' appointment days say which it is; a visit
+            // with no doctor yet goes by the day it was recorded.
+            var today = HospitalTimeZone.Today;
+            var liveLines = existing.Consultations.Where(c => c.Status != OpdConsultationStatus.Cancelled).ToList();
+            var bookedAhead = liveLines.Where(c => HospitalTimeZone.DateAt(c.AppointmentTime) > today).Select(c => (DateTime?)c.AppointmentTime).Min();
+            var isCurrent = liveLines.Count > 0
+                ? liveLines.Any(c => HospitalTimeZone.DateAt(c.AppointmentTime) >= today)
+                : HospitalTimeZone.DateAt(existing.CreatedAt) == today;
+            if (isCurrent)
+            {
+                var missing = wanted.Where(c => !HasLiveLineFor(existing, c.ConsultantId)).ToList();
+                if (missing.Count == 0)
+                {
+                    return Result<Guid>.Success(id);
+                }
+
+                var check = await ValidateConsultationsAsync(missing, cancellationToken);
+                if (!check.IsSuccess)
+                {
+                    return Result<Guid>.Failure(check.ErrorCode!, check.Error!);
+                }
+
+                // Today's visit: the doctor is seen from now. A visit booked for a later day: on
+                // that day, so the token joins that day's queue (ADR-199).
+                var appointment = bookedAhead ?? DateTime.UtcNow;
+                var added = new List<Guid>();
+                var visit = await _repository.LockAndUpdateAsync(
+                    id,
+                    locked =>
+                    {
+                        foreach (var line in missing.Where(line => !HasLiveLineFor(locked, line.ConsultantId)))
+                        {
+                            locked.AddConsultation(PatientVisitConsultation.Create(locked.Id, line.DepartmentId, line.ConsultantId, line.ConsultationTypeId, appointment), actorId);
+                            added.Add(line.ConsultantId);
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                    cancellationToken);
+                if (visit is null)
+                {
+                    return Result<Guid>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{id}' was not found for this patient.");
+                }
+
+                if (added.Count > 0)
+                {
+                    await LogCounterConsultationsAsync(visit, added, recorded: false, actorId, cancellationToken);
+                }
+
+                return Result<Guid>.Success(id);
+            }
+        }
+
+        // No visit, or an OP visit from an earlier day: the consultation is today's, so it gets
+        // today's visit, recorded as Add Visit records one.
+        var created = await CreateAsync(
+            patientId,
+            new CreatePatientVisitRequest { VisitType = VisitType.OP, Consultations = wanted.Select(c => c with { AppointmentTime = null }).ToList() },
+            actorId,
+            cancellationToken);
+        if (!created.IsSuccess)
+        {
+            return Result<Guid>.Failure(created.ErrorCode!, created.Error!);
+        }
+
+        var newVisit = await _repository.GetByIdAsync(created.Value!.VisitId, cancellationToken);
+        if (newVisit is not null)
+        {
+            await LogCounterConsultationsAsync(newVisit, wanted.Select(c => c.ConsultantId).ToList(), recorded: true, actorId, cancellationToken);
+        }
+
+        return Result<Guid>.Success(created.Value.VisitId);
+    }
+
+    private static bool HasLiveLineFor(PatientVisit visit, Guid consultantId)
+        => visit.Consultations.Any(c => c.ConsultantId == consultantId && c.Status != OpdConsultationStatus.Cancelled);
+
+    /// <summary>Best-effort audit line for EnsureCounterConsultationsAsync (never throws — see
+    /// IActivityLogService); the visit is already saved.</summary>
+    private async Task LogCounterConsultationsAsync(PatientVisit visit, IReadOnlyList<Guid> consultantIds, bool recorded, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var names = new List<string>();
+        foreach (var consultantId in consultantIds)
+        {
+            var consultant = await _consultantService.GetByIdAsync(consultantId, cancellationToken);
+            names.Add(consultant.Value?.Name ?? "a consultant");
+        }
+
+        var doctors = string.Join(", ", names);
+        _logger.LogInformation(
+            "{Action} visit {VisitId} for patient {PatientId} when {Count} consultation(s) were billed at the counter",
+            recorded ? "Recorded" : "Added consultations to", visit.Id, visit.PatientId, consultantIds.Count);
+        await _activityLog.LogAsync(new ActivityLogRequest
+        {
+            Action = recorded ? ActivityLogActions.Create : ActivityLogActions.Update,
+            Module = ActivityLogModules.Patients,
+            EntityType = "PatientVisit",
+            EntityId = visit.Id.ToString(),
+            EntityReference = visit.VisitNumber,
+            Description = recorded
+                ? $"Recorded an OP visit with {doctors} when their consultation was billed without one"
+                : $"Added {doctors} to this visit when their consultation was billed",
+            NewValues = new { ConsultantIds = consultantIds },
+            UserId = actorId,
+        }, cancellationToken);
+    }
+
+    /// <summary>Each consultation line's department, consultant and type exist, and the
+    /// consultant offers that type. Shared by CreateAsync and EnsureCounterConsultationsAsync.</summary>
+    private async Task<Result> ValidateConsultationsAsync(IEnumerable<VisitConsultationRequest> consultations, CancellationToken cancellationToken)
+    {
+        foreach (var line in consultations)
+        {
+            var department = await _departmentService.GetByIdAsync(line.DepartmentId, cancellationToken);
+            if (!department.IsSuccess)
+            {
+                return Result.Failure(PatientErrorCodes.InvalidDepartment, $"Department '{line.DepartmentId}' was not found.");
+            }
+
+            var consultant = await _consultantService.GetByIdAsync(line.ConsultantId, cancellationToken);
+            if (!consultant.IsSuccess)
+            {
+                return Result.Failure(PatientErrorCodes.InvalidConsultant, $"Consultant '{line.ConsultantId}' was not found.");
+            }
+
+            if (line.ConsultationTypeId.HasValue)
+            {
+                var consultationType = await _consultationTypeService.GetByIdAsync(line.ConsultationTypeId.Value, cancellationToken);
+                if (!consultationType.IsSuccess)
+                {
+                    return Result.Failure(PatientErrorCodes.InvalidConsultationType, $"Consultation type '{line.ConsultationTypeId}' was not found.");
+                }
+
+                // The consultant's own Consultation Types (Masters → Consultant Edit) are the one
+                // source of truth for which types can be booked with them — the same rule the
+                // Registration, Add Visit and Billing pickers apply, enforced here so no page (or
+                // direct API call) can record a type the doctor doesn't offer.
+                if (!consultant.Value!.ConsultationTypeCharges.Any(c => c.ConsultationTypeId == line.ConsultationTypeId.Value))
+                {
+                    return Result.Failure(
+                        PatientErrorCodes.ConsultationTypeNotOffered,
+                        $"{consultant.Value.Name} does not offer '{consultationType.Value!.Name}'. Pick one of the consultant's consultation types (Masters → Consultants).");
+                }
+            }
+        }
+
+        return Result.Success();
     }
 }
