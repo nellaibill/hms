@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useAllDiagnosticServicesQuery, useDiagnosticCategoriesQuery } from '@/features/diagnostics';
 import {
+  CENTRAL_LAB_BACK,
   CHILD_AGE_YEARS,
   RANGES_BY_SEX_AND_AGE,
   RESULT_TEMPLATES,
@@ -16,6 +17,7 @@ import {
   resolveRange,
   sameRange,
   serviceRangeKey,
+  useLabBackLink,
   useLabReferenceRangesQuery,
   useSaveLabReferenceRangesMutation,
   type LabReferenceRangeEntry,
@@ -439,6 +441,8 @@ const TEMPLATE_SECTIONS: Section[] = (() => {
 export default function LabReferenceRangesPage() {
   const { hasPermission } = useAuth();
   const readOnly = !hasPermission('diagnostics.edit');
+  // Opened from the Laboratory Workflow → back there; from Central Laboratory's card → back there.
+  const back = useLabBackLink(CENTRAL_LAB_BACK);
 
   const rangesQuery = useLabReferenceRangesQuery();
   const labQuery = useAllDiagnosticServicesQuery('Laboratory');
@@ -651,8 +655,8 @@ export default function LabReferenceRangesPage() {
         icon={Ruler}
         title="Reference Ranges"
         subtitle="The normal ranges and units the result forms fill in. A change applies to results entered from now on; reports already saved keep their ranges."
-        backTo="/diagnostics/lab/dashboard"
-        backLabel="Back to Laboratory Workflow"
+        backTo={back.backTo}
+        backLabel={back.backLabel}
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">

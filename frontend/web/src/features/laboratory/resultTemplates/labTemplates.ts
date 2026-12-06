@@ -11,6 +11,8 @@ import type { ResultRowSpec, ResultTemplate } from './types';
  * Generated from the review sheet's catalog; edit the data here directly from now on.
  */
 
+// Beta HCG, DHEA-S and AMH have no built-in range: theirs depend on pregnancy week, age and sex
+// as the lab's kit insert gives them, so the lab sets them on Reference Ranges.
 const LINES = {
   hb: { key: 'hb', label: 'Haemoglobin', unit: 'g/dl', decimals: 1, defaultRange: { text: 'M 13.0 - 17.0; F 12.0 - 15.0' } },
   wbc: { key: 'wbc', label: 'Total WBC Count', unit: 'cells/cumm', decimals: 0, defaultRange: { all: { low: '4000', high: '11000' } } },
@@ -100,7 +102,7 @@ const LINES = {
   free_t3: { key: 'free_t3', label: 'Free T3', unit: 'pg/ml', decimals: 2, defaultRange: { all: { low: '2.00', high: '4.20' } } },
   free_t4: { key: 'free_t4', label: 'Free T4', unit: 'ng/dl', decimals: 2, defaultRange: { all: { low: '0.89', high: '1.72' } } },
   anti_tpo: { key: 'anti_tpo', label: 'Anti TPO', unit: 'IU/ml', decimals: 1, defaultRange: { all: { high: '34' }, text: '< 34' } },
-  beta_hcg: { key: 'beta_hcg', label: 'Beta HCG', unit: 'mIU/ml', decimals: 1, defaultRange: { text: 'Non-pregnant women < 5.0; pregnancy: by weeks (kit insert table)' } },
+  beta_hcg: { key: 'beta_hcg', label: 'Beta HCG', unit: 'mIU/ml', decimals: 1, defaultRange: {} },
   lh: { key: 'lh', label: 'LH', unit: 'mIU/ml', decimals: 2, defaultRange: { text: 'F: Follicular 2.4 - 12.6; Mid-cycle 14.0 - 95.6; Luteal 1.0 - 11.4; Post-menopause 7.7 - 58.5. M: 1.7 - 8.6' } },
   fsh: { key: 'fsh', label: 'FSH', unit: 'mIU/ml', decimals: 2, defaultRange: { text: 'F: Follicular 3.5 - 12.5; Mid-cycle 4.7 - 21.5; Luteal 1.7 - 7.7; Post-menopause 25.8 - 134.8. M: 1.5 - 12.4' } },
   e2: { key: 'e2', label: 'Estradiol (E2)', unit: 'pg/ml', decimals: 1, defaultRange: { text: 'F: Follicular 12.5 - 166; Mid-cycle 85.8 - 498; Luteal 43.8 - 211; Post-menopause < 54.7. M: 25.8 - 60.7' } },
@@ -108,8 +110,8 @@ const LINES = {
   progesterone: { key: 'progesterone', label: 'Progesterone', unit: 'ng/ml', decimals: 2, defaultRange: { text: 'F: Follicular 0.2 - 1.5; Luteal 1.7 - 27.0; Post-menopause < 0.8. M: 0.2 - 1.4' } },
   progesterone_17_oh: { key: 'progesterone_17_oh', label: '17-OH Progesterone', unit: 'ng/ml', decimals: 2, defaultRange: {} },
   total_testosterone: { key: 'total_testosterone', label: 'Total Testosterone', unit: 'ng/dl', decimals: 1, defaultRange: { text: 'M 249 - 836; F 8.4 - 48.1' } },
-  dheas: { key: 'dheas', label: 'DHEA-S', unit: 'µg/dl', decimals: 1, defaultRange: { text: 'By age and sex - kit insert table' } },
-  amh: { key: 'amh', label: 'AMH', unit: 'ng/ml', decimals: 2, defaultRange: { text: 'By age - kit insert table' } },
+  dheas: { key: 'dheas', label: 'DHEA-S', unit: 'µg/dl', decimals: 1, defaultRange: {} },
+  amh: { key: 'amh', label: 'AMH', unit: 'ng/ml', decimals: 2, defaultRange: {} },
   prolactin: { key: 'prolactin', label: 'Prolactin', unit: 'ng/ml', decimals: 1, defaultRange: { text: 'M 4.0 - 15.2; F (not pregnant) 4.8 - 23.3' } },
   vitamin_d: { key: 'vitamin_d', label: '25-OH Vitamin D', unit: 'ng/ml', decimals: 1, defaultRange: { all: { low: '30', high: '100' }, text: 'Deficient < 20; Insufficient 20 - 29; Sufficient 30 - 100; Toxic > 100' } },
   vitamin_b12: { key: 'vitamin_b12', label: 'Vitamin B12', unit: 'pg/ml', decimals: 0, defaultRange: { all: { low: '211', high: '911' } } },

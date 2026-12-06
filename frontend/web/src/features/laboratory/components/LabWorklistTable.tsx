@@ -1,7 +1,8 @@
 import { PackageSearch } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { LabBackLink } from '../labBackLink';
 import { LAB_RESULT_ENTRY_ONLY, hasResults, isLabResultItem } from '../resultEntryMode';
 import type { LabOrder } from '../types';
 import { LabStatusBadge } from './LabStatusBadge';
@@ -20,6 +21,9 @@ import { PatientNameLink } from '@/components/PatientNameLink';
 
 interface LabWorklistTableProps {
   orders: LabOrder[];
+  /** The order page's Back button label, e.g. "Back to Laboratory Workflow": it returns to this
+   * page, with its filters. */
+  backLabel: string;
 }
 
 /**
@@ -28,7 +32,9 @@ interface LabWorklistTableProps {
  * the Patient record separately just to add two columns (would duplicate Patients' own data
  * fetch elsewhere). Compact, matches InvoiceLedgerTable's exact visual density.
  */
-export function LabWorklistTable({ orders }: LabWorklistTableProps) {
+export function LabWorklistTable({ orders, backLabel }: LabWorklistTableProps) {
+  const location = useLocation();
+  const backState: LabBackLink = { backTo: location.pathname + location.search, backLabel };
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">
@@ -46,12 +52,13 @@ export function LabWorklistTable({ orders }: LabWorklistTableProps) {
         </thead>
         <tbody className="divide-y divide-border">
           {orders.map((order) => {
+            const orderLink = { to: `/diagnostics/lab/orders/${order.id}`, state: backState };
             const hasPackage = order.items.some((item) => item.packageId);
             return (
               <tr key={order.id} className="hover:bg-muted/30">
                 <td className="whitespace-nowrap px-4 py-3">
                   <Link
-                    to={`/diagnostics/lab/orders/${order.id}`}
+                    {...orderLink}
                     className="font-mono text-xs font-medium text-foreground hover:text-primary hover:underline"
                   >
                     {order.labOrderNumber}
@@ -93,8 +100,8 @@ export function LabWorklistTable({ orders }: LabWorklistTableProps) {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end">
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to={`/diagnostics/lab/orders/${order.id}`}>View</Link>
+                    <Button asChild variant={LAB_RESULT_ENTRY_ONLY ? 'outline' : 'ghost'} size="sm">
+                      <Link {...orderLink}>{LAB_RESULT_ENTRY_ONLY ? 'Result Entry' : 'View'}</Link>
                     </Button>
                   </div>
                 </td>
