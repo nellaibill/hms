@@ -1,5 +1,5 @@
 import type { Gender } from '../../enums';
-import type { VisitConsultation } from '../patients/patientVisit';
+import type { OpdTokenQueue, VisitConsultation } from '../patients/patientVisit';
 
 /** Mirrors HMS.Modules.Patients.Contracts.OpdConsultationStatus — serialized as a string
  * (JsonStringEnumConverter). The lifecycle of one OPD consultation, from queued through
@@ -34,7 +34,17 @@ export interface OpdPatientListItem {
   /** Set once the nightly day close auto-completed this line: Waiting/CheckedIn means the
    * patient was never seen, InConsultation means the doctor's note may still be a draft. */
   autoCompletedFrom?: OpdConsultationStatus | null;
+  /** The line's OPD token (ADR-199): one count per day, consultant and queue, given when the
+   * consultation fee is paid — null before then and on visits from before tokens.
+   * `tokenLabel` reads "R-3" / "P-1". */
+  tokenQueue?: OpdTokenQueue | null;
+  tokenNumber?: number | null;
+  tokenLabel?: string | null;
 }
+
+/** OpdPatientListQuery.sort value that lists by token: Priority first, then Regular, each in
+ * number order, lines without a token last (ADR-199). */
+export const OPD_PATIENT_LIST_SORT_TOKEN = 'token';
 
 /** Mirrors HMS.Modules.Patients.Contracts.OpdPatientListQuery. */
 export interface OpdPatientListQuery {
@@ -61,6 +71,10 @@ export interface OpdConsultationSummaryItem {
   waiting: number;
   inConsultation: number;
   completed: number;
+  /** The last OPD token this consultant has given in the range, per queue (ADR-199): "R-12" /
+   * "P-3", or null when none yet. */
+  lastRegularTokenLabel?: string | null;
+  lastPriorityTokenLabel?: string | null;
   /** Denormalized from Masters' Consultant.availableDays/visitStartTime/visitEndTime — empty/
    * null when the consultant hasn't had this set yet. */
   availableDays: string[];
@@ -84,6 +98,7 @@ export interface OpdConsultationSummaryQuery {
  * the same VisitConsultation shape plus the appointment time and current status those
  * endpoints' response carries (fields a plain visit-creation consultation line doesn't have). */
 export interface VisitConsultationResponse extends VisitConsultation {
+  id: string;
   appointmentTime: string;
   status: OpdConsultationStatus;
 }

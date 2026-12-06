@@ -1,3 +1,5 @@
+import type { OpdTokenQueue } from '../patients/patientVisit';
+
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.OpdConsultationNoteStatus. */
 export const OPD_CONSULTATION_NOTE_STATUSES = ['Draft', 'Completed'] as const;
 export type OpdConsultationNoteStatus = (typeof OPD_CONSULTATION_NOTE_STATUSES)[number];
@@ -145,6 +147,10 @@ export interface OpdConsultationHeader {
   /** The owning PatientVisitConsultation's own queue status (Waiting/CheckedIn/InConsultation/
    * Completed/Cancelled/NoShow) — distinct from OpdConsultationNote.status above. */
   consultationStatus: string;
+  /** The patient's OPD token for this doctor ("R-3" / "P-1", ADR-199) and its queue; null
+   * until the consultation fee is paid. */
+  tokenLabel?: string | null;
+  tokenQueue?: OpdTokenQueue | null;
 }
 
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.OpdConsultationDetailResponse. */

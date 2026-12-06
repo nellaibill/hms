@@ -188,6 +188,9 @@ internal partial class InvoiceService
 
         var before = invoice.ToResponse();
         var hadLabLines = invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology);
+        var consultantsBefore = invoice.Items
+            .Where(i => i.BillingType == BillingType.Consultation)
+            .ToDictionary(i => i.Id, i => i.BilledConsultantId ?? i.ConsultantId);
         var changes = new List<string>();
 
         var applied = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid)
@@ -224,16 +227,61 @@ internal partial class InvoiceService
         var after = invoice.ToResponse();
         await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
 
+        // A consultation's consultant corrected on a bill that stayed on its visit: the patient
+        // waits in the new doctor's queue now, not the old one's (ADR-199).
+        if (!patientChanged && !visitChanged && invoice.VisitId != invoice.PatientId)
+        {
+            await MoveChangedConsultationsAsync(invoice, consultantsBefore, actorId, cancellationToken);
+        }
+
         // The bill may now be on a visit whose consultation is paid (moved, or a ₹0 consultation
-        // added) — that visit gets its OP No (ADR-103). A visit it left keeps any it was given.
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        // added) — that visit gets its OP No (ADR-103) and its OPD tokens (ADR-199). A visit it
+        // left keeps any it was given.
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
         if (hadLabLines || invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
         {
             await SyncLabOrderAsync(invoice, actorId, cancellationToken);
         }
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
+    }
+
+    /// <summary>
+    /// ADR-199: for each consultation line whose consultant this edit changed, moves the visit's
+    /// line for the old consultant to the new one (only while the patient hasn't been seen —
+    /// see IPatientVisitService.MoveConsultationAsync). That clears its token, so the token hook
+    /// that runs next gives one in the new consultant's queue. Best-effort: the edit is saved and
+    /// never fails because of this.
+    /// </summary>
+    private async Task MoveChangedConsultationsAsync(Invoice invoice, IReadOnlyDictionary<Guid, string?> consultantsBefore, Guid? actorId, CancellationToken cancellationToken)
+    {
+        foreach (var line in invoice.Items.Where(i => i.BillingType == BillingType.Consultation))
+        {
+            if (!consultantsBefore.TryGetValue(line.Id, out var oldConsultant)
+                || !Guid.TryParse(oldConsultant, out var fromConsultantId)
+                || !Guid.TryParse(line.BilledConsultantId ?? line.ConsultantId, out var toConsultantId)
+                || fromConsultantId == toConsultantId
+                || !Guid.TryParse(line.DepartmentId, out var toDepartmentId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var moved = await _patientVisitService.MoveConsultationAsync(invoice.PatientId, invoice.VisitId, fromConsultantId, toConsultantId, toDepartmentId, actorId, cancellationToken);
+                if (!moved.IsSuccess)
+                {
+                    _logger.LogWarning(
+                        "Patients: could not move visit '{VisitId}' to consultant '{ConsultantId}' after invoice '{InvoiceId}' was edited — {ErrorCode}: {Error}",
+                        invoice.VisitId, toConsultantId, invoice.Id, moved.ErrorCode, moved.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Patients: moving visit '{VisitId}' to consultant '{ConsultantId}' after invoice '{InvoiceId}' was edited threw unexpectedly — the edit itself still succeeded.", invoice.VisitId, toConsultantId, invoice.Id);
+            }
+        }
     }
 
     /// <summary>

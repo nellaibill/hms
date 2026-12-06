@@ -28,6 +28,7 @@ import { DepartmentName } from '@/components/DepartmentName';
 import { AddressPlace } from './AddressPlace';
 import { formatCurrency, usePatientInvoicesQuery } from '@/features/billing';
 import { UploadDocumentModal } from '@/features/documents';
+import { OpdTokenBadge } from '@/features/opd/components/OpdTokenBadge';
 import { useOpdConsultationsByPatientQuery } from '@/features/opdConsultation';
 import { useAuth } from '../../auth/AuthContext';
 import { modeOfArrivalChannelLabel } from '../arrivalChannelLabel';
@@ -458,7 +459,8 @@ function AtAGlanceStrip({ patient }: { patient: Patient }) {
  * "Add another Consultant" on Registration Details). This previously showed only the first
  * consultant inline with the rest hidden behind a "+N" badge that needed a hover to reveal —
  * not actually visible at a glance, and unreachable at all on touch devices. Handles any
- * count (1, 2, 3, or more) the same way, so nothing special happens at any particular size. */
+ * count (1, 2, 3, or more) the same way, so nothing special happens at any particular size.
+ * Each consultant's OPD token ("R-3" / "P-1", ADR-199) follows the name once the fee is paid. */
 function ConsultantsCell({ consultations }: { consultations: VisitConsultation[] }) {
   if (consultations.length === 0) {
     return <span className="text-muted-foreground">—</span>;
@@ -467,8 +469,11 @@ function ConsultantsCell({ consultations }: { consultations: VisitConsultation[]
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1">
       {consultations.map((consultation, index) => (
-        <span key={consultation.consultantId}>
+        <span key={consultation.consultantId} className="inline-flex items-center gap-1">
           <ConsultantName consultantId={consultation.consultantId} />
+          {consultation.tokenLabel && (
+            <OpdTokenBadge label={consultation.tokenLabel} queue={consultation.tokenQueue} className="min-w-0 px-1.5 py-0 text-xs" />
+          )}
           {index < consultations.length - 1 && ','}
         </span>
       ))}

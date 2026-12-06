@@ -84,6 +84,7 @@ function fromDto(dto: InvoiceResponseDto): Billing {
     isReverted: dto.isReverted ?? false,
     discountStatus: dto.discountStatus ?? undefined,
     opNumber: dto.opNumber ?? undefined,
+    tokens: dto.tokens ?? undefined,
     encounterType: dto.encounterType ?? undefined,
   };
 }

@@ -11,6 +11,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { describeBillingItem, formatCurrency, toDiscountableLines } from '../billingCalculations';
 import { describeDiscountEntry, type DiscountableLine } from '../billingDiscount';
+import { issuedTokensText } from '../billTokens';
 import {
   useApproveDiscountMutation,
   useInvoiceDiscountStatusQuery,
@@ -576,7 +577,7 @@ export function CollectPaymentButton({ billing, onPaid }: { billing: Billing; on
             setIsOpen(false);
             toast({
               title: updated.opNumber ? `Payment collected — OP No ${updated.opNumber}` : 'Payment collected',
-              description: `${updated.patientName} (${updated.patientUhid})`,
+              description: [issuedTokensText(updated), `${updated.patientName} (${updated.patientUhid})`].filter(Boolean).join(' · '),
               variant: 'success',
             });
             onPaid?.(updated);

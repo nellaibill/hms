@@ -37,6 +37,50 @@ _To be documented._
 
 ## Decisions
 
+### ADR-199: OP patients get a token per doctor, per day, Regular and Priority counted apart
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+The app had no tokens. The user asked for them the way the hospital calls patients: every day each consultant counts from 1, separately for Regular and Priority. Dr. A's first three Regular patients are R-1, R-2 and R-3, and Dr. A's first Priority patient is P-1, not token 4. Another consultant starts again at R-1. The user agreed these defaults:
+- the token is given at payment, together with the OP No;
+- Emergency and On-call consultation types go in the Regular queue;
+- tokens read "R-3" / "P-1";
+- the doctor's list stays in arrival order and shows the token.
+
+**Decision**
+- **Which queue.** Each consultation type in Masters gets a **Token Queue**: Regular or Priority. The migration sets Priority on every type whose name or short name contains "priority" and Regular on the rest. A save that sends no queue keeps the current one, so an older screen can't reset a Priority type. A change is written to the Activity Log ("token queue Regular → Priority").
+- **When.** A token is given when a bill pays a consultation on an OP visit (a ₹0 consultation counts as paid), at the same point as the OP No (ADR-103). That covers saving a paid bill, recording a payment, Collect Payment and Edit Bill. Billing hands Patients each paid consultation's billed consultant (`BilledConsultantId`, ADR-048) and billed consultation type.
+  - The billed type decides the queue. Without one, the visit line's registered type decides, and without that, Regular.
+  - The day is the hospital (India) day of the line's appointment time, so a visit booked ahead joins its appointment day's count.
+  - Emergency, IP and other visit types get no token.
+- **The count.** `patients.opd_token_counters` keeps the last number per day, consultant and queue. The next number comes from one `INSERT … ON CONFLICT DO UPDATE … RETURNING` inside the visit's row lock, so two counters paying at the same moment can't get the same number. The line stores `token_date`, `token_queue` and `token_number`; a unique index on the four columns backs this up.
+- **Kept and never reused.**
+  - A line that already has a token for that day and queue keeps it when paid again or re-billed.
+  - A line moved to the Priority queue by a later bill gets the next P number.
+  - A number is never given out again: a cancelled bill, a moved line or a queue change leaves a gap.
+  - Each token given is written to the Activity Log, for example "Issued OPD token R-3 for 06 Dec 2026 after its consultation fee was paid".
+- **Edit Bill moves the patient (this changes ADR-193's consequence).** When Edit Bill changes a consultation's consultant on a bill that stays on its visit, the visit's line for the old consultant moves to the new one, as long as the doctor hasn't started (Waiting or Checked In). Its token is given up, and the token step gives the next number in the new doctor's queue. The line is left alone if the doctor has started, or if the visit already has an open line for the new consultant. The move is written to the Activity Log ("Moved the consultation from Dr. A to Dr. B after the bill's consultant was changed; token R-1 given up"). Like the OP No, a failure here is only logged: the payment or edit still succeeds.
+- **Where it shows.** A line with no token yet, or a visit from before tokens, shows "—".
+  - **OPD Patient List:** a Token column, also in the export. Clicking its header lists in token order: Priority first, then Regular, each by number, lines without a token last (`sort=token`). The default stays oldest-first by appointment, which is arrival order.
+  - **Doctor's consultation screen:** the token in its header.
+  - **Front Desk dashboard:** a "Last token" column per doctor (for example R-12 and P-3).
+  - **Patient page:** the token beside each consultant on the visits table.
+  - **OPD Billing Entry:** the saved-bill banner shows it beside the OP No. The payment and Edit Bill messages name it.
+  - **Printed bill slip (ADR-156):** "Token: P-1" in bold under the Visit No. It comes from the payment's result, or from the visit when a bill is printed again later.
+- **API.**
+  - `ConsultationTypeResponse.TokenQueue` (Masters).
+  - `TokenQueue`, `TokenNumber` and `TokenLabel` on `OpdPatientListItem`, and `TokenDate` too on `VisitConsultationResponse`.
+  - `LastRegularTokenLabel` and `LastPriorityTokenLabel` on `OpdConsultationSummaryItem`.
+  - `TokenLabel` and `TokenQueue` on the OPD consultation header.
+  - `InvoiceResponse.Tokens` on save, payment and edit responses only.
+
+**Consequences**
+- Deploy: Migrate (Masters and Patients), API restart, `frontend/shared` + web build. After Migrate, check Masters → Consultation Types: a Priority type whose name doesn't say "priority" must be set by hand.
+- Patients paid before the deploy have no token. If it goes in mid-day, that day's counts start at 1 with the first payment after it.
+- In token order with all doctors shown, the doctors' queues interleave (both doctors' R-1, then both R-2…). Filter by doctor to see one doctor's queue in order.
+- The counter SQL is covered by unit tests with a faked counter and has not yet run against PostgreSQL; the first payment after Migrate is its first real run.
+
 ### ADR-198: A Super Admin can back up the hospital's database at any time, and every kept backup shows its date and time
 **Date:** 2026-12-06
 **Status:** Accepted

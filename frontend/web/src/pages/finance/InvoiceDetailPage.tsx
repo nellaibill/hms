@@ -9,6 +9,7 @@ import {
   RecordPaymentDialog,
   VoidInvoiceDialog,
   describeBillingItem,
+  issuedTokensText,
   useBillingQuery,
   useRecordPaymentMutation,
   useVoidInvoiceMutation,
@@ -36,9 +37,15 @@ export default function InvoiceDetailPage() {
       {
         onSuccess: (updated) => {
           setItemPendingPayment(null);
-          // Paying the consultation is when an OP visit gets its OP No (ADR-103).
-          if (updated.opNumber) {
-            toast({ title: `Payment recorded — OP No ${updated.opNumber}`, description: `${updated.patientName} (${updated.patientUhid})`, variant: 'success' });
+          // Paying the consultation is when an OP visit gets its OP No (ADR-103) and its
+          // token (ADR-199).
+          if (updated.opNumber || updated.tokens?.length) {
+            const tokens = issuedTokensText(updated);
+            toast({
+              title: updated.opNumber ? `Payment recorded — OP No ${updated.opNumber}` : 'Payment recorded',
+              description: [tokens, `${updated.patientName} (${updated.patientUhid})`].filter(Boolean).join(' · '),
+              variant: 'success',
+            });
           }
         },
       },

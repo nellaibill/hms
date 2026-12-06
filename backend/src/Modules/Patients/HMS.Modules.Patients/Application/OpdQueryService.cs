@@ -78,6 +78,8 @@ internal class OpdQueryService : IOpdQueryService
                 Waiting = rowsForConsultant.Count(r => r.Status == OpdConsultationStatus.Waiting),
                 InConsultation = rowsForConsultant.Count(r => r.Status == OpdConsultationStatus.InConsultation),
                 Completed = rowsForConsultant.Count(r => r.Status == OpdConsultationStatus.Completed),
+                LastRegularTokenLabel = OpdTokenLabel.Format(OpdTokenQueue.Regular, rowsForConsultant.Where(r => r.TokenQueue == OpdTokenQueue.Regular).Max(r => r.TokenNumber)),
+                LastPriorityTokenLabel = OpdTokenLabel.Format(OpdTokenQueue.Priority, rowsForConsultant.Where(r => r.TokenQueue == OpdTokenQueue.Priority).Max(r => r.TokenNumber)),
                 AvailableDays = consultant.Value?.AvailableDays ?? [],
                 VisitStartTime = consultant.Value?.VisitStartTime,
                 VisitEndTime = consultant.Value?.VisitEndTime,
@@ -196,6 +198,9 @@ internal class OpdQueryService : IOpdQueryService
             ConsultantName = consultant.Value?.Name ?? string.Empty,
             ConsultationTypeId = row.ConsultationTypeId,
             ConsultationTypeName = consultationTypeName,
+            TokenQueue = row.TokenQueue,
+            TokenNumber = row.TokenNumber,
+            TokenLabel = OpdTokenLabel.Format(row.TokenQueue, row.TokenNumber),
             Status = row.Status,
             AutoCompletedFrom = row.AutoCompletedFrom,
         };

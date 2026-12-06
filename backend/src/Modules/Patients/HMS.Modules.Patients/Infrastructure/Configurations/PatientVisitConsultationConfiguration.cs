@@ -27,6 +27,16 @@ internal class PatientVisitConsultationConfiguration : IEntityTypeConfiguration<
         builder.Property(c => c.AutoCompletedFrom).HasColumnName("auto_completed_from").HasConversion<string>().HasMaxLength(20);
         builder.Property(c => c.AutoCompletedAt).HasColumnName("auto_completed_at");
 
+        // OPD token (ADR-199). The unique index is a safety net under the counter table: no two
+        // lines can ever hold the same token of one consultant's queue on one day.
+        builder.Property(c => c.TokenDate).HasColumnName("token_date");
+        builder.Property(c => c.TokenQueue).HasColumnName("token_queue").HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.TokenNumber).HasColumnName("token_number");
+        builder.HasIndex(c => new { c.TokenDate, c.ConsultantId, c.TokenQueue, c.TokenNumber })
+            .IsUnique()
+            .HasFilter("token_number IS NOT NULL")
+            .HasDatabaseName("ux_patient_visit_consultations_token");
+
         builder.HasIndex(c => c.VisitId).HasDatabaseName("ix_patient_visit_consultations_visit_id");
         builder.HasIndex(c => c.AppointmentTime).HasDatabaseName("ix_patient_visit_consultations_appointment_time");
 

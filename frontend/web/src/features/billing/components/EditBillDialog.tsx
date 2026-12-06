@@ -16,6 +16,7 @@ import { hospitalDateOf, hospitalToday } from '@/lib/hospitalTime';
 import { resolveRecordLabel } from '@/features/masters';
 import { consultantsApi } from '@/services/apiClient';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { issuedTokensText } from '../billTokens';
 import { useInvoiceEditStatusQuery, useUpdateInvoiceMutation } from '../hooks/useInvoiceEdit';
 import type { Billing, BillingItem } from '../types';
 import { PatientPicker } from './PatientPicker';
@@ -432,7 +433,7 @@ export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdit
     setIsOpen(false);
     toast({
       title: `Invoice ${updated.invoiceNumber ?? updated.id} updated`,
-      description: updated.opNumber ? `OP No: ${updated.opNumber}` : undefined,
+      description: [updated.opNumber && `OP No: ${updated.opNumber}`, issuedTokensText(updated)].filter(Boolean).join(' · ') || undefined,
       variant: 'success',
     });
     onEdited?.(updated);

@@ -1,4 +1,4 @@
-import type { InvoiceDiscountRequestStatus } from '@hms/shared';
+import type { InvoiceDiscountRequestStatus, OpdToken } from '@hms/shared';
 
 export const BILLING_TYPES = ['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File'] as const;
 export type BillingType = (typeof BILLING_TYPES)[number];
@@ -174,6 +174,9 @@ export interface Billing {
   /** The visit's OP No, present only on the create/record-payment result that paid its
    * consultation fee (ADR-103) — never on an invoice read back later. */
   opNumber?: string;
+  /** The visit's OPD tokens ("R-3" / "P-1", ADR-199), present only on a save/record-payment/edit
+   * result once a consultation fee is paid — never on an invoice read back later. */
+  tokens?: OpdToken[];
   /** The visit's encounter type (OP/IP/Emergency/DayCare/Observation) — set on invoices read
    * from the paged list only (ADR-121), which is what every Finance report loads. */
   encounterType?: string;
