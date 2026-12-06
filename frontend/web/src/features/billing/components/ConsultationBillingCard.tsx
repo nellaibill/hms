@@ -9,7 +9,8 @@ import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Field } from '@/features/patients/components/FormSection';
-import { consultationTypesApi } from '@/services/apiClient';
+import { effectiveConsultationFee } from '@hms/shared';
+import { consultantsApi, consultationTypesApi } from '@/services/apiClient';
 import { isConsultationEntryActive } from '../billingActivity';
 import { getServicePrice, type BillingService } from '../billingCatalog';
 import { formatCurrency } from '../billingCalculations';
@@ -256,13 +257,24 @@ function ConsultationBillingRow({ index, showRemove, onRemove, isLast }: Consult
   });
 
   const selectedType = consultationTypes?.items.find((t) => t.id === consultationTypeId);
-  // Types like "Doctor's Consultation - Others/On-call" have no fixed master amount (amount:
-  // null, "Amount to be filled" — see ConsultationTypeSelect) — the charge field stays editable
-  // for those since there's no master rate to lock it to; every other type locks it, so staff
-  // pick the category rather than set the price.
-  const hasFixedCharge = selectedType?.amount != null;
+  // Same query key ConsultantSelect/ConsultationTypeSelect use for this department — a cache
+  // read — for the doctor's own hospital charge for this type (ADR-201).
+  const { data: consultants } = useQuery({
+    queryKey: ['consultants', 'select-list', departmentId],
+    queryFn: () => consultantsApi.getConsultants({ pageSize: 100, isActive: true, departmentId }),
+    enabled: Boolean(departmentId),
+  });
+  const consultantCharge = consultants?.items
+    .find((consultant) => consultant.id === consultantId)
+    ?.consultationTypeCharges.find((charge) => charge.consultationTypeId === consultationTypeId);
 
-  const fixedAmount = selectedType?.amount;
+  // The fee is the doctor's own hospital charge for the type when set (ADR-201), otherwise the
+  // type's master amount. Types like "Doctor's Consultation - Others/On-call" have no master
+  // amount (amount: null, "Amount to be filled" — see ConsultationTypeSelect), so without a
+  // doctor's own fee the charge field stays editable; any fixed fee locks it, so staff pick the
+  // category rather than set the price.
+  const fixedAmount = selectedType ? effectiveConsultationFee(consultantCharge, selectedType.amount) : null;
+  const hasFixedCharge = fixedAmount != null;
 
   useEffect(() => {
     // Keyed on the type id and its master amount (a primitive), not `consultationTypes`/

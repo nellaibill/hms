@@ -166,6 +166,68 @@ public class InvoiceServiceTests
         result.IsSuccess.Should().BeTrue();
     }
 
+    // ADR-201: a consultant's own hospital charge for a type replaces the type's fee.
+    private void GivenConsultantFee(Guid consultantId, Guid typeId, decimal? hospitalCharge)
+    {
+        var charge = new ConsultationTypeChargeDto(typeId, 200m, hospitalCharge);
+        _consultantService.GetByIdAsync(consultantId, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = consultantId, Name = "Dr. K. Parimalam", ConsultationTypeCharges = [charge] }));
+    }
+
+    private CreateInvoiceRequest ConsultationRequest(Guid consultationTypeId, Guid consultantId, decimal unitPrice)
+    {
+        var request = ConsultationRequest(consultationTypeId, unitPrice);
+        return request with { Items = [request.Items[0] with { ConsultantId = consultantId.ToString() }] };
+    }
+
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(250, false)]
+    public async Task CreateAsync_WithTheConsultantsOwnHospitalCharge_BillsAtThatFeeNotTheTypes(int unitPrice, bool succeeds)
+    {
+        var typeId = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(typeId, 250m);
+        GivenConsultantFee(drParimalam, typeId, 300m);
+
+        var result = await _sut.CreateAsync(ConsultationRequest(typeId, drParimalam, unitPrice), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().Be(succeeds);
+        if (!succeeds)
+        {
+            result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+            result.Error.Should().Contain("consultant's own fee");
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithoutAHospitalChargeOfTheirOwn_StillBillsAtTheTypesFee()
+    {
+        var typeId = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(typeId, 250m);
+        GivenConsultantFee(drParimalam, typeId, hospitalCharge: null);
+
+        var result = await _sut.CreateAsync(ConsultationRequest(typeId, drParimalam, 300m), actorId: null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+    }
+
+    [Fact]
+    public async Task CreateAsync_OnCallWithTheConsultantsOwnFee_FixesTheChargeThatHadNoFee()
+    {
+        var onCallType = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(onCallType, amount: null);
+        GivenConsultantFee(drParimalam, onCallType, 500m);
+
+        var wrong = await _sut.CreateAsync(ConsultationRequest(onCallType, drParimalam, 450m), actorId: null, CancellationToken.None);
+        var right = await _sut.CreateAsync(ConsultationRequest(onCallType, drParimalam, 500m), actorId: null, CancellationToken.None);
+
+        wrong.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+        right.IsSuccess.Should().BeTrue();
+    }
+
     [Fact]
     public async Task CreateAsync_WithConsultationChargeEqualToTheTypesFixedFee_Succeeds()
     {

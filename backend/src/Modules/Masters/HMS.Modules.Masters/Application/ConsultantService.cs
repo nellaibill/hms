@@ -226,7 +226,8 @@ internal class ConsultantService : IConsultantService
 
     /// <summary>
     /// " — In-house Regular ₹200 → ₹250, Visiting Priority added (₹300), Review removed" — how a
-    /// consultant's consultation types and charges changed, by type name.
+    /// consultant's consultation types and charges changed, by type name. A hospital charge of the
+    /// consultant's own (ADR-201) is named too: "Visiting Regular hospital charge type's fee → ₹300".
     /// </summary>
     private async Task<string> DescribeChargeChangesAsync(
         IReadOnlyList<ConsultationTypeChargeDto> before,
@@ -234,22 +235,43 @@ internal class ConsultantService : IConsultantService
         CancellationToken cancellationToken)
     {
         var parts = new List<string>();
-        var beforeById = before.ToDictionary(c => c.ConsultationTypeId, c => c.ConsultantCharge);
-        var afterById = after.ToDictionary(c => c.ConsultationTypeId, c => c.ConsultantCharge);
+        var beforeById = before.DistinctBy(c => c.ConsultationTypeId).ToDictionary(c => c.ConsultationTypeId);
+        var afterById = after.DistinctBy(c => c.ConsultationTypeId).ToDictionary(c => c.ConsultationTypeId);
         foreach (var typeId in beforeById.Keys.Union(afterById.Keys))
         {
-            var had = beforeById.TryGetValue(typeId, out var oldCharge);
-            var has = afterById.TryGetValue(typeId, out var newCharge);
-            if (had && has && oldCharge == newCharge) continue;
+            var had = beforeById.TryGetValue(typeId, out var old);
+            var has = afterById.TryGetValue(typeId, out var now);
+            if (had && has && old!.ConsultantCharge == now!.ConsultantCharge && old.HospitalCharge == now.HospitalCharge) continue;
 
             var type = await _consultationTypeRepository.GetByIdAsync(typeId, cancellationToken);
             var name = type?.Name ?? "a consultation type";
-            parts.Add(!had ? $"{name} added ({MastersActivityLog.Money(newCharge)})"
-                : !has ? $"{name} removed"
-                : $"{name} {MastersActivityLog.Money(oldCharge)} → {MastersActivityLog.Money(newCharge)}");
+            if (!had)
+            {
+                parts.Add($"{name} added ({MastersActivityLog.Money(now!.ConsultantCharge)}{(now.HospitalCharge is { } fee ? $", hospital charge {MastersActivityLog.Money(fee)}" : string.Empty)})");
+                continue;
+            }
+
+            if (!has)
+            {
+                parts.Add($"{name} removed");
+                continue;
+            }
+
+            if (old!.ConsultantCharge != now!.ConsultantCharge)
+            {
+                parts.Add($"{name} {MastersActivityLog.Money(old.ConsultantCharge)} → {MastersActivityLog.Money(now.ConsultantCharge)}");
+            }
+
+            if (old.HospitalCharge != now.HospitalCharge)
+            {
+                parts.Add($"{name} hospital charge {HospitalChargeText(old.HospitalCharge)} → {HospitalChargeText(now.HospitalCharge)}");
+            }
         }
         return MastersActivityLog.Join(parts);
     }
+
+    private static string HospitalChargeText(decimal? hospitalCharge)
+        => hospitalCharge is null ? "type's fee" : MastersActivityLog.Money(hospitalCharge);
 
     private async Task<Guid?> FindInvalidConsultationTypeIdAsync(IReadOnlyList<ConsultationTypeChargeDto> consultationTypeCharges, CancellationToken cancellationToken)
     {
@@ -265,7 +287,7 @@ internal class ConsultantService : IConsultantService
     }
 
     private static IReadOnlyList<ConsultationTypeSelection> ToSelections(IReadOnlyList<ConsultationTypeChargeDto> consultationTypeCharges)
-        => consultationTypeCharges.Select(c => new ConsultationTypeSelection(c.ConsultationTypeId, c.ConsultantCharge)).ToList();
+        => consultationTypeCharges.Select(c => new ConsultationTypeSelection(c.ConsultationTypeId, c.ConsultantCharge, c.HospitalCharge)).ToList();
 
     // A client-supplied extension and Content-Type header are just claims — this checks the
     // file's actual bytes against the well-known signatures for the two allowed formats, so a

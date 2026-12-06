@@ -52,7 +52,8 @@ export const consultantConfig: MasterEntityConfig = {
       type: 'reference-checkboxes-amount',
       referenceEntityKey: 'consultationType',
       referenceActiveOnly: true,
-      arrayItemKeys: { id: 'consultationTypeId', amount: 'consultantCharge' },
+      // ADR-201: hospitalCharge is this doctor's own patient fee for the type; blank = the type's.
+      arrayItemKeys: { id: 'consultationTypeId', amount: 'consultantCharge', overrideAmount: 'hospitalCharge' },
       referenceAmountField: 'amount',
       // ADR-132: every consultant takes review and emergency patients, so a new consultant
       // starts with these two ticked. Existing consultants got them from the Masters migration
@@ -61,7 +62,7 @@ export const consultantConfig: MasterEntityConfig = {
       required: true,
       showInTable: false,
       helpText:
-        'Select the consultation types this consultant offers and set the consultant charge for each — the hospital charge and resulting margin are shown alongside it.',
+        "Select the consultation types this consultant offers and set the consultant charge for each. The hospital charge is what this doctor's patients pay: leave it blank for the type's own fee, or enter this doctor's fee.",
     },
     {
       key: 'availableDays',

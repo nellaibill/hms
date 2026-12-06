@@ -37,6 +37,33 @@ _To be documented._
 
 ## Decisions
 
+### ADR-201: A consultant can have their own hospital charge for a consultation type
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+On the consultant's form, each consultation type showed its Hospital charge read-only. That is the type's own fee (Masters → Consultation Types), one price for every doctor with that type. The user asked that a user with permission can change the Hospital charge there. When asked, they chose that the change applies to **that doctor only**: other doctors keep the type's fee.
+
+**Decision**
+- **Stored per doctor.** `masters.consultant_consultation_types.hospital_charge` (nullable) is the consultant's own fee for that type. Blank (null) means the type's fee, as before. A type with no fee of its own (Others / On-call, "Amount to be filled") can get a fixed fee for one doctor this way.
+- **Who can change it.** The consultant form's existing Masters edit permission (`identity-administration.edit`). Users without it see the form read-only, as before.
+- **The form.** Hospital charge becomes an input beside the Consultant charge. Its placeholder shows the type's fee, with a note underneath: "Type's fee", or "This doctor's fee · type's ₹250". Hospital income and its % follow the fee shown.
+- **Billing follows it.**
+  - OPD Billing Entry locks a consultation's charge to the doctor's own fee when set, otherwise to the type's.
+  - The consultation type picker shows that fee beside each type.
+  - Edit Bill on an unpaid bill re-prices a consultation moved to another doctor at that doctor's fee. A paid bill keeps what was billed, as before.
+  - The server's charge check (BIL-01) uses the same rule, so a bill sent at the type's fee for a doctor with their own fee is refused ("doesn't match the consultant's own fee").
+- **Price List.**
+  - The consultant grid shows "Fee ₹…" under a doctor's charge where the doctor has their own fee, and works out "Hospital" from it.
+  - The Edit charges dialog shows that fee and keeps it when saving the doctor's charges.
+- **Activity Log.** A change is named, for example "Doctor's Consultation (Visiting) - Regular hospital charge type's fee → ₹300".
+- **API.** `ConsultationTypeChargeDto.HospitalCharge`, with `EffectiveFee(typeAmount)`; on the web, `effectiveConsultationFee` in `@hms/shared`.
+
+**Consequences**
+- Deploy: Migrate (Masters), API restart, `frontend/shared` + web build. Nothing changes until someone enters a doctor's own fee.
+- Reports read what each bill line was charged, so OP Report, Collection Summary and Profit Report follow the new fee with no change of their own.
+- IPD doctor orders (Doctor Orders panel) still use the type's fee; this change covers OP billing only.
+
 ### ADR-199: OP patients get a token per doctor, per day, Regular and Priority counted apart
 **Date:** 2026-12-06
 **Status:** Accepted

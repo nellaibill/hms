@@ -432,6 +432,10 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("consultation_type_id");
 
+                    b.Property<decimal?>("HospitalCharge")
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("hospital_charge");
+
                     b.HasKey("Id")
                         .HasName("pk_consultant_consultation_types");
 

@@ -1,4 +1,4 @@
-import { ApiError, NetworkError, type Consultant, type InvoiceEditStatusResponse, type Patient, type UpdateInvoiceLineItemRequest } from '@hms/shared';
+import { ApiError, effectiveConsultationFee, NetworkError, type Consultant, type InvoiceEditStatusResponse, type Patient, type UpdateInvoiceLineItemRequest } from '@hms/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -14,7 +14,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
 import { hospitalDateOf, hospitalToday } from '@/lib/hospitalTime';
 import { resolveRecordLabel } from '@/features/masters';
-import { consultantsApi } from '@/services/apiClient';
+import { consultantsApi, consultationTypesApi } from '@/services/apiClient';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
 import { issuedTokensText } from '../billTokens';
 import { useInvoiceEditStatusQuery, useUpdateInvoiceMutation } from '../hooks/useInvoiceEdit';
@@ -27,6 +27,9 @@ interface EditableLine {
   departmentId: string;
   consultantId: string;
   quantity: number;
+  /** As billed — except an unpaid consultation moved to another consultant, which takes that
+   * consultant's fee for its type (ADR-201), as the server checks. */
+  unitPrice: number;
   removed: boolean;
 }
 
@@ -74,7 +77,7 @@ function toRequestLine(line: EditableLine): UpdateInvoiceLineItemRequest {
     customServiceName: item.customServiceName ?? null,
     runningCost: item.customServiceName ? Math.max((item.unitCost ?? 0) - (item.unitDoctorShare ?? 0), 0) : null,
     quantity: line.quantity,
-    unitPrice: item.unitPrice,
+    unitPrice: line.unitPrice,
     discount: 0,
   };
 }
@@ -87,6 +90,16 @@ function useActiveConsultants(): Consultant[] {
     queryFn: () => consultantsApi.getConsultants({ pageSize: 100, isActive: true }),
   });
   return data?.items ?? [];
+}
+
+/** The active consultation types — the same query (and cache) as ConsultationTypeSelect — for a
+ * type's fee when a consultation moves to a consultant without a fee of their own. */
+function useConsultationTypeAmounts(): Map<string, number | null> {
+  const { data } = useQuery({
+    queryKey: ['consultationTypes', 'select-list'],
+    queryFn: () => consultationTypesApi.getConsultationTypes({ pageSize: 100, isActive: true }),
+  });
+  return useMemo(() => new Map((data?.items ?? []).map((type) => [type.id, type.amount ?? null])), [data]);
 }
 
 interface EditBillDialogProps {
@@ -107,6 +120,7 @@ interface EditBillDialogProps {
 export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDialogProps) {
   const mutation = useUpdateInvoiceMutation();
   const consultants = useActiveConsultants();
+  const typeAmounts = useConsultationTypeAmounts();
   const labStarted = useMemo(() => new Set(status.labStartedLineIds), [status.labStartedLineIds]);
   const amountsLocked = status.amountsLocked;
 
@@ -116,6 +130,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
       departmentId: item.departmentId ?? '',
       consultantId: item.consultantId ?? item.billedConsultantId ?? '',
       quantity: item.quantity,
+      unitPrice: item.unitPrice,
       removed: false,
     })),
   );
@@ -141,7 +156,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const noVisitValue = patient.id;
 
   const keptLines = lines.filter((line) => !line.removed);
-  const netAmount = keptLines.reduce((sum, line) => sum + Math.max(line.item.unitPrice * line.quantity - line.item.discount, 0), 0);
+  const netAmount = keptLines.reduce((sum, line) => sum + Math.max(line.unitPrice * line.quantity - line.item.discount, 0), 0);
   const patientChanged = patient.id !== billing.patientId;
   const changed =
     patientChanged ||
@@ -175,9 +190,21 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 
   function handleConsultantChange(line: EditableLine, consultantId: string) {
     // A consultation is billed under its consultant's department.
-    const departmentId =
-      line.item.billingType === 'Consultation' ? (consultants.find((consultant) => consultant.id === consultantId)?.departmentId ?? line.departmentId) : line.departmentId;
-    updateLine(line.item.id, { consultantId, departmentId });
+    const consultant = consultants.find((candidate) => candidate.id === consultantId);
+    const isConsultation = line.item.billingType === 'Consultation';
+    const departmentId = isConsultation ? (consultant?.departmentId ?? line.departmentId) : line.departmentId;
+    // ADR-201: an unpaid consultation takes the new consultant's fee for its type — their own
+    // hospital charge, else the type's. A paid bill's amounts stay as billed; a type with no fee
+    // (On-call) keeps the price entered at billing.
+    const typeId = line.item.serviceId;
+    const fee =
+      isConsultation && !amountsLocked && typeId && typeAmounts.has(typeId)
+        ? effectiveConsultationFee(
+            consultant?.consultationTypeCharges.find((charge) => charge.consultationTypeId === typeId),
+            typeAmounts.get(typeId),
+          )
+        : null;
+    updateLine(line.item.id, { consultantId, departmentId, unitPrice: fee ?? line.unitPrice });
   }
 
   function handlePatientPicked(selected: Patient) {
@@ -361,7 +388,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                             <span>{line.quantity}</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right align-middle font-medium">{formatCurrency(Math.max(item.unitPrice * line.quantity - item.discount, 0))}</td>
+                        <td className="px-3 py-2 text-right align-middle font-medium">{formatCurrency(Math.max(line.unitPrice * line.quantity - item.discount, 0))}</td>
                         <td className="px-3 py-2 text-right align-middle">
                           {canRemove && (
                             <Button
