@@ -85,6 +85,11 @@ export function ConsultationRatesGrid({ columns, rows, canEdit, showHospitalShar
                         ) : (
                           <>
                             <span className="block font-semibold tabular-nums">{formatRupees(cell.doctorCharge)}</span>
+                            {cell.ownHospitalCharge !== null && (
+                              <span className="block text-xs tabular-nums text-muted-foreground" title="This doctor's own hospital charge for this type (ADR-201)">
+                                Fee {formatRupees(cell.ownHospitalCharge)}
+                              </span>
+                            )}
                             {showHospitalShare && cell.hospitalKeeps !== null && (
                               <span className="block text-xs tabular-nums text-blue-900 dark:text-blue-200">
                                 Hospital {formatRupees(cell.hospitalKeeps)}

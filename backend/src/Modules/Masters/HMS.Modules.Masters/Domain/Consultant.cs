@@ -168,7 +168,7 @@ internal class Consultant : Entity
         _consultationTypes.Clear();
         foreach (var selection in consultationTypes.DistinctBy(s => s.ConsultationTypeId))
         {
-            _consultationTypes.Add(ConsultantConsultationType.Create(Id, selection.ConsultationTypeId, selection.ConsultantCharge));
+            _consultationTypes.Add(ConsultantConsultationType.Create(Id, selection.ConsultationTypeId, selection.ConsultantCharge, selection.HospitalCharge));
         }
     }
 
@@ -216,4 +216,4 @@ internal class Consultant : Entity
 /// <summary>One consultation type to assign to a consultant, with what the hospital pays them
 /// for it — see ConsultantConsultationType.ConsultantCharge's own doc comment for why this is
 /// per-(consultant, type) rather than a single flat rate.</summary>
-internal sealed record ConsultationTypeSelection(Guid ConsultationTypeId, decimal? ConsultantCharge);
+internal sealed record ConsultationTypeSelection(Guid ConsultationTypeId, decimal? ConsultantCharge, decimal? HospitalCharge = null);

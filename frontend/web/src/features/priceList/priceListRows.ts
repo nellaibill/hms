@@ -296,6 +296,9 @@ export interface ConsultationCell {
   offered: boolean;
   /** The consultant's charge; null when offered but not set yet. */
   doctorCharge: number | null;
+  /** ADR-201: this consultant's own patient fee for the type, when it has one; null means the
+   * column's (the type's) fee. */
+  ownHospitalCharge: number | null;
   /** Hospital charge − doctor's charge; null when either isn't known. */
   hospitalKeeps: number | null;
   /** hospitalKeeps ÷ hospital charge, as a whole-number percent. */
@@ -345,15 +348,19 @@ export function buildConsultationMatrix(consultants: MasterRecord[], consultatio
     .filter((consultant) => consultant.isActive)
     .map((consultant) => {
       const charges = Array.isArray(consultant.consultationTypeCharges)
-        ? (consultant.consultationTypeCharges as { consultationTypeId?: string; consultantCharge?: unknown }[])
+        ? (consultant.consultationTypeCharges as { consultationTypeId?: string; consultantCharge?: unknown; hospitalCharge?: unknown }[])
         : [];
-      const chargeByType = new Map(charges.map((charge) => [charge.consultationTypeId, asNumber(charge.consultantCharge)]));
+      const chargeByType = new Map(charges.map((charge) => [charge.consultationTypeId, charge]));
       const cells = columns.map((column) => {
-        const offered = chargeByType.has(column.id);
-        const doctorCharge = offered ? (chargeByType.get(column.id) ?? null) : null;
-        const hospitalKeeps = doctorCharge !== null && column.amount !== null ? column.amount - doctorCharge : null;
-        const percent = hospitalKeeps !== null && column.amount ? Math.round((hospitalKeeps / column.amount) * 100) : null;
-        return { typeId: column.id, offered, doctorCharge, hospitalKeeps, percent };
+        const entry = chargeByType.get(column.id);
+        const offered = entry !== undefined;
+        const doctorCharge = entry ? asNumber(entry.consultantCharge) : null;
+        // The doctor's own fee for the type when set (ADR-201), else the type's.
+        const ownHospitalCharge = entry ? asNumber(entry.hospitalCharge) : null;
+        const fee = ownHospitalCharge ?? column.amount;
+        const hospitalKeeps = doctorCharge !== null && fee !== null ? fee - doctorCharge : null;
+        const percent = hospitalKeeps !== null && fee ? Math.round((hospitalKeeps / fee) * 100) : null;
+        return { typeId: column.id, offered, doctorCharge, ownHospitalCharge, hospitalKeeps, percent };
       });
       const isVisiting = charges.some((charge) => charge.consultationTypeId && visitingTypeIds.has(charge.consultationTypeId));
       return { id: consultant.id, name: String(consultant.name ?? ''), group: isVisiting ? 'Visiting' : 'In-house', cells } satisfies ConsultantRow;

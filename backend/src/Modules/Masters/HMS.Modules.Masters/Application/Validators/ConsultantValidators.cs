@@ -35,8 +35,13 @@ internal class CreateConsultantRequestValidator : AbstractValidator<CreateConsul
 
         RuleFor(x => x.ConsultationTypeCharges).NotEmpty().WithMessage("Select at least one consultation type.");
         RuleForEach(x => x.ConsultationTypeCharges)
-            .ChildRules(charge => charge.RuleFor(c => c.ConsultantCharge).GreaterThanOrEqualTo(0).When(c => c.ConsultantCharge.HasValue)
-                .WithMessage("Consultant charge cannot be negative."));
+            .ChildRules(charge =>
+            {
+                charge.RuleFor(c => c.ConsultantCharge).GreaterThanOrEqualTo(0).When(c => c.ConsultantCharge.HasValue)
+                    .WithMessage("Consultant charge cannot be negative.");
+                charge.RuleFor(c => c.HospitalCharge).GreaterThanOrEqualTo(0).When(c => c.HospitalCharge.HasValue)
+                    .WithMessage("Hospital charge cannot be negative.");
+            });
     }
 
     internal static bool BeAValidDayName(string day) => Enum.TryParse<DayOfWeek>(day, out _);
@@ -73,7 +78,12 @@ internal class UpdateConsultantRequestValidator : AbstractValidator<UpdateConsul
 
         RuleFor(x => x.ConsultationTypeCharges).NotEmpty().WithMessage("Select at least one consultation type.");
         RuleForEach(x => x.ConsultationTypeCharges)
-            .ChildRules(charge => charge.RuleFor(c => c.ConsultantCharge).GreaterThanOrEqualTo(0).When(c => c.ConsultantCharge.HasValue)
-                .WithMessage("Consultant charge cannot be negative."));
+            .ChildRules(charge =>
+            {
+                charge.RuleFor(c => c.ConsultantCharge).GreaterThanOrEqualTo(0).When(c => c.ConsultantCharge.HasValue)
+                    .WithMessage("Consultant charge cannot be negative.");
+                charge.RuleFor(c => c.HospitalCharge).GreaterThanOrEqualTo(0).When(c => c.HospitalCharge.HasValue)
+                    .WithMessage("Hospital charge cannot be negative.");
+            });
     }
 }

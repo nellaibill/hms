@@ -18,7 +18,9 @@ interface ChargeDraft {
   charge: string;
 }
 
-type ChargeEntry = { consultationTypeId: string; consultantCharge: number | null };
+/** The consultant's own hospital charge (ADR-201) rides along untouched: this dialog edits the
+ * doctor's charge, and the fee is set on the consultant's page. */
+type ChargeEntry = { consultationTypeId: string; consultantCharge: number | null; hospitalCharge?: number | null };
 
 function chargesOf(consultant: MasterRecord): ChargeEntry[] {
   return Array.isArray(consultant.consultationTypeCharges) ? (consultant.consultationTypeCharges as ChargeEntry[]) : [];
@@ -69,7 +71,8 @@ export function ConsultantChargesDialog({ consultant, columns, onClose }: Consul
         setError(`Enter a charge of 0 or more for ${column.name}.`);
         return;
       }
-      edited.push({ consultationTypeId: column.id, consultantCharge: value });
+      const saved = existing.find((charge) => charge.consultationTypeId === column.id);
+      edited.push({ consultationTypeId: column.id, consultantCharge: value, hospitalCharge: saved?.hospitalCharge ?? null });
     }
     const consultationTypeCharges = [...kept, ...edited];
     if (consultationTypeCharges.length === 0) {
@@ -103,8 +106,11 @@ export function ConsultantChargesDialog({ consultant, columns, onClose }: Consul
           {columns.map((column) => {
             const draft = drafts[column.id] ?? { offered: false, charge: '' };
             const charge = draft.charge.trim() === '' ? null : Number(draft.charge);
-            const keeps = draft.offered && charge !== null && Number.isFinite(charge) && column.amount !== null ? column.amount - charge : null;
-            const percent = keeps !== null && column.amount ? Math.round((keeps / column.amount) * 100) : null;
+            // The doctor's own fee for the type when set (ADR-201), else the type's.
+            const ownFee = existing.find((entry) => entry.consultationTypeId === column.id)?.hospitalCharge ?? null;
+            const fee = ownFee ?? column.amount;
+            const keeps = draft.offered && charge !== null && Number.isFinite(charge) && fee !== null ? fee - charge : null;
+            const percent = keeps !== null && fee ? Math.round((keeps / fee) * 100) : null;
             const checkboxId = `cc-${column.id}`;
             return (
               <li key={column.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 text-sm">
@@ -118,7 +124,9 @@ export function ConsultantChargesDialog({ consultant, columns, onClose }: Consul
                   />
                   <span className="flex flex-col">
                     <span className="font-medium">{column.name}</span>
-                    <span className="text-xs text-muted-foreground">{column.amount !== null ? `Hospital charge ${formatRupees(column.amount)}` : 'No fixed rate'}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {ownFee !== null ? `This doctor's hospital charge ${formatRupees(ownFee)}` : column.amount !== null ? `Hospital charge ${formatRupees(column.amount)}` : 'No fixed rate'}
+                    </span>
                   </span>
                 </label>
                 <div className="flex items-center gap-3 pl-7 sm:pl-0">

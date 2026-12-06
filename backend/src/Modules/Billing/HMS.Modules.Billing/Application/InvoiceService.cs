@@ -180,12 +180,13 @@ internal partial class InvoiceService : IInvoiceService
         }, cancellationToken);
 
     /// <summary>
-    /// A Consultation line's ServiceId is its Masters ConsultationType id. When that type has a
-    /// fixed master fee, the line must be billed at exactly that fee — the UI locks the field to
-    /// it, so any other price means the client sent a stale or wrong value. This is the server-
-    /// side backstop for regression report BIL-01, where a prefill race sent ₹0 and the
-    /// consultation was saved (and marked Paid) for free. Types without a fixed fee ("Amount to
-    /// be filled") and ServiceIds that aren't a known type id are left to the client, as before.
+    /// A Consultation line's ServiceId is its Masters ConsultationType id. When the line's
+    /// consultant has a hospital charge of their own for that type (ADR-201), or else the type
+    /// has a fixed master fee, the line must be billed at exactly that fee — the UI locks the
+    /// field to it, so any other price means the client sent a stale or wrong value. This is the
+    /// server-side backstop for regression report BIL-01, where a prefill race sent ₹0 and the
+    /// consultation was saved (and marked Paid) for free. With neither ("Amount to be filled"),
+    /// and for ServiceIds that aren't a known type id, the price is left to the client, as before.
     /// </summary>
     private async Task<Result> ValidateConsultationChargesAsync(IReadOnlyCollection<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
     {
@@ -197,17 +198,37 @@ internal partial class InvoiceService : IInvoiceService
             }
 
             var consultationType = await _consultationTypeService.GetByIdAsync(consultationTypeId, cancellationToken);
-            if (consultationType is not { IsSuccess: true, Value.Amount: decimal fee } || item.UnitPrice == fee)
+            var typeFee = consultationType is { IsSuccess: true } ? consultationType.Value!.Amount : null;
+            var consultantFee = await ConsultantHospitalChargeAsync(item.ConsultantId, consultationTypeId, cancellationToken);
+            if ((consultantFee ?? typeFee) is not decimal fee || item.UnitPrice == fee)
             {
                 continue;
             }
 
+            var typeName = consultationType is { IsSuccess: true } ? consultationType.Value!.Name : item.ServiceId;
+            var whose = consultantFee is null ? "the fee" : "the consultant's own fee";
             return Result.Failure(
                 BillingErrorCodes.ConsultationChargeMismatch,
-                $"The consultation charge ({item.UnitPrice:C}) doesn't match the fee for '{consultationType.Value.Name}' ({fee:C}). Reload the bill and try again.");
+                $"The consultation charge ({item.UnitPrice:C}) doesn't match {whose} for '{typeName}' ({fee:C}). Reload the bill and try again.");
         }
 
         return Result.Success();
+    }
+
+    /// <summary>ADR-201: the consultant's own hospital charge for a consultation type (Masters →
+    /// Consultant → Consultation Types), or null when they have none, the id isn't a consultant,
+    /// or the lookup fails — the type's fee then applies.</summary>
+    private async Task<decimal?> ConsultantHospitalChargeAsync(string? consultantId, Guid consultationTypeId, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(consultantId, out var id))
+        {
+            return null;
+        }
+
+        var consultant = await _consultantService.GetByIdAsync(id, cancellationToken);
+        return consultant is { IsSuccess: true, Value: { } found }
+            ? found.ConsultationTypeCharges.FirstOrDefault(c => c.ConsultationTypeId == consultationTypeId)?.HospitalCharge
+            : null;
     }
 
     /// <summary>
