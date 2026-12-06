@@ -1,6 +1,7 @@
 import { branding } from '@/config/branding';
 import { useBrandLogo } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
+import { resolvePrintPageSetup } from '@/features/branding/printPageSetup';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { humanize } from '@/features/patients/humanize';
 import { hasResults, isLabResultItem } from '../resultEntryMode';
@@ -48,6 +49,10 @@ function reportSections(order: LabOrder, entryOnly: boolean): ReportSection[] {
   const otherSections = unmatched.map((item) => ({ key: item.id, title: item.testName, sampleType: item.sampleType, parameters: item.parameters }));
   return [...templateSections, ...otherSections];
 }
+
+/** Space left at the top of every printed page for the lab's pre-printed letterhead (about four
+ * lines), on top of the hospital's page margin. */
+const LETTERHEAD_SPACE_MM = 25;
 
 const REPORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'numeric', minute: '2-digit' };
@@ -113,6 +118,18 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
       style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
     >
       <PrintPageStyle document="labReport" />
+      {entryOnly && (
+        <>
+          {/* Every page, not just the first: a long report's second sheet is letterhead too. */}
+          <style>{`@media print { @page { margin-top: ${resolvePrintPageSetup(brandingConfig?.printSettings, 'labReport').marginMm + LETTERHEAD_SPACE_MM}mm; } }`}</style>
+          <div
+            className="mb-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
+            style={{ height: `${LETTERHEAD_SPACE_MM}mm` }}
+          >
+            Space for the hospital letterhead
+          </div>
+        </>
+      )}
       {entryOnly ? (
         // The lab prints on its letterhead, which carries the logo, name and address: only the
         // title prints here.

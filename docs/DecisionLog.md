@@ -70,7 +70,7 @@ After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted ev
   - **Lines grouped by billed test.** Lines billed together (Differential Count, MCV, Platelet…) sit under a heading row.
   - **Printed Text column.** "Or Text" is now "Printed Text".
   - **All back to built-in** in each section.
-- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right.
+- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right. Every printed page leaves 25 mm (about four lines) above the page margin for the letterhead; the on-screen preview marks that space with a dashed box.
 
 **Consequences**
 - Ranges are the sheet's standard or kit values. The lab in-charge confirms or changes them on Reference Ranges; no data change is needed.
