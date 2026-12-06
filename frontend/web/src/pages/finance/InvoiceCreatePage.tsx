@@ -31,6 +31,9 @@ import {
   useRecordPaymentMutation,
   useVoidInvoiceMutation,
   visitBillingStatus,
+  billTokens,
+  formatBillTokens,
+  withIssuedNumbers,
   type Billing,
   type BillingFormValues,
   type BillingItem,
@@ -99,7 +102,7 @@ export default function InvoiceCreatePage() {
   // payment result, which a plain read never carries.
   const { data: liveInvoice } = useBillingQuery(savedInvoice?.id);
   const shownInvoice: Billing | null =
-    savedInvoice && liveInvoice ? { ...liveInvoice, opNumber: liveInvoice.opNumber ?? savedInvoice.opNumber } : savedInvoice;
+    savedInvoice && liveInvoice ? withIssuedNumbers(liveInvoice, savedInvoice) : savedInvoice;
 
   // Registration Details already captured Department/Consultant/Consultation Type for this
   // patient's visit — re-asking for the same three fields here would just be redundant data
@@ -126,6 +129,8 @@ export default function InvoiceCreatePage() {
     today,
   );
   const consultAfterBillingId = searchParams.get(CONSULT_AFTER_BILLING_PARAM);
+  // The saved bill's OPD tokens (ADR-199): from its payment result, else the visit's lines.
+  const shownTokens = shownInvoice ? billTokens(shownInvoice, visits?.find((candidate) => candidate.visitId === shownInvoice.visitId)) : [];
 
   // Guards against double-billing a consultation this specific visit already had billed —
   // without this, re-opening OPD Billing Entry for the same visit (e.g. to add a Laboratory
@@ -395,7 +400,7 @@ export default function InvoiceCreatePage() {
         onSuccess: (updated) => {
           // Keep an OP No issued when the invoice was saved — a later payment's result only
           // carries one if that payment is what paid the consultation.
-          setSavedInvoice((previous) => ({ ...updated, opNumber: updated.opNumber ?? previous?.opNumber }));
+          setSavedInvoice((previous) => withIssuedNumbers(updated, previous));
           setItemPendingPayment(null);
         },
       },
@@ -404,7 +409,7 @@ export default function InvoiceCreatePage() {
 
   // Collect Payment on the saved bill (e.g. once its discount is decided) — keep its OP No.
   function handlePaid(updated: Billing) {
-    setSavedInvoice((previous) => ({ ...updated, opNumber: updated.opNumber ?? previous?.opNumber }));
+    setSavedInvoice((previous) => withIssuedNumbers(updated, previous));
   }
 
   // Edit Bill on the bill just saved (ADR-193). A bill moved to another patient takes the page
@@ -419,7 +424,7 @@ export default function InvoiceCreatePage() {
   }, [movedToPatient, movedToPatientId]);
 
   function handleEdited(updated: Billing) {
-    setSavedInvoice((previous) => ({ ...updated, opNumber: updated.opNumber ?? previous?.opNumber }));
+    setSavedInvoice((previous) => withIssuedNumbers(updated, previous));
     if (patient && updated.patientId !== patient.id) setMovedToPatientId(updated.patientId);
   }
 
@@ -514,6 +519,13 @@ export default function InvoiceCreatePage() {
                     {/* An OP visit gets its OP No once its consultation fee is paid (ADR-103) —
                         this is where reception first sees it. */}
                     {shownInvoice.opNumber && <> OP No: <span className="font-semibold">{shownInvoice.opNumber}</span></>}
+                    {/* ADR-199: the token comes with the OP No — what reception calls the patient by. */}
+                    {shownTokens.length > 0 && (
+                      <>
+                        {' '}
+                        {shownTokens.length === 1 ? 'Token' : 'Tokens'}: <span className="font-semibold">{formatBillTokens(shownTokens)}</span>
+                      </>
+                    )}
                   </p>
                   {shownInvoice.items.some((item) => item.billingType === 'Laboratory') ? (
                     <Tabs defaultValue="summary">

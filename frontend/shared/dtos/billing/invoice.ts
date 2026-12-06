@@ -1,4 +1,5 @@
 import type { BillingType, Gender, InvoicePaymentStatus, PaymentMethod, VisitType } from '../../enums';
+import type { OpdToken } from '../patients/patientVisit';
 
 /** Mirrors HMS.Modules.Billing.Contracts.CreateInvoiceLineItemRequest. */
 export interface CreateInvoiceLineItemRequest {
@@ -172,6 +173,10 @@ export interface InvoiceResponse {
   /** The visit's OP No — set only on the create/record-payment response once the visit's
    * consultation fee is paid, which is when an OP visit gets its number (ADR-103). */
   opNumber?: string | null;
+  /** The visit's OPD tokens ("R-3" / "P-1", ADR-199) — set only on the create/record-payment/
+   * edit response once a consultation fee is paid, one per paid consultant; a token already
+   * given comes back unchanged. */
+  tokens?: OpdToken[] | null;
   /** The visit's encounter type, so the OP Report can keep only OP visits' bills (ADR-121).
    * Saved on the bill when it is made (ADR-134; IP for an IPD final bill); null when unknown. */
   encounterType?: VisitType | null;

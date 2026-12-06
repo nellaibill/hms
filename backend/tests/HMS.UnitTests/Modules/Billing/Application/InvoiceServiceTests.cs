@@ -429,6 +429,51 @@ public class InvoiceServiceTests
         await _patientVisitService.Received(1).AssignOpNumberAsync(_patientId, request.VisitId, Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
+    // ADR-199: the paid consultation's OPD token is given with the OP No and returned with it.
+    [Fact]
+    public async Task CreateAsync_PayingTheConsultation_GivesItsTokenForTheBilledConsultantAndType()
+    {
+        var typeId = Guid.NewGuid();
+        GivenConsultationType(typeId, 500m);
+        var consultantId = GivenConsultantCharging(typeId, share: 300m);
+        var request = SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, ConsultantId = consultantId.ToString(), ServiceId = typeId.ToString(), Quantity = 1, UnitPrice = 500m })
+            with { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 500m }] };
+        GivenOpNumberIssued(request.VisitId, "OP-2026-000044");
+        var token = new OpdTokenResponse { ConsultantId = consultantId, TokenQueue = OpdTokenQueue.Priority, TokenNumber = 1, TokenLabel = "P-1" };
+        _patientVisitService.AssignOpTokensAsync(_patientId, request.VisitId, Arg.Any<IReadOnlyList<PaidConsultation>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<OpdTokenResponse>>.Success([token]));
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Tokens.Should().ContainSingle().Which.TokenLabel.Should().Be("P-1");
+        await _patientVisitService.Received(1).AssignOpTokensAsync(
+            _patientId,
+            request.VisitId,
+            Arg.Is<IReadOnlyList<PaidConsultation>>(paid => paid.Single() == new PaidConsultation(consultantId, typeId)),
+            Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenGivingTheTokenThrows_StillSucceedsWithTheOpNumber()
+    {
+        var typeId = Guid.NewGuid();
+        GivenConsultationType(typeId, 500m);
+        var consultantId = GivenConsultantCharging(typeId, share: 300m);
+        var request = SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, ConsultantId = consultantId.ToString(), ServiceId = typeId.ToString(), Quantity = 1, UnitPrice = 500m })
+            with { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 500m }] };
+        GivenOpNumberIssued(request.VisitId, "OP-2026-000045");
+        _patientVisitService.AssignOpTokensAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<IReadOnlyList<PaidConsultation>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns<Task<Result<IReadOnlyList<OpdTokenResponse>>>>(_ => throw new InvalidOperationException("database down"));
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.OpNumber.Should().Be("OP-2026-000045");
+        result.Value.Tokens.Should().BeNull();
+    }
+
     [Fact]
     public async Task CreateAsync_LeavingTheConsultationUnpaid_IssuesNoOpNumber()
     {

@@ -19,6 +19,7 @@ import { OpdBillingRequiredDialog, type OpdBlockedPaymentStatus } from './OpdBil
 import { OpdListHeading } from './OpdListHeading';
 import { OpdPaymentStatusBadge } from './OpdPaymentStatusBadge';
 import { OpdStatusBadge } from './OpdStatusBadge';
+import { OpdTokenBadge } from './OpdTokenBadge';
 import { toRangeEnd, toRangeStart, type OpdFilterValues } from '../types';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
@@ -192,6 +193,19 @@ export function OpdPatientListTable({ filters, page, onPageChange, sort, onSortC
                   <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
                     <tr>
                       <th className="px-4 py-2.5">#</th>
+                      <th className="px-4 py-2.5" aria-sort={sort === 'token' ? 'ascending' : undefined}>
+                        {/* ADR-199: Priority tokens first, then Regular, each in number order. */}
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          title={sort === 'token' ? 'In token order: Priority first, then Regular.' : 'Click to list in token order: Priority first, then Regular.'}
+                          onClick={() => onSortChange('token')}
+                        >
+                          Token
+                          {sort === 'token' && <ArrowUp className="h-3.5 w-3.5" aria-hidden />}
+                          {sort === 'token' && <span className="sr-only">(in token order)</span>}
+                        </button>
+                      </th>
                       <th className="px-4 py-2.5">Patient Name</th>
                       <th className="px-4 py-2.5">Age/Gender</th>
                       <th className="px-4 py-2.5">UHID</th>
@@ -199,16 +213,17 @@ export function OpdPatientListTable({ filters, page, onPageChange, sort, onSortC
                       <th className="px-4 py-2.5">Consultant</th>
                       <th className="px-4 py-2.5">Consultation Type</th>
                       <th className="px-4 py-2.5">Department</th>
-                      <th className="px-4 py-2.5" aria-sort={sort === 'oldest' ? 'ascending' : 'descending'}>
+                      <th className="px-4 py-2.5" aria-sort={sort === 'token' ? undefined : sort === 'oldest' ? 'ascending' : 'descending'}>
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          title={sort === 'oldest' ? 'Oldest first. Click for newest first.' : 'Newest first. Click for oldest first.'}
+                          title={sort === 'oldest' ? 'Oldest first. Click for newest first.' : sort === 'newest' ? 'Newest first. Click for oldest first.' : 'Click to list oldest first.'}
                           onClick={() => onSortChange(toggleAppointmentSort(sort))}
                         >
                           Appointment Date &amp; Time
-                          {sort === 'oldest' ? <ArrowUp className="h-3.5 w-3.5" aria-hidden /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden />}
-                          <span className="sr-only">{sort === 'oldest' ? '(oldest first)' : '(newest first)'}</span>
+                          {sort === 'oldest' && <ArrowUp className="h-3.5 w-3.5" aria-hidden />}
+                          {sort === 'newest' && <ArrowDown className="h-3.5 w-3.5" aria-hidden />}
+                          {sort !== 'token' && <span className="sr-only">{sort === 'oldest' ? '(oldest first)' : '(newest first)'}</span>}
                         </button>
                       </th>
                       <th className="px-4 py-2.5">Status</th>
@@ -220,6 +235,9 @@ export function OpdPatientListTable({ filters, page, onPageChange, sort, onSortC
                     {data.items.map((row, index) => (
                       <tr key={row.consultationId} className="hover:bg-muted/30">
                         <td className="px-4 py-3 text-muted-foreground">{(page - 1) * PAGE_SIZE + index + 1}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <OpdTokenBadge label={row.tokenLabel} queue={row.tokenQueue} />
+                        </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <PatientNameLink patientId={row.patientId}>{row.patientName}</PatientNameLink>
                         </td>

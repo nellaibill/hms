@@ -499,6 +499,8 @@ internal class OpdConsultationService : IOpdConsultationService
         ConsultantId = item.ConsultantId,
         ConsultantName = item.ConsultantName,
         ConsultationStatus = item.Status.ToString(),
+        TokenLabel = item.TokenLabel,
+        TokenQueue = item.TokenQueue?.ToString(),
     };
 
     private void ApplyRequest(OpdConsultationNote note, SaveOpdConsultationRequest request, Guid? actorId)

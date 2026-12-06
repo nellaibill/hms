@@ -8,6 +8,7 @@ using HMS.Modules.Billing.Domain;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
+using HMS.Modules.Masters.Contracts;
 using HMS.Modules.Patients.Application;
 using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
@@ -25,6 +26,7 @@ public class InvoiceServiceEditTests
     private readonly IPatientService _patientService = Substitute.For<IPatientService>();
     private readonly IPatientVisitService _patientVisitService = Substitute.For<IPatientVisitService>();
     private readonly ILabOrderService _labOrderService = Substitute.For<ILabOrderService>();
+    private readonly IConsultantService _consultantService = Substitute.For<IConsultantService>();
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly FakeClock _clock = new();
     private readonly InvoiceService _sut;
@@ -47,7 +49,7 @@ public class InvoiceServiceEditTests
             Substitute.For<IDiagnosticTestService>(),
             Substitute.For<IDiagnosticServiceService>(),
             Substitute.For<IDiagnosticPackageService>(),
-            Substitute.For<IConsultantService>(),
+            _consultantService,
             Substitute.For<IDepartmentService>(),
             Substitute.For<IConsultationTypeService>(),
             _activityLog,
@@ -185,6 +187,42 @@ public class InvoiceServiceEditTests
         var line = result.Value.Items.Single();
         line.BilledConsultantId.Should().Be("dr-ramalakshmi");
         line.ConsultantId.Should().BeNull("a paid line keeps its current consultant cleared (ADR-048)");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangingTheConsultationsConsultant_MovesTheVisitToTheNewDoctorsQueue()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var drRamalakshmi = Guid.NewGuid();
+        var generalMedicine = Guid.NewGuid();
+        var invoice = GivenBill(lines: new InvoiceLineItemSpec(BillingType.Consultation, generalMedicine.ToString(), drKarthikeyan.ToString(), null, null, 1, 500m, 0m, false, null));
+        _consultantService.GetByIdAsync(drRamalakshmi, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = drRamalakshmi, Name = "Dr. Ramalakshmi" }));
+        _consultantService.GetByIdAsync(drKarthikeyan, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = drKarthikeyan, Name = "Dr. Karthikeyan" }));
+        _patientVisitService.MoveConsultationAsync(default, default, default, default, default, default, default).ReturnsForAnyArgs(Result.Success());
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = drRamalakshmi.ToString() }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _patientVisitService.Received(1).MoveConsultationAsync(
+            _patientId, _visitId, drKarthikeyan, drRamalakshmi, generalMedicine, _receptionist.UserId, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_KeepingTheConsultant_MovesNothing()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var invoice = GivenBill(lines: new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), drKarthikeyan.ToString(), null, null, 1, 500m, 0m, false, null));
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { UnitPrice = 600m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _patientVisitService.DidNotReceiveWithAnyArgs().MoveConsultationAsync(default, default, default, default, default, default, default);
     }
 
     [Fact]

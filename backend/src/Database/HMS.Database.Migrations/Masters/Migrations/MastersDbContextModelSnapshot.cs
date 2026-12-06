@@ -493,6 +493,14 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("short_name");
 
+                    b.Property<string>("TokenQueue")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Regular")
+                        .HasColumnName("token_queue");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");

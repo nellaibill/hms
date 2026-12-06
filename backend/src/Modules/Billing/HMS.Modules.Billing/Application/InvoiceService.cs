@@ -549,18 +549,22 @@ internal partial class InvoiceService : IInvoiceService
     /// number changes nothing, which also means any later payment on the invoice retries one
     /// that failed. Best-effort like the lab-order hook in CreateAsync: the payment is already
     /// committed and must never fail because of this, so a failure is logged instead. Returns
-    /// the visit's OP No, or null if it has none (not an OP visit, fee not paid, or failed).
+    /// the visit's OP No (null if it has none: not an OP visit, fee not paid, or failed) and the
+    /// OPD tokens of its paid consultations (ADR-199), given at the same moment.
     /// </summary>
-    private async Task<string?> IssueOpNumberIfConsultationPaidAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
+    private async Task<(string? OpNumber, IReadOnlyList<OpdTokenResponse>? Tokens)> IssueOpNumberIfConsultationPaidAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
     {
         // A bill with no registered visit carries the patient's own id as its VisitId (see
         // CreateInvoiceRequest.VisitId) — there's no visit to number.
-        if (invoice.VisitId == invoice.PatientId
-            || !invoice.Items.Any(i => i.BillingType == BillingType.Consultation && (i.PaymentStatus == Contracts.PaymentStatus.Paid || i.Total == 0m)))
+        var paidConsultations = invoice.Items
+            .Where(i => i.BillingType == BillingType.Consultation && (i.PaymentStatus == Contracts.PaymentStatus.Paid || i.Total == 0m))
+            .ToList();
+        if (invoice.VisitId == invoice.PatientId || paidConsultations.Count == 0)
         {
-            return null;
+            return (null, null);
         }
 
+        string? opNumber;
         try
         {
             var result = await _patientVisitService.AssignOpNumberAsync(invoice.PatientId, invoice.VisitId, actorId, cancellationToken);
@@ -569,14 +573,60 @@ internal partial class InvoiceService : IInvoiceService
                 _logger.LogWarning(
                     "Patients: could not issue an OP No for visit '{VisitId}' after invoice '{InvoiceId}' paid its consultation — {ErrorCode}: {Error}",
                     invoice.VisitId, invoice.Id, result?.ErrorCode, result?.Error);
-                return null;
+                return (null, null);
             }
 
-            return visit.VisitType == VisitType.OP ? visit.VisitNumber : null;
+            if (visit.VisitType != VisitType.OP)
+            {
+                return (null, null);
+            }
+
+            opNumber = visit.VisitNumber;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Patients: issuing an OP No for visit '{VisitId}' after invoice '{InvoiceId}' threw unexpectedly — the payment itself still succeeded.", invoice.VisitId, invoice.Id);
+            return (null, null);
+        }
+
+        return (opNumber, await IssueTokensAsync(invoice, paidConsultations, actorId, cancellationToken));
+    }
+
+    /// <summary>
+    /// ADR-199: each paid consultation's line on the visit gets its OPD token — the consultant
+    /// billed (a paid line keeps it in BilledConsultantId, ADR-048) and the consultation type
+    /// billed, which decides Regular or Priority. Best-effort, like the OP No above: the payment
+    /// is committed and never fails because of a token, and a later payment or edit retries.
+    /// </summary>
+    private async Task<IReadOnlyList<OpdTokenResponse>?> IssueTokensAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> paidConsultations, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var paid = paidConsultations
+            .Select(i => (Consultant: Guid.TryParse(i.BilledConsultantId ?? i.ConsultantId, out var consultantId) ? consultantId : (Guid?)null,
+                Type: Guid.TryParse(i.ServiceId, out var typeId) ? typeId : (Guid?)null))
+            .Where(p => p.Consultant is not null)
+            .Select(p => new PaidConsultation(p.Consultant!.Value, p.Type))
+            .ToList();
+        if (paid.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var result = await _patientVisitService.AssignOpTokensAsync(invoice.PatientId, invoice.VisitId, paid, actorId, cancellationToken);
+            if (result is not { IsSuccess: true, Value: { } tokens })
+            {
+                _logger.LogWarning(
+                    "Patients: could not issue OPD tokens for visit '{VisitId}' after invoice '{InvoiceId}' paid its consultation — {ErrorCode}: {Error}",
+                    invoice.VisitId, invoice.Id, result?.ErrorCode, result?.Error);
+                return null;
+            }
+
+            return tokens;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Patients: issuing OPD tokens for visit '{VisitId}' after invoice '{InvoiceId}' threw unexpectedly — the payment itself still succeeded.", invoice.VisitId, invoice.Id);
             return null;
         }
     }
@@ -774,7 +824,7 @@ internal partial class InvoiceService : IInvoiceService
             await LogAsync(ActivityLogActions.Update, invoice, $"{verb} a discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} on invoice {invoice.InvoiceNumber}: {discountRequest.Reason}", null, discountRequest.ToResponse(), actorId, cancellationToken);
         }
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
         // Best-effort, not part of this invoice's atomic commit — mirrors ADR-028's Pharmacy
         // dispense billing precedent (stock/ledger commits first, billing is attempted only
@@ -833,7 +883,7 @@ internal partial class InvoiceService : IInvoiceService
             }
         }
 
-        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber, Tokens = tokens });
     }
 
     /// <summary>The bill's Laboratory/Radiology lines as lab order lines — what the lab order
@@ -1007,9 +1057,9 @@ internal partial class InvoiceService : IInvoiceService
         var after = invoice.ToResponse();
         await LogAsync(ActivityLogActions.Payment, invoice, $"Recorded {request.Method} payment of {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber}", before, after, actorId, cancellationToken);
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
     }
 
     private const string DiscountPendingMessage = "This bill has a discount waiting for approval — collect payment once every part of it is approved or rejected.";
@@ -1068,9 +1118,9 @@ internal partial class InvoiceService : IInvoiceService
         var methods = string.Join(" + ", request.Payments.Select(p => p.Method).Distinct());
         await LogAsync(ActivityLogActions.Payment, invoice, $"Collected {ActivityLogMoney.Format(unpaid.Sum(i => i.Total))} on invoice {invoice.InvoiceNumber}{(methods.Length > 0 ? $" ({methods})" : string.Empty)}", before, after, actorId, cancellationToken);
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
     }
 
     public async Task<Result<InvoiceResponse>> VoidAsync(Guid id, VoidInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken)

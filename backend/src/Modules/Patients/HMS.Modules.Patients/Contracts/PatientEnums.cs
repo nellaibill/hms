@@ -179,3 +179,12 @@ public enum OpdConsultationStatus
     NoShow,
     AutoCompleted,
 }
+
+/// <summary>The OPD token queue a consultation line's token was drawn from (ADR-199). Each
+/// consultant numbers each queue from 1 every hospital day: Regular patients get R-1, R-2…,
+/// Priority patients P-1, P-2…, side by side.</summary>
+public enum OpdTokenQueue
+{
+    Regular,
+    Priority,
+}

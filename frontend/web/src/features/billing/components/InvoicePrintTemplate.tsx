@@ -10,6 +10,7 @@ import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
+import { billTokens, formatBillTokens } from '../billTokens';
 import { groupBillingLines } from '../billingLineGroups';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
 import type { Billing } from '../types';
@@ -56,6 +57,8 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: visits } = usePatientVisitsQuery(billing.patientId);
   const visit = visits?.find((candidate) => candidate.visitId === billing.visitId);
   const visitNumber = billing.opNumber ?? visit?.visitNumber ?? undefined;
+  // The OPD token the patient is called by (ADR-199) — printed big, beside the visit number.
+  const tokens = billTokens(billing, visit);
   // OP and Emergency bills print on A5 (ADR-156); the list read carries the type, a single read
   // only through the visit.
   const visitType = billing.encounterType ?? visit?.visitType;
@@ -111,6 +114,11 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
           </span>
           <span className="whitespace-nowrap">{new Date(billing.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           {visitNumber && <span className="whitespace-nowrap">Visit No: {visitNumber}</span>}
+          {tokens.length > 0 && (
+            <span className={tokens.length === 1 ? 'whitespace-nowrap text-[14px] font-bold' : 'text-[12px] font-bold'}>
+              {tokens.length === 1 ? 'Token' : 'Tokens'}: {formatBillTokens(tokens)}
+            </span>
+          )}
           <span className="font-bold" style={{ color: statusLabel === 'PENDING' ? '#92400e' : 'black' }}>
             {statusLabel}
           </span>

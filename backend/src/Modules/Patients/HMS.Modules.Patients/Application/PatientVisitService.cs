@@ -223,6 +223,181 @@ internal class PatientVisitService : IPatientVisitService
         return Result<PatientVisitResponse>.Success(visit.ToResponse());
     }
 
+    public async Task<Result<IReadOnlyList<OpdTokenResponse>>> AssignOpTokensAsync(
+        Guid patientId,
+        Guid visitId,
+        IReadOnlyList<PaidConsultation> paidConsultations,
+        Guid? actorId,
+        CancellationToken cancellationToken)
+    {
+        if (paidConsultations.Count == 0)
+        {
+            return Result<IReadOnlyList<OpdTokenResponse>>.Success([]);
+        }
+
+        var queues = new Dictionary<Guid, OpdTokenQueue>();
+        var matched = new List<OpdTokenResponse>();
+        var issued = new List<OpdTokenResponse>();
+
+        // Drawn while the visit's row is locked: two payments for the same visit arriving
+        // together can't both give one line a token.
+        var visit = await _repository.LockAndUpdateAsync(
+            visitId,
+            async locked =>
+            {
+                if (locked.PatientId != patientId || locked.VisitType != VisitType.OP)
+                {
+                    return;
+                }
+
+                foreach (var line in locked.Consultations.Where(c => c.Status != OpdConsultationStatus.Cancelled))
+                {
+                    var paid = paidConsultations.FirstOrDefault(p => p.ConsultantId == line.ConsultantId);
+                    if (paid is null)
+                    {
+                        continue;
+                    }
+
+                    // The billed type decides the queue (the bill may say Priority where the
+                    // registration said Regular); a bill line with no type falls back to the
+                    // line's own. The token's day is the appointment's hospital day, so a visit
+                    // booked for tomorrow joins tomorrow's queue.
+                    var queue = await TokenQueueOfAsync(paid.ConsultationTypeId ?? line.ConsultationTypeId, queues, cancellationToken);
+                    var date = HospitalTimeZone.DateAt(line.AppointmentTime);
+                    if (!line.HasToken(date, queue))
+                    {
+                        var number = await _repository.NextTokenNumberAsync(date, line.ConsultantId, queue, cancellationToken);
+                        line.AssignToken(date, queue, number);
+                        issued.Add(ToToken(line));
+                    }
+
+                    matched.Add(ToToken(line));
+                }
+            },
+            cancellationToken);
+
+        if (visit is null || visit.PatientId != patientId)
+        {
+            return Result<IReadOnlyList<OpdTokenResponse>>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{visitId}' was not found for this patient.");
+        }
+
+        foreach (var token in issued)
+        {
+            _logger.LogInformation("Issued OPD token {Token} for {Date} to visit {VisitId} (consultant {ConsultantId})", token.TokenLabel, token.TokenDate, visitId, token.ConsultantId);
+
+            // Best-effort audit write (never throws — see IActivityLogService); the token is
+            // already saved.
+            await _activityLog.LogAsync(new ActivityLogRequest
+            {
+                Action = ActivityLogActions.Update,
+                Module = ActivityLogModules.Patients,
+                EntityType = "PatientVisit",
+                EntityId = visit.Id.ToString(),
+                EntityReference = visit.VisitNumber,
+                Description = $"Issued OPD token {token.TokenLabel} for {token.TokenDate:dd MMM yyyy} after its consultation fee was paid",
+                NewValues = token,
+                UserId = actorId,
+            }, cancellationToken);
+        }
+
+        return Result<IReadOnlyList<OpdTokenResponse>>.Success(matched);
+    }
+
+    public async Task<Result> MoveConsultationAsync(
+        Guid patientId,
+        Guid visitId,
+        Guid fromConsultantId,
+        Guid toConsultantId,
+        Guid toDepartmentId,
+        Guid? actorId,
+        CancellationToken cancellationToken)
+    {
+        if (fromConsultantId == toConsultantId)
+        {
+            return Result.Success();
+        }
+
+        string? clearedToken = null;
+        var moved = false;
+        var visit = await _repository.LockAndUpdateAsync(
+            visitId,
+            locked =>
+            {
+                if (locked.PatientId != patientId
+                    || locked.Consultations.Any(c => c.ConsultantId == toConsultantId && c.Status != OpdConsultationStatus.Cancelled))
+                {
+                    return Task.CompletedTask;
+                }
+
+                var line = locked.Consultations.FirstOrDefault(c => c.ConsultantId == fromConsultantId && c.CanChangeConsultant);
+                if (line is not null)
+                {
+                    clearedToken = OpdTokenLabel.Format(line.TokenQueue, line.TokenNumber);
+                    line.ChangeConsultant(toDepartmentId, toConsultantId);
+                    moved = true;
+                }
+
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
+        if (visit is null || visit.PatientId != patientId)
+        {
+            return Result.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{visitId}' was not found for this patient.");
+        }
+
+        if (moved)
+        {
+            var from = await _consultantService.GetByIdAsync(fromConsultantId, cancellationToken);
+            var to = await _consultantService.GetByIdAsync(toConsultantId, cancellationToken);
+            await _activityLog.LogAsync(new ActivityLogRequest
+            {
+                Action = ActivityLogActions.Update,
+                Module = ActivityLogModules.Patients,
+                EntityType = "PatientVisit",
+                EntityId = visit.Id.ToString(),
+                EntityReference = visit.VisitNumber,
+                Description = $"Moved the consultation from {from.Value?.Name ?? "the old consultant"} to {to.Value?.Name ?? "the new consultant"} after the bill's consultant was changed"
+                    + (clearedToken is null ? string.Empty : $"; token {clearedToken} given up"),
+                NewValues = new { FromConsultantId = fromConsultantId, ToConsultantId = toConsultantId },
+                UserId = actorId,
+            }, cancellationToken);
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>The token queue a consultation type joins (Masters' Token queue, ADR-199). No
+    /// type, or one no longer found, is Regular.</summary>
+    private async Task<OpdTokenQueue> TokenQueueOfAsync(Guid? consultationTypeId, Dictionary<Guid, OpdTokenQueue> cache, CancellationToken cancellationToken)
+    {
+        if (consultationTypeId is not { } typeId)
+        {
+            return OpdTokenQueue.Regular;
+        }
+
+        if (!cache.TryGetValue(typeId, out var queue))
+        {
+            var type = await _consultationTypeService.GetByIdAsync(typeId, cancellationToken);
+            queue = type is { IsSuccess: true, Value.TokenQueue: Masters.Contracts.ConsultationTokenQueue.Priority }
+                ? OpdTokenQueue.Priority
+                : OpdTokenQueue.Regular;
+            cache[typeId] = queue;
+        }
+
+        return queue;
+    }
+
+    private static OpdTokenResponse ToToken(PatientVisitConsultation line) => new()
+    {
+        ConsultationId = line.Id,
+        ConsultantId = line.ConsultantId,
+        TokenDate = line.TokenDate!.Value,
+        TokenQueue = line.TokenQueue!.Value,
+        TokenNumber = line.TokenNumber!.Value,
+        TokenLabel = OpdTokenLabel.Format(line.TokenQueue.Value, line.TokenNumber.Value),
+    };
+
     public async Task<Result<IReadOnlyList<PatientVisitResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)
     {
         var visits = await _repository.GetByPatientIdAsync(patientId, cancellationToken);

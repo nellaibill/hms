@@ -1,6 +1,7 @@
 import type { OpdConsultationHeader as OpdConsultationHeaderDto, OpdConsultationStatus } from '@hms/shared';
-import { Building2, CalendarClock, Phone, Stethoscope, UserRound } from 'lucide-react';
+import { Building2, CalendarClock, Phone, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { OpdStatusBadge } from '@/features/opd/components/OpdStatusBadge';
+import { OpdTokenBadge } from '@/features/opd/components/OpdTokenBadge';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
 interface OpdConsultationHeaderProps {
@@ -44,6 +45,15 @@ export function OpdConsultationHeader({ header }: OpdConsultationHeaderProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {header.tokenLabel && (
+          <div className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Ticket className="h-3.5 w-3.5" />
+              Token
+            </span>
+            <OpdTokenBadge label={header.tokenLabel} queue={header.tokenQueue} />
+          </div>
+        )}
         <div className="flex flex-col gap-0.5">
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <CalendarClock className="h-3.5 w-3.5" />

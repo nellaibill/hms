@@ -47,6 +47,13 @@ internal class PatientVisitRepository : IPatientVisitRepository
         if (alreadyTracked)
         {
             await _dbContext.Entry(visit).ReloadAsync(cancellationToken);
+
+            // The consultation lines too: their tokens (ADR-199) are decided under this lock,
+            // and a line read earlier in the request may predate another caller's token.
+            foreach (var consultation in visit.Consultations)
+            {
+                await _dbContext.Entry(consultation).ReloadAsync(cancellationToken);
+            }
         }
 
         await update(visit);
@@ -54,6 +61,27 @@ internal class PatientVisitRepository : IPatientVisitRepository
         await transaction.CommitAsync(cancellationToken);
 
         return visit;
+    }
+
+    public async Task<int> NextTokenNumberAsync(DateOnly tokenDate, Guid consultantId, OpdTokenQueue queue, CancellationToken cancellationToken)
+    {
+        // One statement: the first token of a day/consultant/queue inserts its counter at 1,
+        // every later one bumps it. The row stays locked until the caller's transaction
+        // commits, so concurrent callers queue up behind it instead of reading the same number.
+        // The table name is a literal because only values can be parameters; it is
+        // patients.opd_token_counters as OpdTokenCounterConfiguration maps it.
+        var queueName = queue.ToString();
+        var numbers = await _dbContext.Database
+            .SqlQuery<int>($"""
+                INSERT INTO patients.opd_token_counters (token_date, consultant_id, queue, last_number)
+                VALUES ({tokenDate}, {consultantId}, {queueName}, 1)
+                ON CONFLICT (token_date, consultant_id, queue)
+                DO UPDATE SET last_number = patients.opd_token_counters.last_number + 1
+                RETURNING last_number AS "Value"
+                """)
+            .ToListAsync(cancellationToken);
+
+        return numbers[0];
     }
 
     public async Task<IReadOnlyList<PatientVisit>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)
@@ -195,11 +223,18 @@ internal class PatientVisitRepository : IPatientVisitRepository
 
         var totalCount = await rows.CountAsync(cancellationToken);
 
-        // Newest appointment first, or oldest first when the list asks (OpdPatientListSort). The
-        // id breaks ties between lines booked at the same moment, so no row shows on two pages.
-        var ordered = OpdPatientListSort.IsOldestFirst(query.Sort)
-            ? rows.OrderBy(r => r.consultation.AppointmentTime)
-            : rows.OrderByDescending(r => r.consultation.AppointmentTime);
+        // Newest appointment first, oldest first, or by token (OpdPatientListSort). The id
+        // breaks ties between lines booked at the same moment, so no row shows on two pages.
+        // By token (ADR-199): Priority tokens, then Regular ("Priority" sorts before "Regular"
+        // as stored), each by number, then lines with no token yet by appointment time.
+        var ordered = OpdPatientListSort.IsByToken(query.Sort)
+            ? rows.OrderBy(r => r.consultation.TokenNumber == null)
+                .ThenBy(r => r.consultation.TokenQueue)
+                .ThenBy(r => r.consultation.TokenNumber)
+                .ThenBy(r => r.consultation.AppointmentTime)
+            : OpdPatientListSort.IsOldestFirst(query.Sort)
+                ? rows.OrderBy(r => r.consultation.AppointmentTime)
+                : rows.OrderByDescending(r => r.consultation.AppointmentTime);
 
         var items = await ordered
             .ThenBy(r => r.consultation.Id)
@@ -221,7 +256,9 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.ConsultantId,
                 r.consultation.Status,
                 r.consultation.AutoCompletedFrom,
-                r.consultation.ConsultationTypeId))
+                r.consultation.ConsultationTypeId,
+                r.consultation.TokenQueue,
+                r.consultation.TokenNumber))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
@@ -278,7 +315,9 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.ConsultantId,
                 r.consultation.Status,
                 r.consultation.AutoCompletedFrom,
-                r.consultation.ConsultationTypeId))
+                r.consultation.ConsultationTypeId,
+                r.consultation.TokenQueue,
+                r.consultation.TokenNumber))
             .ToListAsync(cancellationToken);
     }
 
@@ -311,7 +350,9 @@ internal class PatientVisitRepository : IPatientVisitRepository
                 r.consultation.ConsultantId,
                 r.consultation.Status,
                 r.consultation.AutoCompletedFrom,
-                r.consultation.ConsultationTypeId))
+                r.consultation.ConsultationTypeId,
+                r.consultation.TokenQueue,
+                r.consultation.TokenNumber))
             .FirstOrDefaultAsync(cancellationToken);
     }
 

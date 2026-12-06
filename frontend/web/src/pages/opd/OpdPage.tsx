@@ -199,8 +199,9 @@ export default function OpdPage() {
         });
         section = {
           heading: 'OPD Patients',
-          headers: ['Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Consultation Type', 'Department', 'Status'],
+          headers: ['Token', 'Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Consultation Type', 'Department', 'Status'],
           rows: result.items.map((row) => [
+            row.tokenLabel ?? '',
             row.patientName,
             row.uhid,
             `${row.age} Years / ${row.gender[0]}`,

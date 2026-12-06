@@ -32,6 +32,12 @@ public record OpdPatientListItem
     public Guid? ConsultationTypeId { get; init; }
     public string? ConsultationTypeName { get; init; }
 
+    /// <summary>The line's OPD token (ADR-199), given when its consultation fee is paid — null
+    /// before then and on visits from before tokens. TokenLabel reads "R-3" / "P-1".</summary>
+    public OpdTokenQueue? TokenQueue { get; init; }
+    public int? TokenNumber { get; init; }
+    public string? TokenLabel { get; init; }
+
     public OpdConsultationStatus Status { get; init; }
 
     /// <summary>Set once the nightly day close auto-completed this line (ADR-110): Waiting/
@@ -57,8 +63,14 @@ public static class OpdPatientListSort
     public const string AppointmentTimeOldestFirst = "appointmentTime";
     public const string AppointmentTimeNewestFirst = "-appointmentTime";
 
+    /// <summary>By OPD token (ADR-199): Priority then Regular, each by number.</summary>
+    public const string Token = "token";
+
     public static bool IsOldestFirst(string? sort) =>
         string.Equals(sort?.Trim(), AppointmentTimeOldestFirst, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsByToken(string? sort) =>
+        string.Equals(sort?.Trim(), Token, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>One row per consultant, for the OPD Consultation List tab — counts across every
@@ -74,6 +86,12 @@ public record OpdConsultationSummaryItem
     public int Waiting { get; init; }
     public int InConsultation { get; init; }
     public int Completed { get; init; }
+
+    /// <summary>The last OPD token this consultant has given in the range (ADR-199), per queue:
+    /// "R-12" / "P-3", or null when none yet. Read for one day (the Front Desk dashboard's
+    /// today), it is how many patients of each kind the doctor has had.</summary>
+    public string? LastRegularTokenLabel { get; init; }
+    public string? LastPriorityTokenLabel { get; init; }
 
     /// <summary>Denormalized from Masters' Consultant.AvailableDays/VisitStartTime/VisitEndTime
     /// (see that entity's own doc comment) so the receptionist can see at a glance when this

@@ -184,6 +184,10 @@ public record OpdConsultationHeader
     /// InConsultation/Completed/Cancelled/NoShow) — distinct from OpdConsultationNoteResponse.
     /// Status above, which only ever tracks this note's own Draft/Completed state.</summary>
     public string ConsultationStatus { get; init; } = string.Empty;
+    /// <summary>The patient's OPD token for this doctor ("R-3" / "P-1", ADR-199) and its queue
+    /// ("Regular" / "Priority"); null until the consultation fee is paid.</summary>
+    public string? TokenLabel { get; init; }
+    public string? TokenQueue { get; init; }
 }
 
 /// <summary>The form's one "give me everything I need to render" response — the note (or an

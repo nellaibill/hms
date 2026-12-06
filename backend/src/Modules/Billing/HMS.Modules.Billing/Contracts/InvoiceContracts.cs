@@ -265,6 +265,11 @@ public record InvoiceResponse
     /// so reception can quote it straight away. Null everywhere else, including every read.</summary>
     public string? OpNumber { get; init; }
 
+    /// <summary>The OPD tokens of the visit's paid consultations ("R-3", "P-1"; ADR-199) — set,
+    /// like OpNumber, only on the responses that pay or edit a bill, so reception can tell the
+    /// patient straight away. Null everywhere else; reads take a token from the visit.</summary>
+    public IReadOnlyList<PatientsContracts.OpdTokenResponse>? Tokens { get; init; }
+
     /// <summary>The visit's encounter type (OP/IP/Emergency/Day Care/Observation), so the OP
     /// Report can keep only OP visits' bills (ADR-121). Saved on the bill when it is made
     /// (ADR-134; IP for an IPD final bill). On the paged list (<c>GET invoices</c>) a bill saved

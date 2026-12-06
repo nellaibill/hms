@@ -29,6 +29,28 @@ export interface VisitConsultation {
   departmentId: string;
   consultantId: string;
   consultationTypeId?: string | null;
+  /** Response only: the line's OPD token (ADR-199) — set once its consultation fee is paid,
+   * null before then and on visits from before tokens. `tokenLabel` reads "R-3" / "P-1";
+   * `tokenDate` is the hospital day whose count it belongs to (the appointment's day). */
+  tokenDate?: string | null;
+  tokenQueue?: OpdTokenQueue | null;
+  tokenNumber?: number | null;
+  tokenLabel?: string | null;
+}
+
+/** Mirrors HMS.Modules.Patients.Contracts.OpdTokenQueue (ADR-199). */
+export type OpdTokenQueue = 'Regular' | 'Priority';
+
+/** Mirrors HMS.Modules.Patients.Contracts.OpdTokenResponse — a consultation line's OPD token
+ * (ADR-199), as the bill's pay/edit response hands it back. */
+export interface OpdToken {
+  consultationId: string;
+  consultantId: string;
+  tokenDate: string;
+  tokenQueue: OpdTokenQueue;
+  tokenNumber: number;
+  /** "R-3" / "P-1". */
+  tokenLabel: string;
 }
 
 /** Mirrors HMS.Modules.Patients.Contracts.PatientVisitResponse. All consultation lines

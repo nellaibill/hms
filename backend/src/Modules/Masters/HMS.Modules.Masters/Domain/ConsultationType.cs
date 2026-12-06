@@ -1,3 +1,4 @@
+using HMS.Modules.Masters.Contracts;
 using HMS.Shared.Kernel;
 
 namespace HMS.Modules.Masters.Domain;
@@ -25,6 +26,10 @@ internal class ConsultationType : Entity
 
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>Which OPD token queue a consultation of this type joins (ADR-199): each consultant
+    /// numbers Regular and Priority patients separately every day.</summary>
+    public ConsultationTokenQueue TokenQueue { get; private set; } = ConsultationTokenQueue.Regular;
+
     // Required by EF Core materialization.
     private ConsultationType()
     {
@@ -36,6 +41,7 @@ internal class ConsultationType : Entity
         string? shortName,
         decimal? amount,
         bool isActive,
+        ConsultationTokenQueue tokenQueue,
         Guid? createdBy)
         : base(id, createdBy)
     {
@@ -43,6 +49,7 @@ internal class ConsultationType : Entity
         ShortName = shortName;
         Amount = amount;
         IsActive = isActive;
+        TokenQueue = tokenQueue;
     }
 
     public static ConsultationType Create(
@@ -50,7 +57,8 @@ internal class ConsultationType : Entity
         string? shortName,
         decimal? amount,
         bool isActive,
-        Guid? createdBy)
+        Guid? createdBy,
+        ConsultationTokenQueue tokenQueue = ConsultationTokenQueue.Regular)
     {
         Guard.AgainstNullOrWhiteSpace(name, nameof(name));
         if (amount is < 0)
@@ -64,6 +72,7 @@ internal class ConsultationType : Entity
             NormalizeShortName(shortName),
             amount,
             isActive,
+            tokenQueue,
             createdBy);
     }
 
@@ -72,7 +81,8 @@ internal class ConsultationType : Entity
         string? shortName,
         decimal? amount,
         bool isActive,
-        Guid? updatedBy)
+        Guid? updatedBy,
+        ConsultationTokenQueue? tokenQueue = null)
     {
         Guard.AgainstNullOrWhiteSpace(name, nameof(name));
         if (amount is < 0)
@@ -84,6 +94,7 @@ internal class ConsultationType : Entity
         ShortName = NormalizeShortName(shortName);
         Amount = amount;
         IsActive = isActive;
+        TokenQueue = tokenQueue ?? TokenQueue;
         MarkUpdated(updatedBy);
     }
 

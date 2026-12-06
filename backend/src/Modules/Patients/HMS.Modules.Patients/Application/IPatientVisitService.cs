@@ -29,6 +29,21 @@ public interface IPatientVisitService
     /// does), or is an OP visit, comes back unchanged.</summary>
     Task<Result<PatientVisitResponse>> AssignIpNumberAsync(Guid patientId, Guid visitId, IpNumberTrigger trigger, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>Gives an OP visit's consultation lines their OPD tokens once their fees are paid
+    /// (ADR-199) — called by Billing with the bill's paid consultations, right after the OP No.
+    /// Each line whose consultant is among them gets the next number of that consultant's day in
+    /// the queue its billed consultation type joins (Regular or Priority). Safe to call more than
+    /// once: a line that already holds a token of that day and queue keeps it. Returns the tokens
+    /// of every line that matched, kept and new.</summary>
+    Task<Result<IReadOnlyList<OpdTokenResponse>>> AssignOpTokensAsync(Guid patientId, Guid visitId, IReadOnlyList<PaidConsultation> paidConsultations, Guid? actorId, CancellationToken cancellationToken);
+
+    /// <summary>Moves a visit's consultation line from one consultant to another when the bill's
+    /// consultant is corrected in Edit Bill (ADR-199), so the patient waits in the right doctor's
+    /// queue. Only a line not seen yet (Waiting/Checked in) moves, and not when the visit already
+    /// has a line for the new consultant. The move clears the line's token; the next
+    /// AssignOpTokensAsync gives one in the new consultant's queue. Nothing to move is a success.</summary>
+    Task<Result> MoveConsultationAsync(Guid patientId, Guid visitId, Guid fromConsultantId, Guid toConsultantId, Guid toDepartmentId, Guid? actorId, CancellationToken cancellationToken);
+
     /// <summary>Every visit for the patient, newest first.</summary>
     Task<Result<IReadOnlyList<PatientVisitResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 
