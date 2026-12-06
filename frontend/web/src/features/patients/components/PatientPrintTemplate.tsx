@@ -13,6 +13,7 @@ import { maskIdNumber } from '../maskIdNumber';
 import { usePatientDocumentUrl } from '../hooks/usePatientDocumentUrl';
 import { usePatientVisitsQuery } from '../hooks/usePatientVisitsQuery';
 import { serverNow } from '@/lib/hospitalTime';
+import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 
 function formatDate(value?: string | null): string {
   if (!value) return '—';
@@ -62,7 +63,7 @@ export function PatientPrintTemplate({ patient }: { patient: Patient }) {
   const fullName = [patient.title, patient.firstName, patient.lastName].filter(Boolean).join(' ');
 
   return (
-    <div className="print-target hidden bg-white p-10 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+    <div className="print-target hidden bg-white p-10 text-black print:block" style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}>
       <PrintPageStyle document="patient" />
 
       <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">

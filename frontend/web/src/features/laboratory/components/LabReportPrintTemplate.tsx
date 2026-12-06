@@ -5,6 +5,7 @@ import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { humanize } from '@/features/patients/humanize';
 import type { LabOrder } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
+import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 
 interface LabReportPrintTemplateProps {
   order: LabOrder;
@@ -24,7 +25,7 @@ export function LabReportPrintTemplate({ order }: LabReportPrintTemplateProps) {
   const printLogo = useBrandLogo('print');
 
   return (
-    <div className="print-target hidden bg-white p-10 text-black print:block" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+    <div className="print-target hidden bg-white p-10 text-black print:block" style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}>
       <PrintPageStyle document="labReport" />
       <div className="flex flex-col items-center gap-1 border-b-2 border-black pb-4 text-center">
         <img src={printLogo.url} alt={hospitalName} className="max-w-full" style={{ width: printLogo.display.width, height: printLogo.display.height, objectFit: printLogo.display.fit }} />

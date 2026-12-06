@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-197: The app carries its own ₹ sign font
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+On one client PC every amount in the OP Report showed a square box before it, where ₹ should be. The app names Inter, Segoe UI and system fonts, and none of them is shipped with the app: it uses whatever the PC has. An older or trimmed Windows install (or a missing font update) has no ₹ (U+20B9) glyph in those fonts, so the browser draws the "missing character" box. The same PC would print boxes on bills and reports.
+
+**Decision**
+- **Bundled glyph.** `src/assets/fonts/noto-sans-rupee.woff2` is a 3 KB subset of Noto Sans (variable weight 100–900) holding only ₹. `index.css` declares it as `'HMS Rupee'` with `unicode-range: U+20B9`, so the browser uses it for ₹ and nothing else. Vite inlines it into the CSS, so it works offline and on the on-prem server with no extra request.
+- **Placed after the named fonts.** `'HMS Rupee'` comes after Inter/Segoe UI (and Arial or Georgia in print) in every stack: `--font-sans`, Tailwind `sans` and `mono`, the splash screen in `index.html`, the Branding font choices (`FONT_FAMILY_STACKS`), the report print style, and the bill, lab report, OPD consultation and patient print templates. A PC that has ₹ keeps drawing it in its own font; only a PC without one falls through to the bundled glyph. The name lives in `src/lib/rupeeFont.ts` (`RUPEE_FONT_FAMILY`) for the TypeScript stacks.
+- **Licence.** Noto Sans is under the SIL Open Font License 1.1. The licence text sits next to the font (`noto-sans-OFL.txt`), and a `/*! … */` notice in `index.css` survives minification. Noto Sans has no Reserved Font Name, so a subset may be shipped as it is.
+
+**Consequences**
+- Needs only a web build. No API, database or Migrate step.
+- Text in jsPDF-made PDFs (discharge summary, OPD consultation, report exports) uses jsPDF's own fonts, not CSS, so this does not change them.
+- A new font stack written later must add `RUPEE_FONT_FAMILY` (or `'HMS Rupee'` in CSS) after its named fonts, or ₹ can show as a box again on such PCs.
+
 ### ADR-196: Radiology Billing asks the quantity for Digital X-ray
 **Date:** 2026-12-05
 **Status:** Accepted
