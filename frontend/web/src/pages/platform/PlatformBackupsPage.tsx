@@ -19,6 +19,14 @@ async function downloadBackup(key: string) {
   URL.revokeObjectURL(url);
 }
 
+/** "06 Dec 2026, 1:00 AM" in India time (installHospitalTimeDisplay, ADR-147) — ADR-198. */
+function formatBackupTime(iso: string) {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${day}, ${time}`;
+}
+
 export default function PlatformBackupsPage() {
   const { logout } = usePlatformAuth();
   const navigate = useNavigate();
@@ -92,7 +100,7 @@ export default function PlatformBackupsPage() {
                     <td className="px-4 py-2.5 font-medium text-foreground">{backup.label}</td>
                     <td className="px-4 py-2.5 text-muted-foreground">
                       {backup.isAvailable ? (
-                        backup.lastBackupDate
+                        backup.lastBackupAt ? formatBackupTime(backup.lastBackupAt) : backup.lastBackupDate
                       ) : (
                         <Badge variant="secondary" className="text-[10px]">
                           Not backed up yet

@@ -1,5 +1,10 @@
 import { API_ROUTES } from '../../constants';
-import type { BackupSummaryResponse, TenantFilesSummaryResponse } from '../../dtos';
+import type {
+  BackupItemResponse,
+  BackupSummaryResponse,
+  TenantBackupHistoryResponse,
+  TenantFilesSummaryResponse,
+} from '../../dtos';
 import type { HttpClient } from '../httpClient';
 
 /**
@@ -18,6 +23,25 @@ export class BackupsApi {
 
   async downloadMine(): Promise<Blob> {
     return this.client.getBlob(API_ROUTES.backups.mineDownload);
+  }
+
+  /** Every backup the server keeps for this hospital, newest first (ADR-198). */
+  async getMyHistory(): Promise<TenantBackupHistoryResponse> {
+    const response = await this.client.get<TenantBackupHistoryResponse>(
+      API_ROUTES.backups.mineHistory,
+    );
+    return response.data;
+  }
+
+  /** Takes a backup now and resolves once it is written — usually seconds, longer for a large
+   * hospital, so callers should show a busy state. 409 when a backup is already running. */
+  async backUpNow(): Promise<BackupItemResponse> {
+    const response = await this.client.post<BackupItemResponse>(API_ROUTES.backups.mine);
+    return response.data;
+  }
+
+  async downloadMyBackup(backupId: string): Promise<Blob> {
+    return this.client.getBlob(API_ROUTES.backups.mineHistoryDownload(backupId));
   }
 
   async getMyFiles(): Promise<TenantFilesSummaryResponse> {

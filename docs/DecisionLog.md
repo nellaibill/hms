@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-198: A Super Admin can back up the hospital's database at any time, and every kept backup shows its date and time
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+Settings → Backup showed only "Last backup: 2026-12-06", a date with no time, and one Download. Backups were taken only by the 1:00 AM daily run, one file per database per day (`<root>/yyyy-MM-dd/<key>.dump`), so a second backup the same day would have overwritten the first. The server already kept 14 days of them, but the page offered only the latest. The user asked for a button to take a backup by hand at any time, the date and time of the last backup, and a list of the backups taken.
+
+**Decision**
+- **Timed file names.** A backup is now `<key>_HHmmss.dump` (daily run) or `<key>_HHmmss_manual.dump` ("Back up now") in the day's folder, HHmmss being the India time it started, so a day can hold several. A file from before this change (`<key>.dump`) is still listed: as a daily backup, with the time taken from the file. If two backups start in the same second, the later one takes the next free second.
+- **One writer.** `BackupRunner` (`IBackupRunner`) writes every backup, for both the daily run and Back up now. pg_dump writes to `<name>.partial`, and the file is renamed only once pg_dump succeeds. So a failed or still-running dump is never listed or downloaded; before, a failed pg_dump could leave a half-written file that counted as the latest backup. Only one backup of a database runs at a time: the daily run waits for a running Back up now; Back up now answers 409 while another backup of the hospital is running.
+- **API** (Super Admin sign-in + `identity-administration.view`, as the rest of this controller, ADR-148):
+  - `POST /api/v1/backups/mine` takes a backup now. It answers once the backup is written and keeps going if the browser stops waiting. On failure it answers 500 with a plain message; pg_dump's own text stays in the server log, because it can name the database server and user.
+  - `GET /api/v1/backups/mine/history` lists every kept backup (id, time, daily/manual, size), newest first, plus the retention days.
+  - `GET /api/v1/backups/mine/history/{id}/download` downloads one. The id is looked up among the hospital's own listed backups and never becomes part of a file path.
+  - `BackupSummaryResponse` gains `LastBackupAt`, so the Platform Portal's backup list shows the time too.
+- **Page.** The Database card reads "Last backup: 06 Dec 2026, 1:00 AM", with the size and Daily (automatic) or Taken manually. **Back up now** shows "Backing up…" and then "Backup taken at …". Below it, "Backups kept on the server (last 14 days)" lists each backup's date, time, Daily/Manual and size, each with its own download.
+
+**Consequences**
+- Needs an API restart and a `frontend/shared` + web build. No database change and no Migrate.
+- Manual backups count toward disk use. They are removed with their day's folder after the retention window (14 days by default, `Backups:RetentionDays`), the same as daily ones.
+- A large hospital's backup holds the request open while pg_dump runs (seconds for today's databases). If one ever takes longer than the proxy's timeout, the page reports an error, but the backup still finishes and appears in the list on refresh.
+- The 1:00 AM catch-up check still looks only at the masters backup, which Back up now never takes.
+
 ### ADR-197: The app carries its own ₹ sign font
 **Date:** 2026-12-06
 **Status:** Accepted

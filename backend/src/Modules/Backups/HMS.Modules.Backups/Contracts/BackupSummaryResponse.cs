@@ -8,6 +8,9 @@ public record BackupSummaryResponse
     public string Key { get; init; } = string.Empty;
     public string Label { get; init; } = string.Empty;
     public DateOnly? LastBackupDate { get; init; }
+
+    /// <summary>When the latest backup was taken, in India time (+05:30) — ADR-198.</summary>
+    public DateTimeOffset? LastBackupAt { get; init; }
     public long? SizeBytes { get; init; }
     public bool IsAvailable { get; init; }
 }
