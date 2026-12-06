@@ -112,6 +112,21 @@ internal class PatientVisitRepository : IPatientVisitRepository
             .ToDictionaryAsync(v => v.Id, v => v.VisitType, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<PatientVisitConsultation>> GetTokenedConsultationsAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken)
+    {
+        if (visitIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await _dbContext.PatientVisits
+            .AsNoTracking()
+            .Where(v => visitIds.Contains(v.Id))
+            .SelectMany(v => v.Consultations)
+            .Where(c => c.TokenNumber != null && c.TokenQueue != null && c.TokenDate != null)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<PatientVisit>> GetOpVisitsWithOpenConsultationsBeforeAsync(DateTime beforeUtc, int take, CancellationToken cancellationToken)
         => await _dbContext.PatientVisits
             .Include(v => v.Consultations)

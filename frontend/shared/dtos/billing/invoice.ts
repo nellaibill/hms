@@ -1,5 +1,5 @@
 import type { BillingType, Gender, InvoicePaymentStatus, PaymentMethod, VisitType } from '../../enums';
-import type { OpdToken } from '../patients/patientVisit';
+import type { OpdToken, OpdTokenQueue } from '../patients/patientVisit';
 
 /** Mirrors HMS.Modules.Billing.Contracts.CreateInvoiceLineItemRequest. */
 export interface CreateInvoiceLineItemRequest {
@@ -146,6 +146,10 @@ export interface InvoiceLineItemResponse {
   discountApprovedBy?: string | null;
   paymentStatus: InvoicePaymentStatus;
   total: number;
+  /** ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199), from the visit's line
+   * for the consultant billed. Null on other lines, and until the consultation fee is paid. */
+  tokenLabel?: string | null;
+  tokenQueue?: OpdTokenQueue | null;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceResponse. */

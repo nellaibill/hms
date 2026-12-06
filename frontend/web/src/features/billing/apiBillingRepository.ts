@@ -62,6 +62,8 @@ function fromItemDto(item: InvoiceResponseDto['items'][number]): BillingItem {
     discountApprovedBy: item.discountApprovedBy ?? undefined,
     paymentStatus: item.paymentStatus,
     total: item.total,
+    tokenLabel: item.tokenLabel ?? undefined,
+    tokenQueue: item.tokenQueue ?? undefined,
   };
 }
 

@@ -256,4 +256,21 @@ public class PatientVisitServiceTokenTests
 
         visit.Consultations.Select(c => c.ConsultantId).Should().Equal(DrKarthikeyan, DrRamalakshmi);
     }
+
+    // ADR-200: Billing reads a page of bills' tokens in one lookup, grouped by visit.
+    [Fact]
+    public async Task GetOpdTokensAsync_GroupsEachVisitsTokensByVisit()
+    {
+        var first = LockedVisit(lines: [(DrKarthikeyan, RegularType, null), (DrRamalakshmi, PriorityType, null)]);
+        await Pay(first, new PaidConsultation(DrKarthikeyan, RegularType), new PaidConsultation(DrRamalakshmi, PriorityType));
+        var second = LockedVisit(lines: [(DrKarthikeyan, RegularType, null)]);
+        await Pay(second, new PaidConsultation(DrKarthikeyan, RegularType));
+        _repository.GetTokenedConsultationsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([.. first.Consultations, .. second.Consultations]);
+
+        var tokens = await _sut.GetOpdTokensAsync([first.Id, second.Id], CancellationToken.None);
+
+        tokens[first.Id].Select(t => (t.ConsultantId, t.TokenLabel)).Should().Equal((DrKarthikeyan, "R-1"), (DrRamalakshmi, "P-1"));
+        tokens[second.Id].Select(t => (t.ConsultantId, t.TokenLabel)).Should().Equal((DrKarthikeyan, "R-2"));
+    }
 }

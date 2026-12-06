@@ -37,6 +37,35 @@ _To be documented._
 
 ## Decisions
 
+### ADR-200: OP Report shows each consultation's token, and Radiology OP Report filters by category
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+After tokens went live (ADR-199), the user asked for two things in OP Accounts → OP Report:
+- the Consultation sub-report should show each consultation's token;
+- the Radiology sub-report needs a dropdown to list one kind of scan: Digital X-ray, Cardiology or Ultrasound. These are the scans' Diagnostic Categories, the same sections the Price List groups them by.
+
+OP Report builds its rows in the browser from the whole bill list. A bill line didn't carry a token: only the visit's consultation line does.
+
+**Decision**
+- **Token on bill lines.** `InvoiceLineItemResponse` gets `TokenLabel` and `TokenQueue`.
+  - They are filled on the bill list (`GET /invoices`) and on a single bill. Billing asks Patients for the tokens of every visit on the page in one lookup (`IPatientVisitService.GetOpdTokensAsync`), the same way it already reads the visits' encounter types.
+  - A Consultation line gets the token of the visit's line for the consultant billed (`BilledConsultantId`, ADR-048).
+  - Nothing is stored on the bill, so the token always matches the visit, including after Edit Bill moves the patient.
+  - A failed lookup is logged and the bills are listed without tokens.
+- **Token column.** Consultation OP Report shows a Token column after Consultant: on screen (Priority in red, as on the OPD list), in print and in the export. A line not yet paid, or from before tokens, shows "—". The other sub-reports don't show it, since only consultations have tokens.
+- **Category filter.** Radiology OP Report gets a Category dropdown next to Consultant.
+  - It lists the categories that hold a scan, in the Price List's order (ADR-154): for LHS, Digital X-ray, Cardiology, Ultrasound.
+  - Picking one lists only that category's scans, and the cards and totals follow.
+  - The heading and printout name it ("Category: Ultrasound").
+  - An "Others - Specify" scan has no master scan, so it is listed only under "All categories".
+  - The choice is kept with the report's other filters. The other sub-reports ignore it.
+
+**Consequences**
+- Deploy: API restart and `frontend/shared` + web build. No Migrate.
+- The bill list now makes one more query per page, to read the tokens.
+
 ### ADR-199: OP patients get a token per doctor, per day, Regular and Priority counted apart
 **Date:** 2026-12-06
 **Status:** Accepted
