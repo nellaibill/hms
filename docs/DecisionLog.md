@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-218: The lab report marks out-of-range results with a bold value and ↑ / ↓, and shows the print time beside Source
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The printed lab report had a Flag column ("High *", "Low *") and printed every result bold, so an out-of-range value didn't stand out. The print time was at the bottom, away from the other report details. The lab asked for the abnormal results alone to stand out, with an arrow for the direction, and for the time the report was taken (printed) next to Source.
+
+**Decision**
+- **No Flag column.** The table is Parameter, Result, Unit, Reference Range.
+- **A result prints bold only when it is out of range**, with ↑ after a high one and ↓ after a low one. A normal or unflagged result prints in the regular weight. Critical and Abnormal don't say which way, so the arrow comes from the printed range when it is a plain one ("1.8 - 2.4", "Up to 5"); otherwise the result is bold with no arrow.
+- **"Printed" (date and time) is added to the report details after Source**, in the same format as Date. It replaces the "Printed …" line at the foot of the report. The full workflow's "Every result verified prior to report generation." line stays.
+
+**Consequences**
+- The arrows are plain text (↑ U+2191, ↓ U+2193), black on a black-and-white printer; no new font.
+- A reprint shows the time of that reprint.
+
 ### ADR-217: "laboratory" joins the hospital's enabled modules, so sign-in keeps the lab permissions
 **Date:** 2026-12-07
 **Status:** Accepted
