@@ -62,6 +62,8 @@ internal class LabBillLookup : ILabBillLookup
                 IsPackage = line.PackageId.HasValue,
                 ConsultantName = consultantName,
                 Quantity = line.Quantity,
+                Price = line.Quantity * line.UnitPrice,
+                Discount = line.Discount,
                 Amount = line.Total,
                 IsPaid = line.PaymentStatus == PaymentStatus.Paid,
             });

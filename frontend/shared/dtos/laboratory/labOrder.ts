@@ -160,13 +160,16 @@ export interface LabOrderResponse {
 }
 
 /** Mirrors HMS.Modules.Laboratory.Contracts.LabOrderBillLineResponse — one Laboratory line of
- * the order's bill (ADR-219). amount is after the line's discount. */
+ * the order's bill (ADR-219). amount = price − discount. */
 export interface LabOrderBillLineResponse {
   id: string;
   name: string;
   isPackage: boolean;
   consultantName?: string | null;
   quantity: number;
+  /** quantity × unit price, before the discount. */
+  price: number;
+  discount: number;
   amount: number;
   isPaid: boolean;
 }

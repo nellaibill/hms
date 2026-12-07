@@ -38,7 +38,11 @@ public record LabOrderBillLineResponse
     public string? ConsultantName { get; init; }
     public int Quantity { get; init; }
 
-    /// <summary>The line's total after its discount.</summary>
+    /// <summary>Quantity × unit price, before the discount.</summary>
+    public decimal Price { get; init; }
+    public decimal Discount { get; init; }
+
+    /// <summary>The line's total after its discount: Price − Discount.</summary>
     public decimal Amount { get; init; }
     public bool IsPaid { get; init; }
 }

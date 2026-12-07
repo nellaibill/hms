@@ -40,8 +40,8 @@ public class LabBillLookupTests
             .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = DrKarthikeyan, Name = "Dr. Karthikeyan" }));
     }
 
-    private static InvoiceLineItemSpec Lab(Guid serviceId, decimal price) =>
-        new(BillingType.Laboratory, null, DrKarthikeyan.ToString(), serviceId.ToString(), null, 1, price, 0m, false, null);
+    private static InvoiceLineItemSpec Lab(Guid serviceId, decimal price, decimal discount = 0m) =>
+        new(BillingType.Laboratory, null, DrKarthikeyan.ToString(), serviceId.ToString(), null, 1, price, discount, discount > 0, null);
 
     private static InvoiceLineItemSpec LabPackage(Guid packageId, decimal price) =>
         new(BillingType.Laboratory, null, DrKarthikeyan.ToString(), null, packageId, 1, price, 0m, false, null);
@@ -123,7 +123,7 @@ public class LabBillLookupTests
     [Fact]
     public async Task GetBillAsync_ListsTheLabLinesOnly_NamedWithWhatEachCostsAndIfItIsPaid()
     {
-        var invoice = Bill(Consultation(300m), Lab(Thyroid, 450m), LabPackage(FeverProfile, 900m));
+        var invoice = Bill(Consultation(300m), Lab(Thyroid, 450m, discount: 50m), LabPackage(FeverProfile, 900m));
         Pay(invoice, line => line.BillingType == BillingType.Consultation || line.ServiceId == Thyroid.ToString());
         _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
 
@@ -132,11 +132,11 @@ public class LabBillLookupTests
         bill.Should().NotBeNull();
         bill!.InvoiceNumber.Should().Be("INV-2026-212");
         bill.PaymentStatus.Should().Be(LabPaymentStatus.PartlyPaid);
-        bill.Lines.Select(line => (line.Name, line.IsPackage, line.Amount, line.IsPaid, line.ConsultantName)).Should().Equal(
-            ("Thyroid Profile", false, 450m, true, "Dr. Karthikeyan"),
-            ("Fever Profile", true, 900m, false, "Dr. Karthikeyan"));
-        bill.LabTotal.Should().Be(1350m);
-        bill.PaidTotal.Should().Be(450m);
+        bill.Lines.Select(line => (line.Name, line.IsPackage, line.Price, line.Discount, line.Amount, line.IsPaid, line.ConsultantName)).Should().Equal(
+            ("Thyroid Profile", false, 450m, 50m, 400m, true, "Dr. Karthikeyan"),
+            ("Fever Profile", true, 900m, 0m, 900m, false, "Dr. Karthikeyan"));
+        bill.LabTotal.Should().Be(1300m);
+        bill.PaidTotal.Should().Be(400m);
     }
 
     [Fact]

@@ -107,6 +107,8 @@ function OrderBillSection({ order, canViewInvoice }: { order: LabOrder; canViewI
     );
   }
 
+  // A cancelled (voided or reverted) bill keeps its lines' old paid flags; they no longer count.
+  const cancelled = bill.paymentStatus === 'Cancelled';
   const balance = bill.labTotal - bill.paidTotal;
   return (
     <SectionCard title="Bill">
@@ -129,6 +131,8 @@ function OrderBillSection({ order, canViewInvoice }: { order: LabOrder; canViewI
               <th className="px-3 py-2">Lab test</th>
               <th className="px-3 py-2">Consultant</th>
               <th className="px-3 py-2 text-right">Qty</th>
+              <th className="px-3 py-2 text-right">Price</th>
+              <th className="px-3 py-2 text-right">Discount</th>
               <th className="px-3 py-2 text-right">Amount</th>
               <th className="px-3 py-2">Payment</th>
             </tr>
@@ -146,36 +150,52 @@ function OrderBillSection({ order, canViewInvoice }: { order: LabOrder; canViewI
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">{line.consultantName ?? '—'}</td>
                 <td className="px-3 py-2 text-right">{line.quantity}</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">{formatCurrency(line.price)}</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">{line.discount > 0 ? formatCurrency(line.discount) : '—'}</td>
                 <td className={`px-3 py-2 text-right font-medium ${CHARGE_TEXT_CLASS}`}>{formatCurrency(line.amount)}</td>
                 <td className="px-3 py-2">
-                  <Badge variant={line.isPaid ? 'success' : 'destructive'}>{line.isPaid ? 'Paid' : 'Not Paid'}</Badge>
+                  {cancelled ? (
+                    <Badge variant="secondary">Cancelled</Badge>
+                  ) : (
+                    <Badge variant={line.isPaid ? 'success' : 'destructive'}>{line.isPaid ? 'Paid' : 'Not Paid'}</Badge>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
           <tfoot className="border-t border-border text-sm">
             <tr>
-              <td colSpan={3} className="px-3 py-2 text-right font-medium text-muted-foreground">
+              <td colSpan={5} className="px-3 py-2 text-right font-medium text-muted-foreground">
                 Lab total
               </td>
               <td className={`px-3 py-2 text-right font-semibold ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.labTotal)}</td>
               <td />
             </tr>
-            <tr>
-              <td colSpan={3} className="px-3 py-1 text-right font-medium text-muted-foreground">
-                Paid
-              </td>
-              <td className={`px-3 py-1 text-right font-semibold ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.paidTotal)}</td>
-              <td />
-            </tr>
-            {balance > 0 && (
+            {cancelled ? (
               <tr>
-                <td colSpan={3} className="px-3 py-1 pb-2 text-right font-medium text-muted-foreground">
-                  To pay
+                <td colSpan={7} className="px-3 py-1 pb-2 text-right text-muted-foreground">
+                  This bill was cancelled.
                 </td>
-                <td className="px-3 py-1 pb-2 text-right font-semibold text-destructive">{formatCurrency(balance)}</td>
-                <td />
               </tr>
+            ) : (
+              <>
+                <tr>
+                  <td colSpan={5} className="px-3 py-1 text-right font-medium text-muted-foreground">
+                    Paid
+                  </td>
+                  <td className={`px-3 py-1 text-right font-semibold ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.paidTotal)}</td>
+                  <td />
+                </tr>
+                {balance > 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-1 pb-2 text-right font-medium text-muted-foreground">
+                      To pay
+                    </td>
+                    <td className="px-3 py-1 pb-2 text-right font-semibold text-destructive">{formatCurrency(balance)}</td>
+                    <td />
+                  </tr>
+                )}
+              </>
             )}
           </tfoot>
         </table>
