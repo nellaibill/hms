@@ -21,7 +21,8 @@ export function ProfileMenu() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
-  const roleLabel = roleDefinitions.find((definition) => definition.id === user?.role)?.label ?? user?.role;
+  // The role's own name (ADR-213) — a hospital's roles are its own, e.g. "OP Staff".
+  const roleLabel = user?.roleName || (roleDefinitions.find((definition) => definition.id === user?.role)?.label ?? user?.role);
 
   function handleLogout() {
     logout();

@@ -33,6 +33,12 @@ public class AuthenticationApiTests : IClassFixture<UsersApiFactory>
     // exist (and be assigned to the user) for a "doctor" login to succeed.
     private async Task<(Guid UserId, string Username)> CreateLoggableUserAsync(string roleName = "Doctor / Consultant")
     {
+        var (userId, _, username) = await CreateLoggableUserWithRoleAsync(roleName);
+        return (userId, username);
+    }
+
+    private async Task<(Guid UserId, Guid RoleId, string Username)> CreateLoggableUserWithRoleAsync(string roleName)
+    {
         var roleResponse = await _client.PostAsJsonAsync("/api/v1/roles", new
         {
             name = roleName,
@@ -58,7 +64,7 @@ public class AuthenticationApiTests : IClassFixture<UsersApiFactory>
             $"/api/v1/users/{user!.Data!.Id}/password", new { password = Password });
         setPasswordResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        return (user.Data.Id, username);
+        return (user.Data.Id, role.Data.Id, username);
     }
 
     [Fact]
@@ -159,6 +165,50 @@ public class AuthenticationApiTests : IClassFixture<UsersApiFactory>
         var response = await _client.PostAsJsonAsync("/api/v1/auth/login", new { loginType, username, password });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // ADR-213: "Sign in as" lists the hospital's active roles; login sends the chosen role's id.
+
+    [Fact]
+    public async Task SignInRoles_ListsTheHospitalsActiveRolesOnly()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (_, activeRoleId, _) = await CreateLoggableUserWithRoleAsync($"OP Staff {suffix}");
+        var (_, inactiveRoleId, _) = await CreateLoggableUserWithRoleAsync($"Old Role {suffix}");
+        (await _client.PostAsync($"/api/v1/roles/{inactiveRoleId}/deactivate", null)).IsSuccessStatusCode.Should().BeTrue();
+
+        var response = await _client.GetAsync("/api/v1/auth/sign-in-roles");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<ApiResponse<List<SignInRoleResponse>>>();
+        body!.Data!.Select(role => role.Id).Should().Contain(activeRoleId).And.NotContain(inactiveRoleId);
+    }
+
+    [Fact]
+    public async Task SignInRoles_ForAnUnknownHospitalCode_IsRefused()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/sign-in-roles");
+        request.Headers.Add("X-Hospital-Code", "no-such-hospital");
+        _client.DefaultRequestHeaders.Remove("X-Hospital-Code");
+
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>();
+        error!.ErrorCode.Should().Be("TENANT.INVALID");
+    }
+
+    [Fact]
+    public async Task Login_WithTheUsersOwnRoleId_SignsInAsStaffForAHospitalsOwnRole()
+    {
+        var (userId, roleId, username) = await CreateLoggableUserWithRoleAsync($"OP Staff {Guid.NewGuid():N}");
+
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/login", new { roleId, username, password = Password });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponse>>();
+        body!.Data!.User.Id.Should().Be(userId);
+        body.Data.User.LoginType.Should().Be("staff");
     }
 
     [Fact]

@@ -1,17 +1,23 @@
 namespace HMS.Modules.Identity.Application;
 
 /// <summary>
-/// The web login page's fixed "Sign In As" dropdown values
-/// (frontend/web/src/features/auth/mockUsers.ts's roleDefinitions) — a closed set that is
-/// NOT the same thing as the Roles module's freeform, admin-creatable Role names (no roles
-/// are seeded by default; an admin creates them by hand). Business rule #4 ("the user's
-/// assigned role matches the selected Login Type") needs some translation between the two,
-/// so this maps each dropdown value to the Role display name a Super Admin is expected to
-/// create for it — a small, explicit, in-code table rather than a new schema field, per the
-/// task's own "for now" scoping. Compared case-insensitively against Role.Name.
+/// The stable login types the rest of the backend authorizes on (the JWT's "LoginType" claim —
+/// Billing, Documents, OPD, Radiology and Settings check for "superAdmin", "receptionist" and
+/// so on). Each maps to the Role display name a Super Admin is expected to create for it,
+/// compared case-insensitively against Role.Name.
+///
+/// ADR-213: the login page's "Sign in as" now lists the hospital's own active roles and sends
+/// the chosen role's id; the login type is then worked out from the role's name with
+/// <see cref="ForRoleName"/>. A role with no entry here (e.g. "OP Staff") signs in as
+/// <see cref="Staff"/>, which no endpoint grants anything extra to — that user gets exactly
+/// what their role's permissions allow. The older loginType request field still works.
 /// </summary>
 internal static class LoginTypes
 {
+    /// <summary>The login type for a role that matches none of <see cref="RoleNameByLoginType"/>.
+    /// Never accepted as a request's LoginType (<see cref="IsKnown"/> is false for it).</summary>
+    public const string Staff = "staff";
+
     public static readonly IReadOnlyDictionary<string, string> RoleNameByLoginType =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -33,4 +39,10 @@ internal static class LoginTypes
     public static bool RoleMatches(string loginType, string roleName) =>
         RoleNameByLoginType.TryGetValue(loginType, out var expectedRoleName) &&
         string.Equals(expectedRoleName, roleName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The login type a user of this role signs in with — the matching key above, or
+    /// <see cref="Staff"/> when the role's name matches none of them.</summary>
+    public static string ForRoleName(string roleName) =>
+        RoleNameByLoginType.FirstOrDefault(entry => string.Equals(entry.Value, roleName.Trim(), StringComparison.OrdinalIgnoreCase)).Key
+        ?? Staff;
 }

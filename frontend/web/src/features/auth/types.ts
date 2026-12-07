@@ -8,10 +8,13 @@ export type Role =
   | 'radiologist'
   | 'pharmacist'
   | 'hr'
-  | 'accounts';
+  | 'accounts'
+  /** A role that matches none of the above, e.g. "OP Staff" (ADR-213) — signs in with no
+   * role-specific extras, only what the role's permissions allow. */
+  | 'staff';
 
 export interface RoleDefinition {
-  id: Role;
+  id: Exclude<Role, 'staff'>;
   label: string;
   description: string;
 }
@@ -20,7 +23,7 @@ export interface RoleDefinition {
 export interface AuthUser {
   id: string;
   name: string;
-  /** The Login Type selected at sign-in (validated server-side to match the user's assigned role). */
+  /** The login type the server worked out from the role chosen at sign-in (ADR-213). */
   role: Role;
   username: string;
   email: string;
@@ -41,8 +44,8 @@ export interface AuthUser {
   hiddenMenus?: string[];
   /** True when this user's current password was set by someone else (admin reset, or the
    * initial password chosen during hospital registration) — mirrors
-   * HMS.Modules.Identity.Contracts.LoginUserResponse.MustChangePassword. ProtectedRoute
-   * redirects to /change-password until this clears. */
+   * HMS.Modules.Identity.Contracts.LoginUserResponse.MustChangePassword. ProtectedRoute's
+   * redirect to /change-password is switched off (ADR-214), so today nothing acts on it. */
   mustChangePassword: boolean;
   /** Optional link to a Masters Consultant record, independent of role — mirrors
    * HMS.Modules.Identity.Contracts.LoginUserResponse.ConsultantId. Prefer

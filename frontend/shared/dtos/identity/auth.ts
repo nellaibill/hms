@@ -1,9 +1,20 @@
 /** Mirrors HMS.Modules.Identity.Contracts.LoginRequest. The hospital itself is identified
- * by the X-Hospital-Code header (see AuthApi.login), not a body field. */
+ * by the X-Hospital-Code header (see AuthApi.login), not a body field. Send `roleId` — the
+ * role chosen under "Sign in as" (ADR-213); `loginType` is the older fixed value, still
+ * accepted when `roleId` is absent. */
 export interface LoginRequest {
-  loginType: string;
+  roleId?: string;
+  loginType?: string;
   username: string;
   password: string;
+}
+
+/** Mirrors HMS.Modules.Identity.Contracts.SignInRoleResponse — one active role of the hospital,
+ * as listed under the login page's "Sign in as" (ADR-213). */
+export interface SignInRoleResponse {
+  id: string;
+  name: string;
+  description?: string | null;
 }
 
 /** Mirrors HMS.Modules.Identity.Contracts.LoginUserResponse. */

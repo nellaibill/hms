@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestCredentials } from '../support/env';
 
 /** The hospital sign-in page at /login (src/pages/auth/LoginPage.tsx). */
@@ -29,6 +29,12 @@ export class LoginPage {
 
   async enterHospitalCode(hospitalCode: string) {
     await this.hospitalCodeInput.fill(hospitalCode);
+  }
+
+  /** "Sign in as" lists the hospital's active roles once they've loaded for the code typed
+   * (ADR-213); until then it's disabled and Sign in asks to wait. */
+  async waitForRoles() {
+    await expect(this.roleSelect).toBeEnabled();
   }
 
   async selectRole(roleLabel: string) {

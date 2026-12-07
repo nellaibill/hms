@@ -8,9 +8,9 @@ namespace HMS.Modules.Identity.Application;
 /// <summary>
 /// Orchestrates the Login use case. Rules 1 and 3 (unknown user, wrong password) share one
 /// <see cref="AuthenticationErrorCodes.InvalidLogin"/> failure, so the API never confirms which
-/// usernames exist. Rule 2 (locked out) says so and for how long. Rules 4 and 5 run only after
-/// the password is proven correct, so they name the exact problem (deactivated account, wrong
-/// "Sign in as"). See ADR-099. Soft-deleted users need no special handling:
+/// usernames exist. Rule 2 (locked out) says so and for how long. Rules 4 to 6 run only after
+/// the password is proven correct, so they name the exact problem (deactivated account,
+/// inactive role, wrong "Sign in as"). See ADR-099 and ADR-213. Soft-deleted users need no special handling:
 /// IUserRepository.GetByUsernameAsync already excludes them via User's EF global query filter,
 /// so they naturally fail rule 1 exactly like a username that never existed.
 ///
@@ -99,7 +99,7 @@ internal class AuthenticationService : IAuthenticationService
             return user.IsLockedOut(now) ? Locked(LockoutDuration) : Fail();
         }
 
-        // Rules 4 and 5 run only after a correct password, so their messages can be exact.
+        // Rules 4 to 6 run only after a correct password, so their messages can be exact.
 
         // Rule 4: account is active.
         if (!user.IsActive)
@@ -110,12 +110,42 @@ internal class AuthenticationService : IAuthenticationService
                 "This account has been deactivated. Ask your hospital administrator to reactivate it.");
         }
 
-        // Rule 5: the selected Login Type matches the user's assigned role.
         var role = await _roleRepository.GetByIdAsync(user.RoleId, cancellationToken);
-        if (role is null || !LoginTypes.RoleMatches(request.LoginType, role.Name))
+
+        // Rule 5 (ADR-213): the account's role is active. Checked before rule 6 because
+        // "Sign in as" lists active roles only — telling this user to choose their own role
+        // there would send them looking for an option that isn't shown.
+        if (role is not null && !role.IsActive)
         {
-            _logger.LogInformation("Login failed for {Username}: login type does not match assigned role", request.Username);
-            return Result<LoginResponse>.Failure(AuthenticationErrorCodes.LoginTypeMismatch, LoginTypeMismatchMessage(request.LoginType, role?.Name));
+            _logger.LogInformation("Login failed for {Username}: role {RoleName} is inactive", request.Username, role.Name);
+            return Result<LoginResponse>.Failure(
+                AuthenticationErrorCodes.RoleInactive,
+                $"This account's role, {role.Name}, is inactive. Ask your hospital administrator to make the role active or give the account another role.");
+        }
+
+        // Rule 6: "Sign in as" matches the user's assigned role — the chosen role itself
+        // (RoleId, ADR-213), or for older callers the fixed LoginType's expected role name.
+        string loginType;
+        if (request.RoleId is { } selectedRoleId)
+        {
+            if (role is null || role.Id != selectedRoleId)
+            {
+                _logger.LogInformation("Login failed for {Username}: chosen role does not match assigned role", request.Username);
+                var selectedRole = await _roleRepository.GetByIdAsync(selectedRoleId, cancellationToken);
+                return Result<LoginResponse>.Failure(AuthenticationErrorCodes.LoginTypeMismatch, RoleMismatchMessage(selectedRole?.Name, role?.Name));
+            }
+
+            loginType = LoginTypes.ForRoleName(role.Name);
+        }
+        else
+        {
+            if (role is null || !LoginTypes.RoleMatches(request.LoginType, role.Name))
+            {
+                _logger.LogInformation("Login failed for {Username}: login type does not match assigned role", request.Username);
+                return Result<LoginResponse>.Failure(AuthenticationErrorCodes.LoginTypeMismatch, LoginTypeMismatchMessage(request.LoginType, role?.Name));
+            }
+
+            loginType = request.LoginType;
         }
 
         user.RecordLogin(now);
@@ -147,7 +177,7 @@ internal class AuthenticationService : IAuthenticationService
             : enabledFeatures;
 
         var token = _jwtTokenGenerator.GenerateToken(
-            user.Id, user.Username, role.Id, role.Name, request.LoginType, permissionKeys, _tenantContext.TenantId!.Value, featureKeys, user.ConsultantId);
+            user.Id, user.Username, role.Id, role.Name, loginType, permissionKeys, _tenantContext.TenantId!.Value, featureKeys, user.ConsultantId);
 
         _logger.LogInformation("User {UserId} logged in", user.Id);
 
@@ -164,7 +194,7 @@ internal class AuthenticationService : IAuthenticationService
                 RoleId = role.Id,
                 RoleName = role.Name,
                 ConsultantId = user.ConsultantId,
-                LoginType = request.LoginType,
+                LoginType = loginType,
                 ProfilePhotoUrl = user.ProfilePhotoUrl,
                 PermissionKeys = permissionKeys,
                 FeatureKeys = featureKeys.ToList(),
@@ -188,8 +218,26 @@ internal class AuthenticationService : IAuthenticationService
             "or ask your hospital administrator to reset the password.");
     }
 
-    /// <summary>Names the "Sign in as" option that would work. LoginTypes' role names are the
-    /// dropdown's own labels, so the user sees the exact words on screen.</summary>
+    /// <summary>ADR-213: "Sign in as" lists the hospital's active roles by name, so the role
+    /// names here are the exact words the user sees on screen.</summary>
+    private static string RoleMismatchMessage(string? selectedRoleName, string? roleName)
+    {
+        var selected = selectedRoleName ?? "the role chosen";
+        return roleName is null
+            ? $"This account can't sign in as {selected}, and it has no role. Ask your hospital administrator to check its role."
+            : $"This account can't sign in as {selected}. Choose \"{roleName}\" under \"Sign in as\" and try again.";
+    }
+
+    public async Task<IReadOnlyList<SignInRoleResponse>> GetSignInRolesAsync(CancellationToken cancellationToken)
+    {
+        var roles = await _roleRepository.GetActiveForSignInAsync(cancellationToken);
+        return roles
+            .Select(role => new SignInRoleResponse { Id = role.Id, Name = role.Name, Description = role.Description })
+            .ToList();
+    }
+
+    /// <summary>Names the "Sign in as" option that would work, for callers still sending the
+    /// fixed LoginType. LoginTypes' role names are the old dropdown's own labels.</summary>
     private static string LoginTypeMismatchMessage(string selectedLoginType, string? roleName)
     {
         var selected = LoginTypes.RoleNameByLoginType.TryGetValue(selectedLoginType, out var selectedLabel) ? selectedLabel : selectedLoginType;
