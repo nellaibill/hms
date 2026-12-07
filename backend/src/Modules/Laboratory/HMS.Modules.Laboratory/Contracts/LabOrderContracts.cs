@@ -138,6 +138,14 @@ public record LabOrderListQuery
     /// against more than one department/consultant).</summary>
     public Guid? DepartmentId { get; init; }
     public Guid? ConsultantId { get; init; }
+
+    /// <summary>Only orders whose bill has this payment status (ADR-219). An order with no bill
+    /// (an IPD ward order) never matches.</summary>
+    public LabPaymentStatus? PaymentStatus { get; init; }
+
+    /// <summary>True: only orders with results entered for every test; false: only orders with
+    /// a test still to enter (ADR-219).</summary>
+    public bool? ResultsEntered { get; init; }
 }
 
 public record ResultParameterResponse
@@ -219,6 +227,10 @@ public record LabOrderResponse
     public Guid? ReportGeneratedBy { get; init; }
     public DateTime? ReportReleasedAt { get; init; }
     public Guid? ReportReleasedBy { get; init; }
+
+    /// <summary>Where the order's bill stands (ADR-219). Filled on the lab list only; null on an
+    /// order with no bill, and on every other read (the order page reads the bill itself).</summary>
+    public LabPaymentStatus? PaymentStatus { get; init; }
     public IReadOnlyList<LabOrderItemResponse> Items { get; init; } = [];
 }
 

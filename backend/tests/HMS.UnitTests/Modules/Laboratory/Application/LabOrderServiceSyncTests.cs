@@ -29,7 +29,7 @@ public class LabOrderServiceSyncTests
 
     public LabOrderServiceSyncTests()
     {
-        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, Substitute.For<ILogger<LabOrderService>>());
+        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, Substitute.For<ILabBillLookup>(), Substitute.For<ILogger<LabOrderService>>());
         _numberGenerator.NextLabOrderNumberAsync(Arg.Any<CancellationToken>()).Returns("LAB-2026-21");
         GivenService(_cbcId, "Complete Blood Count");
         GivenService(_tshId, "TSH");

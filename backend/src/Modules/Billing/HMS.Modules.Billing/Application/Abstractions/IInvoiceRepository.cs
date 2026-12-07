@@ -15,6 +15,10 @@ internal interface IInvoiceRepository
     /// its line items (mirrors Patients' IPatientRepository.GetByIdAsync + Registrations).</summary>
     Task<Invoice?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The invoices with these ids, with their items, read-only (ADR-219's lab payment
+    /// statuses). Ids not found are left out.</summary>
+    Task<IReadOnlyList<Invoice>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     Task<(IReadOnlyList<Invoice> Items, int TotalCount)> GetPagedAsync(InvoiceListQuery query, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Invoice>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);

@@ -25,7 +25,14 @@ internal interface ILabOrderRepository
     /// mutate the one item and return a consistent, fully up-to-date LabOrderResponse.</summary>
     Task<LabOrder?> GetByItemIdAsync(Guid itemId, CancellationToken cancellationToken);
 
-    Task<(IReadOnlyList<LabOrder> Items, int TotalCount)> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken);
+    /// <summary>The lab list's page. <paramref name="invoiceIds"/>, when given, keeps only the
+    /// orders of those bills: the payment filter, worked out by Billing (ADR-219).</summary>
+    Task<(IReadOnlyList<LabOrder> Items, int TotalCount)> GetPagedAsync(
+        LabOrderListQuery query, IReadOnlyCollection<Guid>? invoiceIds, CancellationToken cancellationToken);
+
+    /// <summary>The bills of every order the list's other filters match, for Billing to sort by
+    /// payment status (ADR-219).</summary>
+    Task<IReadOnlyList<Guid>> GetInvoiceIdsAsync(LabOrderListQuery query, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<LabOrder>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 

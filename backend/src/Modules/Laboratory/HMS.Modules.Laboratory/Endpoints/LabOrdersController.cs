@@ -56,7 +56,7 @@ public class LabOrdersController : ControllerBase
         _saveOrderResultsValidator = saveOrderResultsValidator;
     }
 
-    /// <summary>Lists lab orders with paging, search, sorting, and status/priority/date-range filtering — the lab worklist.</summary>
+    /// <summary>Lists lab orders with paging, search, sorting, and status/priority/date-range/consultant/payment/results filtering — the lab list. Each order carries its bill's payment status (ADR-219).</summary>
     [Authorize]
     [RequirePermission("diagnostics.view")]
     [HttpGet]
@@ -99,6 +99,20 @@ public class LabOrdersController : ControllerBase
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         var result = await _service.GetByIdAsync(id, cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
+    /// <summary>ADR-219: the order's bill as the lab sees it: its number, date, payment status and
+    /// lab tests with what each costs and whether it is paid. Gated like the order itself
+    /// (diagnostics.view), not by finance-billing.view, which opens the whole bill.</summary>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("{id:guid}/bill")]
+    [ProducesResponseType(typeof(ApiResponse<LabOrderBillResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetBill(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _service.GetBillAsync(id, cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -305,6 +319,7 @@ public class LabOrdersController : ControllerBase
         {
             LaboratoryErrorCodes.OrderNotFound => StatusCodes.Status404NotFound,
             LaboratoryErrorCodes.ItemNotFound => StatusCodes.Status404NotFound,
+            LaboratoryErrorCodes.BillNotFound => StatusCodes.Status404NotFound,
             LaboratoryErrorCodes.InvalidStatusTransition => StatusCodes.Status409Conflict,
             LaboratoryErrorCodes.NotAllItemsVerified => StatusCodes.Status409Conflict,
             LaboratoryErrorCodes.ReportNotGenerated => StatusCodes.Status409Conflict,

@@ -3,6 +3,7 @@ import { laboratoryApi } from '@/services/apiClient';
 import type {
   CollectSampleRequest,
   LabOrder,
+  LabOrderBill,
   LabOrderListQuery,
   LabReferenceRanges,
   LabReferenceRangesRequest,
@@ -32,6 +33,11 @@ export async function getLabDashboardSummary() {
 
 export async function getLabOrderById(id: string): Promise<LabOrder> {
   return laboratoryApi.getOrderById(id);
+}
+
+/** ADR-219: the order's bill as the lab sees it (its lab tests, what each costs, what is paid). */
+export async function getLabOrderBill(id: string): Promise<LabOrderBill> {
+  return laboratoryApi.getOrderBill(id);
 }
 
 export async function getLabOrdersByPatientId(patientId: string): Promise<LabOrder[]> {

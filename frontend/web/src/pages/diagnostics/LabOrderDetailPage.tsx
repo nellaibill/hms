@@ -1,13 +1,15 @@
 import { AlertTriangle, FileCheck2, FlaskConical, Loader2, PackageSearch, Printer, RotateCcw, SendToBack } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
+  LAB_WORKFLOW_BACK,
   LabOrderAuditTrail,
+  LabPaymentBadge,
   LabReportPrintTemplate,
   LabStatusBadge,
   ResultEntryForm,
@@ -27,6 +29,7 @@ import {
   useCollectSampleMutation,
   useGenerateReportMutation,
   useLabBackLink,
+  useLabOrderBillQuery,
   useLabOrderQuery,
   useLabReferenceRangesQuery,
   useReceiveSampleMutation,
@@ -39,9 +42,12 @@ import {
   useStartProcessingMutation,
   useSubmitForVerificationMutation,
   useVerifyMutation,
+  type LabOrder,
   type LabOrderItem,
   type SaveOrderResultsRequest,
 } from '@/features/laboratory';
+import { formatCurrency } from '@/features/billing';
+import { CHARGE_TEXT_CLASS } from '@/features/reports/chargeStyle';
 import { usePatientQuery } from '@/features/patients';
 import { PatientNameLink } from '@/components/PatientNameLink';
 
@@ -63,13 +69,150 @@ function SectionCard({ title, children }: { title: string; children: ReactNode }
   );
 }
 
+/**
+ * ADR-219: the order's bill as the lab sees it — its number, date and payment, and each lab test
+ * on it with what it costs and whether it is paid. Read through the lab's own permission, so
+ * lab staff see what the patient paid for without opening the bill itself, which stays behind
+ * Billing's permission (the View Invoice link shows only to those who have it).
+ */
+function OrderBillSection({ order, canViewInvoice }: { order: LabOrder; canViewInvoice: boolean }) {
+  const { data: bill, isPending, isError } = useLabOrderBillQuery(order.id, Boolean(order.invoiceId));
+
+  if (!order.invoiceId) {
+    return (
+      <SectionCard title="Bill">
+        <p className="text-sm text-muted-foreground">No bill: this order was placed from an IPD admission and is settled on the final bill.</p>
+      </SectionCard>
+    );
+  }
+
+  if (isPending) {
+    return (
+      <SectionCard title="Bill">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading the bill…
+        </p>
+      </SectionCard>
+    );
+  }
+
+  if (isError || !bill) {
+    return (
+      <SectionCard title="Bill">
+        <p role="alert" className="text-sm text-destructive">
+          The bill could not be loaded.
+        </p>
+      </SectionCard>
+    );
+  }
+
+  // A cancelled (voided or reverted) bill keeps its lines' old paid flags; they no longer count.
+  const cancelled = bill.paymentStatus === 'Cancelled';
+  const balance = bill.labTotal - bill.paidTotal;
+  return (
+    <SectionCard title="Bill">
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-1">
+        <dl className="contents">
+          <Field label="Bill No." value={<span className="font-mono">{bill.invoiceNumber}</span>} />
+          <Field label="Billed" value={new Date(bill.billedAt).toLocaleString('en-IN')} />
+          <Field label="Payment" value={<LabPaymentBadge status={bill.paymentStatus} />} />
+        </dl>
+        {canViewInvoice && (
+          <Link to={`/finance/accounts/${bill.invoiceId}`} className="self-center text-sm text-primary hover:underline">
+            View Invoice
+          </Link>
+        )}
+      </div>
+      <div className="overflow-x-auto rounded-md border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2">Lab test</th>
+              <th className="px-3 py-2">Consultant</th>
+              <th className="px-3 py-2 text-right">Qty</th>
+              <th className="px-3 py-2 text-right">Price</th>
+              <th className="px-3 py-2 text-right">Discount</th>
+              <th className="px-3 py-2 text-right">Amount</th>
+              <th className="px-3 py-2">Payment</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {bill.lines.map((line) => (
+              <tr key={line.id}>
+                <td className="px-3 py-2">
+                  {line.name}
+                  {line.isPackage && (
+                    <Badge variant="outline" className="ml-2 text-[10px]">
+                      Package
+                    </Badge>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">{line.consultantName ?? '—'}</td>
+                <td className="px-3 py-2 text-right">{line.quantity}</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">{formatCurrency(line.price)}</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">{line.discount > 0 ? formatCurrency(line.discount) : '—'}</td>
+                <td className={`px-3 py-2 text-right font-medium ${CHARGE_TEXT_CLASS}`}>{formatCurrency(line.amount)}</td>
+                <td className="px-3 py-2">
+                  {cancelled ? (
+                    <Badge variant="secondary">Cancelled</Badge>
+                  ) : (
+                    <Badge variant={line.isPaid ? 'success' : 'destructive'}>{line.isPaid ? 'Paid' : 'Not Paid'}</Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t border-border text-sm">
+            <tr>
+              <td colSpan={5} className="px-3 py-2 text-right font-medium text-muted-foreground">
+                Lab total
+              </td>
+              <td className={`px-3 py-2 text-right font-semibold ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.labTotal)}</td>
+              <td />
+            </tr>
+            {cancelled ? (
+              <tr>
+                <td colSpan={7} className="px-3 py-1 pb-2 text-right text-muted-foreground">
+                  This bill was cancelled.
+                </td>
+              </tr>
+            ) : (
+              <>
+                <tr>
+                  <td colSpan={5} className="px-3 py-1 text-right font-medium text-muted-foreground">
+                    Paid
+                  </td>
+                  <td className={`px-3 py-1 text-right font-semibold ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.paidTotal)}</td>
+                  <td />
+                </tr>
+                {balance > 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-1 pb-2 text-right font-medium text-muted-foreground">
+                      To pay
+                    </td>
+                    <td className="px-3 py-1 pb-2 text-right font-semibold text-destructive">{formatCurrency(balance)}</td>
+                    <td />
+                  </tr>
+                )}
+              </>
+            )}
+          </tfoot>
+        </table>
+      </div>
+    </SectionCard>
+  );
+}
+
+const ORDER_TABS = ['overview', 'tests', 'samples', 'results', 'verification', 'report', 'audit'];
+
 export default function LabOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { hasPermission } = useAuth();
   // ADR-215: Diagnostics Create / Edit, or the lab's own Laboratory Workflow Create / Edit.
   const { canEnterResults: canCreate, canVerify: canEdit } = labAccess(hasPermission);
-  // Back to the page the order was opened from (the workflow, or the worklist with its filters).
-  const back = useLabBackLink({ backTo: '/diagnostics/lab/worklist', backLabel: 'Back to Lab Worklist' });
+  // Back to the page the order was opened from (the Laboratory Workflow list with its filters).
+  const back = useLabBackLink(LAB_WORKFLOW_BACK);
 
   const { data: order, isPending, isError } = useLabOrderQuery(id);
 
@@ -96,7 +239,12 @@ export default function LabOrderDetailPage() {
   };
   const enteredCount = resultItems.filter(hasResults).length;
 
-  const [activeTab, setActiveTab] = useState(LAB_RESULT_ENTRY_ONLY ? 'results' : 'overview');
+  // ADR-219: the lab list's View Details opens the Overview (?tab=overview), with the bill.
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(
+    requestedTab && ORDER_TABS.includes(requestedTab) ? requestedTab : LAB_RESULT_ENTRY_ONLY ? 'results' : 'overview',
+  );
   const [collectingItem, setCollectingItem] = useState<LabOrderItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<LabOrderItem | null>(null);
 
@@ -253,24 +401,12 @@ export default function LabOrderDetailPage() {
             </TabsList>
           )}
 
-          <TabsContent value="overview" className="mt-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <TabsContent value="overview" className="mt-4 flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <SectionCard title="Patient">
                 <dl className="grid grid-cols-1 gap-x-3">
                   <Field label="Name" value={<PatientNameLink patientId={order.patientId}>{order.patientName}</PatientNameLink>} />
                   <Field label="UHID" value={order.patientUhid} />
-                </dl>
-              </SectionCard>
-              <SectionCard title="Billing">
-                <dl className="grid grid-cols-1 gap-x-3">
-                  <Field
-                    label="Invoice"
-                    value={
-                      <Link to={`/finance/accounts/${order.invoiceId}`} className="text-primary hover:underline">
-                        View Invoice
-                      </Link>
-                    }
-                  />
                 </dl>
               </SectionCard>
               <SectionCard title="Request">
@@ -287,6 +423,7 @@ export default function LabOrderDetailPage() {
                 </dl>
               </SectionCard>
             </div>
+            <OrderBillSection order={order} canViewInvoice={hasPermission('finance-billing.view')} />
           </TabsContent>
 
           <TabsContent value="tests" className="mt-4">

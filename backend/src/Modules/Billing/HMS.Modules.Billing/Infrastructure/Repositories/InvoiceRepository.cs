@@ -21,6 +21,13 @@ internal class InvoiceRepository : IInvoiceRepository
     public Task<Invoice?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
         => _dbContext.Invoices.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Invoice>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        => await _dbContext.Invoices
+            .AsNoTracking()
+            .Include(i => i.Items)
+            .Where(i => ids.Contains(i.Id))
+            .ToListAsync(cancellationToken);
+
     public async Task<(IReadOnlyList<Invoice> Items, int TotalCount)> GetPagedAsync(InvoiceListQuery query, CancellationToken cancellationToken)
     {
         var invoices = _dbContext.Invoices.Include(i => i.Items).AsQueryable();

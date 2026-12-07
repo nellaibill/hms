@@ -373,6 +373,7 @@ export const API_ROUTES = {
       base: '/api/v1/laboratory/orders',
       dashboardSummary: '/api/v1/laboratory/orders/dashboard-summary',
       byId: (id: string) => `/api/v1/laboratory/orders/${id}`,
+      bill: (id: string) => `/api/v1/laboratory/orders/${id}/bill`,
       byPatientId: (patientId: string) => `/api/v1/laboratory/orders/by-patient/${patientId}`,
       collectSample: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/collect-sample`,
       rejectSample: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/reject-sample`,

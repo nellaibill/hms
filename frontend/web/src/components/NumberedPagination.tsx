@@ -2,7 +2,7 @@ import type { PaginationMeta } from '@hms/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-interface ActivityLogPaginationProps {
+interface NumberedPaginationProps {
   meta: PaginationMeta;
   onPageChange: (page: number) => void;
 }
@@ -21,7 +21,9 @@ function visiblePages(page: number, totalPages: number): (number | 'gap')[] {
   return out;
 }
 
-export function ActivityLogPagination({ meta, onPageChange }: ActivityLogPaginationProps) {
+/** "Showing 1 – 25 of 140 results" with numbered page buttons — the Activity Log's and the
+ * Laboratory Workflow list's pager. */
+export function NumberedPagination({ meta, onPageChange }: NumberedPaginationProps) {
   const first = meta.totalCount === 0 ? 0 : (meta.page - 1) * meta.pageSize + 1;
   const last = Math.min(meta.page * meta.pageSize, meta.totalCount);
 
