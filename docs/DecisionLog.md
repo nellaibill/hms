@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-220: The first lab test's Consultant has an "Apply this consultant to all lab tests" link
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+In Laboratory Billing every test has its own Consultant field. A receptionist often picks all the tests from the slip first and the doctor after, and then had to pick the same doctor again on every test. A test picked after a consultant already took the remembered one; tests picked before did not.
+
+**Decision**
+- Under the first lab test's Consultant field, a link reads "Apply this consultant to all N lab tests". Clicking it puts the first test's consultant on every lab test on the bill, replacing any other consultant they had.
+- The link shows only when the first test has a consultant and at least one other test has a different one or none. Once all match, it goes away.
+- It is a link the receptionist clicks, not an automatic fill, so picking a consultant on one row never changes other rows by itself. A bill can still carry a second doctor: set that row after applying.
+- The empty row at the end isn't a test and is left alone; a test picked into it takes the remembered consultant as before.
+- Laboratory only. Radiology and Procedure rows are unchanged.
+
+**Consequences**
+- One pick and one click set the doctor for the whole lab bill, whichever order the tests and doctor were chosen in.
+- Frontend only; no API or database change.
+
 ### ADR-219: The Laboratory Workflow page is the lab's list, with payment status and the bill's lab tests
 **Date:** 2026-12-07
 **Status:** Accepted

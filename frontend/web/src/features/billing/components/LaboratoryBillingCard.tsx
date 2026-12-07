@@ -28,6 +28,17 @@ interface LaboratoryBillingCardProps {
   onConsultantSelected?: (consultantId: string) => void;
 }
 
+/**
+ * ADR-220: the other lab tests (rows with a test picked) whose consultant differs from the first
+ * test's — the ones "Apply this consultant to all lab tests" would change. Empty when the first
+ * test has no consultant yet. The empty row at the end isn't a test, so it's never counted.
+ */
+function testsToAlign(rows: BillingFormValues['laboratory'] | undefined): number[] {
+  const first = rows?.[0];
+  if (!rows || !first?.itemId || !first.consultantId) return [];
+  return rows.flatMap((row, index) => (index > 0 && row.itemId && row.consultantId !== first.consultantId ? [index] : []));
+}
+
 /** `svc:<id>` / `pkg:<id>` — disambiguates a single flat SearchableSelect's value into
  * itemType/itemId (parsed back out in LaboratoryBillingRow's onValueChange). */
 function toOptionValue(itemType: 'service' | 'package', itemId: string): string {
@@ -59,7 +70,7 @@ function findPrice(services: BillingServiceOption[], packages: DiagnosticPackage
  * same rows with its own remove/edit affordances.
  */
 export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultConsultantId, onConsultantSelected }: LaboratoryBillingCardProps) {
-  const { control } = useFormContext<BillingFormValues>();
+  const { control, getValues, setValue } = useFormContext<BillingFormValues>();
   const { fields, append, remove } = useFieldArray({ control, name: 'laboratory' });
   const rows = useWatch({ control, name: 'laboratory' });
   const { services, isLoading: isLoadingServices } = useDiagnosticServices('Laboratory');
@@ -95,6 +106,21 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
   ];
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
+
+  // ADR-220: a lab bill is nearly always for one doctor, so the first test's Consultant has a
+  // link that puts its consultant on every lab test, instead of picking it again on each row.
+  const labTestCount = (rows ?? []).filter((row) => row.itemId).length;
+  const applyFirstConsultantToAll =
+    testsToAlign(rows).length > 0
+      ? () => {
+          const current = getValues('laboratory');
+          const consultantId = current[0]?.consultantId;
+          if (!consultantId) return;
+          for (const index of testsToAlign(current)) {
+            setValue(`laboratory.${index}.consultantId`, consultantId, { shouldValidate: true });
+          }
+        }
+      : undefined;
 
   return (
     <CollapsibleCard
@@ -137,6 +163,8 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
           isLoadingItems={isLoadingItems}
           defaultConsultantId={defaultConsultantId}
           onConsultantSelected={onConsultantSelected}
+          onApplyConsultantToAll={index === 0 ? applyFirstConsultantToAll : undefined}
+          labTestCount={labTestCount}
         />
       ))}
     </CollapsibleCard>
@@ -157,6 +185,10 @@ interface LaboratoryBillingRowProps {
   isLoadingItems: boolean;
   defaultConsultantId?: string;
   onConsultantSelected?: (consultantId: string) => void;
+  /** ADR-220: set on the first test only, while another test has a different (or no)
+   * consultant — shows the "Apply this consultant to all lab tests" link under its Consultant. */
+  onApplyConsultantToAll?: () => void;
+  labTestCount: number;
 }
 
 function LaboratoryBillingRow({
@@ -172,6 +204,8 @@ function LaboratoryBillingRow({
   isLoadingItems,
   defaultConsultantId,
   onConsultantSelected,
+  onApplyConsultantToAll,
+  labTestCount,
 }: LaboratoryBillingRowProps) {
   const {
     control,
@@ -270,6 +304,15 @@ function LaboratoryBillingRow({
               </Select>
             )}
           />
+          {onApplyConsultantToAll && (
+            <button
+              type="button"
+              onClick={onApplyConsultantToAll}
+              className="self-start text-xs font-medium text-link underline-offset-4 hover:underline"
+            >
+              Apply this consultant to all {labTestCount} lab tests
+            </button>
+          )}
         </Field>
 
         <ChargeDisplay id={`${basePath}-amount`} amount={amount} label="Amount" />
