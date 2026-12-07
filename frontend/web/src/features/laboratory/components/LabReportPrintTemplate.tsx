@@ -3,9 +3,8 @@ import { useBrandLogo } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { resolvePrintPageSetup } from '@/features/branding/printPageSetup';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
-import { humanize } from '@/features/patients/humanize';
 import { hasResults, isLabResultItem } from '../resultEntryMode';
-import { matchResultTemplates } from '../resultTemplates';
+import { flagFor, matchResultTemplates, parseRangeText } from '../resultTemplates';
 import type { LabOrder, LabResultParameter } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
@@ -63,6 +62,23 @@ const LETTERHEAD_FOOTER_SPACE_MM = 31.8;
 const REPORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'numeric', minute: '2-digit' };
 
+/** ADR-218: how an out-of-range result is marked in place of a Flag column: printed bold, with
+ * ↑ after a high one and ↓ after a low one. Null for a normal or unflagged result. Critical and
+ * Abnormal don't say which way, so the arrow comes from the printed range when it is a plain one
+ * ("1.8 - 2.4", "Up to 5"); otherwise the result is bold with no arrow. */
+function outOfRangeArrow(parameter: LabResultParameter): string | null {
+  const { flag } = parameter;
+  if (!flag || flag === 'Normal') return null;
+  let direction: string | null = flag;
+  if (flag !== 'High' && flag !== 'Low') {
+    const range = parseRangeText(parameter.referenceRange);
+    direction = range ? flagFor(parameter.resultValue, range) : null;
+  }
+  if (direction === 'High') return '↑';
+  if (direction === 'Low') return '↓';
+  return '';
+}
+
 /** The patient and order details as two label : value columns, like the lab's own reports. */
 function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplateProps, 'order' | 'patient'> & { entryOnly: boolean }) {
   const ageSex =
@@ -80,6 +96,8 @@ function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplate
     ['Source', order.source ?? null],
     ...(!entryOnly && order.reportGeneratedAt ? [['Generated', new Date(order.reportGeneratedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
     ...(!entryOnly && order.reportReleasedAt ? [['Released', new Date(order.reportReleasedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
+    // ADR-218: when this copy was printed (the report taken), up here with the bill date.
+    ['Printed', serverNow().toLocaleString('en-IN', REPORT_DATE_TIME)],
   ];
   const column = (rows: [string, string | null][]) => (
     <table className="text-sm">
@@ -172,20 +190,24 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                     <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Result</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Unit</th>
-                    <th className="py-1.5 pr-2 text-left font-semibold">Reference Range</th>
-                    <th className="py-1.5 text-left font-semibold">Flag</th>
+                    <th className="py-1.5 text-left font-semibold">Reference Range</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {section.parameters.map((parameter) => (
-                    <tr key={parameter.id} className="border-b border-gray-300">
-                      <td className="py-1.5 pr-2">{parameter.parameterName}</td>
-                      <td className="py-1.5 pr-2 font-semibold">{parameter.resultValue}</td>
-                      <td className="py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                      <td className="py-1.5 pr-2 text-gray-600">{parameter.referenceRange ?? '—'}</td>
-                      <td className="py-1.5">{parameter.flag && parameter.flag !== 'Normal' ? `${humanize(parameter.flag)} *` : parameter.flag ?? '—'}</td>
-                    </tr>
-                  ))}
+                  {section.parameters.map((parameter) => {
+                    const arrow = outOfRangeArrow(parameter);
+                    return (
+                      <tr key={parameter.id} className="border-b border-gray-300">
+                        <td className="py-1.5 pr-2">{parameter.parameterName}</td>
+                        <td className={arrow === null ? 'py-1.5 pr-2' : 'py-1.5 pr-2 font-bold'}>
+                          {parameter.resultValue}
+                          {arrow && <span className="ml-1">{arrow}</span>}
+                        </td>
+                        <td className="py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
+                        <td className="py-1.5 text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -193,11 +215,11 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
         ))}
       </div>
 
-      <div className="mt-10 flex items-end justify-between border-t border-gray-300 pt-3 text-xs text-gray-600">
-        <span>{entryOnly ? '' : 'Every result verified prior to report generation.'}</span>
-        <span>Printed {serverNow().toLocaleString('en-IN')}</span>
-      </div>
-      <p className="mt-6 text-center text-sm italic text-gray-700">This report is generated electronically and is valid without a signature.</p>
+      {/* The print time moved up beside Source (ADR-218). */}
+      {!entryOnly && <p className="mt-10 border-t border-gray-300 pt-3 text-xs text-gray-600">Every result verified prior to report generation.</p>}
+      <p className={entryOnly ? 'mt-10 text-center text-sm italic text-gray-700' : 'mt-6 text-center text-sm italic text-gray-700'}>
+        This report is generated electronically and is valid without a signature.
+      </p>
       {entryOnly && (
         <div
           className="mt-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
