@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-214: No forced password change at first sign-in
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+When a Super Admin creates a login and sets its password, the account is marked `MustChangePassword`, and the web app sent the user to Change Password before anything else at their first sign-in. The hospital asked that staff simply carry on with the password the Super Admin gave them, and that the code be kept rather than removed.
+
+**Decision**
+- `ProtectedRoute` no longer redirects to `/change-password`. The redirect is kept behind `FORCE_PASSWORD_CHANGE_AT_FIRST_SIGN_IN = false`.
+- Nothing else changes: the server still sets and returns `MustChangePassword`, `POST /api/v1/auth/change-password` and the `/change-password` page still work.
+
+**Consequences**
+- A password chosen by the Super Admin stays in use until someone changes it. The Super Admin knows every such password.
+- Turning the rule back on is one line: set the constant to `true`. Accounts still marked `MustChangePassword` would then be asked again.
+
 ### ADR-213: "Sign in as" lists the hospital's active roles
 **Date:** 2026-12-07
 **Status:** Accepted

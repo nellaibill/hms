@@ -15,7 +15,8 @@ import { authApi } from '@/services/apiClient';
 /**
  * Forced interstitial for a user whose current password was chosen by someone else (see
  * AuthUser.mustChangePassword's own doc comment). ProtectedRoute redirects here and blocks
- * every other route until this succeeds — the only way out is a successful submit.
+ * every other route until this succeeds — the only way out is a successful submit. That
+ * redirect is switched off (ADR-214); the page itself is kept and still works at its URL.
  */
 export default function ChangePasswordPage() {
   const { clearMustChangePassword, logout } = useAuth();

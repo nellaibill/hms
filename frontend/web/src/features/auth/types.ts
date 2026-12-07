@@ -44,8 +44,8 @@ export interface AuthUser {
   hiddenMenus?: string[];
   /** True when this user's current password was set by someone else (admin reset, or the
    * initial password chosen during hospital registration) — mirrors
-   * HMS.Modules.Identity.Contracts.LoginUserResponse.MustChangePassword. ProtectedRoute
-   * redirects to /change-password until this clears. */
+   * HMS.Modules.Identity.Contracts.LoginUserResponse.MustChangePassword. ProtectedRoute's
+   * redirect to /change-password is switched off (ADR-214), so today nothing acts on it. */
   mustChangePassword: boolean;
   /** Optional link to a Masters Consultant record, independent of role — mirrors
    * HMS.Modules.Identity.Contracts.LoginUserResponse.ConsultantId. Prefer
