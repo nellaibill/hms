@@ -37,5 +37,10 @@ public static class ModuleCatalog
         // uses — see docs/DecisionLog.md for why this deliberately departs from ADR-022's
         // "reuse an existing category" default.
         "discharge-summary",
+
+        // ADR-215: the Laboratory Workflow's own create/edit (laboratory.create/edit), so a Lab
+        // Technician can work the lab without diagnostics.create/edit. Backfilled into every
+        // hospital that has "diagnostics" (AddLaboratoryEnabledModule, ADR-217).
+        "laboratory",
     ];
 }

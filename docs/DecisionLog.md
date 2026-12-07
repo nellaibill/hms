@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-217: "laboratory" joins the hospital's enabled modules, so sign-in keeps the lab permissions
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+After ADR-215 was installed and migrated at LHS, Lab Technicians still couldn't edit Reference Ranges. Sign-in drops every permission whose module isn't in the hospital's enabled modules (`platform.tenants.enabled_modules`). Those lists were filled from `ModuleCatalog.All` when each hospital was registered, and ADR-215 added the `laboratory` permission module without adding it to the catalog. So the Lab Technician role held `laboratory.create`/`laboratory.edit`, but every sign-in dropped them, and the lab stayed read-only.
+
+**Decision**
+- **`laboratory` is added to `ModuleCatalog.All`**, so hospitals registered from now on get it by default.
+- **Platform migration `AddLaboratoryEnabledModule`** changes the column default and adds `laboratory` to every existing hospital that has `diagnostics`. `laboratory.*` only opens Laboratory Workflow steps that `diagnostics.*` already opens, so a hospital without Diagnostics doesn't get it. The platform database migrates when the API starts; no Migrate click is needed for this part. Down leaves the hospitals' lists alone.
+- **A unit test now fails if a permission module is missing from the catalog** (and if the catalog names a module with no permissions).
+
+**Consequences**
+- Lab Technicians sign out and sign in again after the update; then the lab and Reference Ranges open for editing.
+- A Platform Admin can still take `laboratory` away from a hospital, which takes the Lab Technicians back to view-only.
+
 ### ADR-216: The Laboratory Workflow shows lab tests only; scans stay on the Radiology page
 **Date:** 2026-12-07
 **Status:** Accepted
