@@ -185,6 +185,26 @@ public class InvoicesController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<ProcedureListItem>> { Data = paged.Items, Meta = meta });
     }
 
+    /// <summary>The Radiology page's list (ADR-210): one row per billed scan (BillingType.Radiology
+    /// line), latest first, with its patient and where its bill stands — narrowed by
+    /// <c>search</c> (patient name, UHID or phone, bill number, scan name), <c>categoryId</c>
+    /// (a Diagnostic Category: Digital X-ray, Cardiology, Ultrasound…) and <c>consultantId</c>.
+    /// Gated like the Radiology page itself (diagnostics.view), not by finance-billing.view: the
+    /// scan room needs it, and it carries no amounts. Not cut down to a consultant's own lines —
+    /// the doctor doing the scans needs the scans every doctor sent.</summary>
+    /// <response code="200">One page of scans.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("radiology")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RadiologyListItem>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRadiology([FromQuery] RadiologyListQuery query, CancellationToken cancellationToken)
+    {
+        var paged = await _service.GetRadiologyLineItemsAsync(query, cancellationToken);
+        var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
+
+        return Ok(new ApiResponse<IReadOnlyList<RadiologyListItem>> { Data = paged.Items, Meta = meta });
+    }
+
     /// <summary>Money received in a period (ADR-125): every payment taken between
     /// <c>from</c> (inclusive) and <c>to</c> (exclusive), with its bill line and the visit's
     /// encounter type — backs the Collection Summary. Payments on voided bills are left out. A

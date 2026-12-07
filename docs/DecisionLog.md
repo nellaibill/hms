@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-210: The Radiology page lists billed scans, filtered by search, category (Ultrasound first) and consultant
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Radiology (Clinical → Radiology) opened on the billing patient picker: the last 100 patients with any visit, a Name/Age/UHID/Phone search with a Search button, and a New Patient button. Most of those patients had no scan at all, so the scan room had to hunt for the ones it needed, and could not tell which scan a patient was there for. The hospital asked for the page to list radiology work only, with the OP Report's Category filter (ADR-200), Ultrasound picked by default, Billing Status moved up next to Select, and the old filter replaced by the reports' Search / Category / Consultant bar.
+
+**Decision**
+- **One row per billed scan.** The list reads Billing's Radiology bill lines (a new `GET /api/v1/billing/invoices/radiology`, built like the Procedures List), latest bill first, 20 to a page. Each row shows the scan as billed (rate option and "bedside" in brackets, a package's name, or "Others - …"), so the room knows what to do.
+- **Columns:** Action, Billing Status, Patient, Scan, Age / Gender, UHID, Phone, Consultant, Department, Billed At. Billed At (when the scan was billed) takes the place of the visit's Appointment Time. Billing Status uses the front desk's words (ADR-181): Paid; Not Paid; On hold while a discount on the bill waits for approval; Bill cancelled once the bill is voided or reverted (cancelled scans stay listed, marked).
+- **Filters:** Search (patient name, UHID, bill number, scan name, and phone number when the search is 6 or more digits, more than a UHID number has), Category (the categories that hold a scan, in Price List order, shared with the OP Report through `useScanCategoryOptions`), and Consultant (the billed, referring doctor). Category opens on the one named Ultrasound ("Ultrasound", "Ultra sound" or "USG"), or All categories when there's none. The filters are live, with no Search button, and they stay set on coming back from a patient. New Patient is gone: registration has its own page.
+- **Who sees it:** gated by `diagnostics.view`, like the page, not by `finance-billing.view`. The response carries no amounts. It is not cut down to a consultant's own lines (ADR-148): the doctor doing the scans needs the scans every doctor sent.
+
+**Consequences**
+- The patient's title, age, gender and phone are read from the patient record per page (the bill keeps only name and UHID); consultant and department names are read once per page.
+- A package line has no single category, so it shows under All categories only.
+- Select still opens the patient's stored X-ray images and AI reads, as before.
+
 ### ADR-209: Every in-house lab test gets a result template; ranges by sex and age switched off
 **Date:** 2026-12-06
 **Status:** Accepted

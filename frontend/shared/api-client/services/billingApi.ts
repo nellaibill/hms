@@ -21,6 +21,8 @@ import type {
   InvoiceRevertStatusResponse,
   ProcedureListItem,
   ProcedureListQuery,
+  RadiologyListItem,
+  RadiologyListQuery,
   RecentPatientBill,
   PayInvoiceRequest,
   RecordPaymentRequest,
@@ -50,6 +52,11 @@ export interface PagedInvoiceDiscountRequests {
 
 export interface PagedProcedures {
   items: ProcedureListItem[];
+  meta: PaginationMeta;
+}
+
+export interface PagedRadiologyLines {
+  items: RadiologyListItem[];
   meta: PaginationMeta;
 }
 
@@ -271,6 +278,25 @@ export class BillingApi {
   async rejectDiscountApproval(approvalId: string, request: RejectInvoiceDiscountRequest): Promise<InvoiceDiscountRequestResponse> {
     const response = await this.client.post<InvoiceDiscountRequestResponse>(API_ROUTES.billing.discountApprovals.reject(approvalId), request);
     return response.data;
+  }
+
+  /** The Radiology page's list (ADR-210) — one row per billed scan, latest first, narrowed by
+   * search, scan category and consultant. */
+  async getRadiologyLineItems(query: RadiologyListQuery = {}): Promise<PagedRadiologyLines> {
+    const response = await this.client.get<RadiologyListItem[]>(API_ROUTES.billing.invoices.radiology, {
+      query: {
+        page: query.page,
+        pageSize: query.pageSize,
+        search: query.search,
+        categoryId: query.categoryId,
+        consultantId: query.consultantId,
+      },
+    });
+
+    return {
+      items: response.data,
+      meta: response.meta as PaginationMeta,
+    };
   }
 
   /** Backs the OPD Procedures List tab — one row per Procedure invoice line item, across

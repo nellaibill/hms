@@ -73,6 +73,11 @@ public interface IInvoiceService
     /// ProcedureListItem's own doc comment).</summary>
     Task<PagedResult<ProcedureListItem>> GetProcedureLineItemsAsync(ProcedureListQuery query, CancellationToken cancellationToken);
 
+    /// <summary>The Radiology page's list (ADR-210): every billed scan (BillingType.Radiology
+    /// line), latest first, narrowed by search, scan category and consultant, each with its
+    /// patient's details and where its bill stands.</summary>
+    Task<PagedResult<RadiologyListItem>> GetRadiologyLineItemsAsync(RadiologyListQuery query, CancellationToken cancellationToken);
+
     /// <summary>Money received in a period (ADR-125): every payment taken in
     /// [<paramref name="query"/>.From, .To), oldest first, with its bill line and the visit's
     /// encounter type. Payments on voided bills are left out. With
@@ -1320,6 +1325,157 @@ internal partial class InvoiceService : IInvoiceService
         }
 
         return new PagedResult<ProcedureListItem>(items, query.Page, query.PageSize, totalCount);
+    }
+
+    /// <summary>Fewest digits a Radiology list search needs before it's also tried as a phone
+    /// number: more than a UHID's number has (41032), so a UHID typed on its own doesn't also
+    /// bring in everyone whose phone holds those digits.</summary>
+    private const int MinPhoneSearchDigits = 6;
+
+    public async Task<PagedResult<RadiologyListItem>> GetRadiologyLineItemsAsync(RadiologyListQuery query, CancellationToken cancellationToken)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = query.PageSize is < 1 or > PagedRequest.MaxPageSize ? PagedRequest.DefaultPageSize : query.PageSize;
+
+        // Every scan in Masters, inactive ones too (a scan billed before it was switched off is
+        // still on its bill): names the lines and turns a category or a search into service ids.
+        var scans = await GetAllRadiologyServicesAsync(cancellationToken);
+        var scansById = new Dictionary<string, DiagnosticServiceResponse>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scan in scans) scansById[scan.Id.ToString()] = scan;
+
+        IReadOnlyCollection<string>? categoryServiceIds = query.CategoryId is { } categoryId
+            ? scans.Where(s => s.CategoryId == categoryId).Select(s => s.Id.ToString()).ToList()
+            : null;
+
+        var term = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
+        IReadOnlyCollection<string> searchServiceIds = [];
+        IReadOnlyCollection<Guid> searchPatientIds = [];
+        if (term is not null)
+        {
+            searchServiceIds = scans.Where(s => s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id.ToString()).ToList();
+            if (PhoneDigits(term) is { } phone)
+            {
+                var patients = await _patientService.GetPagedAsync(new PatientListQuery { Phone = phone, PageSize = PagedRequest.MaxPageSize }, cancellationToken);
+                searchPatientIds = patients.Items.Select(p => p.Id).ToList();
+            }
+        }
+
+        var consultantId = string.IsNullOrWhiteSpace(query.ConsultantId) ? null : query.ConsultantId.Trim();
+        var (rows, totalCount) = await _repository.GetRadiologyLineItemsPagedAsync(
+            new RadiologyLineFilter(page, pageSize, categoryServiceIds, consultantId, term, searchServiceIds, searchPatientIds),
+            cancellationToken);
+
+        // A page holds 20 lines, often several for one patient or doctor — each is read once.
+        var patientsById = new Dictionary<Guid, PatientResponse?>();
+        var consultantNames = new Dictionary<string, string?>();
+        var departmentNames = new Dictionary<(string?, string?), string?>();
+        var packageNames = new Dictionary<Guid, string?>();
+
+        var items = new List<RadiologyListItem>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (!patientsById.TryGetValue(r.PatientId, out var patient))
+            {
+                var patientResult = await _patientService.GetByIdAsync(r.PatientId, cancellationToken);
+                patient = patientResult.IsSuccess ? patientResult.Value : null;
+                patientsById[r.PatientId] = patient;
+            }
+
+            if (r.ConsultantId is { } lineConsultantId && !consultantNames.ContainsKey(lineConsultantId))
+            {
+                consultantNames[lineConsultantId] = await ResolveConsultantNameAsync(lineConsultantId, cancellationToken);
+            }
+
+            if (!departmentNames.ContainsKey((r.DepartmentId, r.ConsultantId)))
+            {
+                departmentNames[(r.DepartmentId, r.ConsultantId)] = await ResolveProcedureDepartmentNameAsync(r.DepartmentId, r.ConsultantId, cancellationToken);
+            }
+
+            string? packageName = null;
+            if (r.PackageId is { } packageId)
+            {
+                if (!packageNames.TryGetValue(packageId, out packageName))
+                {
+                    var package = await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken);
+                    packageName = package.IsSuccess ? package.Value!.Name : null;
+                    packageNames[packageId] = packageName;
+                }
+            }
+
+            var scan = r.ServiceId is not null && scansById.TryGetValue(r.ServiceId, out var found) ? found : null;
+            items.Add(new RadiologyListItem
+            {
+                InvoiceId = r.InvoiceId,
+                InvoiceLineItemId = r.InvoiceLineItemId,
+                InvoiceNumber = r.InvoiceNumber,
+                PatientId = r.PatientId,
+                PatientName = r.PatientName,
+                PatientUhid = r.PatientUhid,
+                PatientTitle = patient?.Title,
+                PatientFirstName = patient?.FirstName,
+                PatientLastName = patient?.LastName,
+                PatientAge = patient?.Age,
+                PatientGender = patient?.Gender,
+                PatientPhone = patient?.PrimaryPhone,
+                ServiceId = r.ServiceId,
+                ServiceName = RadiologyScanLabel(r, scan?.Name, packageName),
+                CategoryId = r.CustomServiceName is null ? scan?.CategoryId : null,
+                ConsultantId = r.ConsultantId,
+                ConsultantName = r.ConsultantId is null ? null : consultantNames[r.ConsultantId],
+                DepartmentId = r.DepartmentId,
+                DepartmentName = departmentNames[(r.DepartmentId, r.ConsultantId)],
+                CreatedAt = r.CreatedAt,
+                BillingStatus = RadiologyBillingStatusOf(r.PaymentStatus, r.IsVoided, r.DiscountStatus),
+            });
+        }
+
+        return new PagedResult<RadiologyListItem>(items, page, pageSize, totalCount);
+    }
+
+    /// <summary>Where a scan's bill stands (ADR-210): a voided or reverted bill is Cancelled
+    /// whatever was paid on it; a paid line is Paid; an unpaid one is OnHold while a discount on
+    /// its bill waits for approval (it can't be paid until then, ADR-109), NotPaid otherwise.</summary>
+    internal static RadiologyBillingStatus RadiologyBillingStatusOf(PaymentStatus paymentStatus, bool isVoided, InvoiceDiscountRequestStatus? discountStatus)
+    {
+        if (isVoided) return RadiologyBillingStatus.Cancelled;
+        if (paymentStatus == PaymentStatus.Paid) return RadiologyBillingStatus.Paid;
+        return discountStatus == InvoiceDiscountRequestStatus.Pending ? RadiologyBillingStatus.OnHold : RadiologyBillingStatus.NotPaid;
+    }
+
+    /// <summary>A scan line as the Radiology list names it — the way the bill does
+    /// (describeBillingItem's withRateDetails): "Others - …" for a scan typed at the counter,
+    /// else the package's or the Masters scan's name, followed by its rate option and "bedside"
+    /// in brackets when it has them.</summary>
+    internal static string? RadiologyScanLabel(RadiologyLineItemRow row, string? scanName, string? packageName)
+    {
+        if (row.CustomServiceName is { } custom) return $"Others - {custom}";
+        var name = packageName ?? scanName ?? row.ServiceId;
+        if (name is null) return null;
+        var details = new[] { row.RateOptionName, row.IsBedside ? "bedside" : null }.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
+        return details.Count > 0 ? $"{name} ({string.Join(", ", details)})" : name;
+    }
+
+    /// <summary>The digits of a search that reads as (part of) a phone number — digits, with any
+    /// spaces, dashes or a leading +, at least <see cref="MinPhoneSearchDigits"/> of them — or
+    /// null for any other search.</summary>
+    internal static string? PhoneDigits(string term)
+    {
+        var digits = new string(term.Where(char.IsAsciiDigit).ToArray());
+        var onlyPhoneCharacters = term.All(c => char.IsAsciiDigit(c) || c is ' ' or '-' or '+');
+        return onlyPhoneCharacters && digits.Length >= MinPhoneSearchDigits ? digits : null;
+    }
+
+    private async Task<IReadOnlyList<DiagnosticServiceResponse>> GetAllRadiologyServicesAsync(CancellationToken cancellationToken)
+    {
+        var all = new List<DiagnosticServiceResponse>();
+        for (var page = 1; ; page++)
+        {
+            var result = await _diagnosticServiceService.GetPagedAsync(
+                new DiagnosticServiceListQuery { ServiceType = DiagnosticTestServiceType.Radiology, Page = page, PageSize = PagedRequest.MaxPageSize },
+                cancellationToken);
+            all.AddRange(result.Items);
+            if (result.Items.Count == 0 || page >= result.TotalPages) return all;
+        }
     }
 
     /// <summary>Longest period one Collection Summary request may cover — a year, leap day included.</summary>

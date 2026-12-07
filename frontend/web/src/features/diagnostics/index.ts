@@ -17,6 +17,7 @@ export * from './hooks/useDiagnosticServicesQuery';
 export * from './hooks/useDiagnosticServiceQuery';
 export * from './hooks/useDiagnosticServiceMutations';
 export * from './hooks/useDiagnosticServices';
+export * from './hooks/useScanCategoryOptions';
 export * from './hooks/useDiagnosticPackagesQuery';
 export * from './hooks/useDiagnosticPackageQuery';
 export * from './hooks/useDiagnosticPackageMutations';
