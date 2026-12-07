@@ -37,6 +37,67 @@ _To be documented._
 
 ## Decisions
 
+### ADR-212: A bill with a completed scan can be edited or cancelled only by a Super Admin
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Once the scan room completes a scan (ADR-211), the patient has had the service. The hospital asked that the front desk then can't edit or cancel that bill, and gets a popup saying the patient already completed the scan. Super Admin stays exempt, for genuine mistakes such as a scan billed to the wrong patient. Registration and billing must otherwise work exactly as before.
+
+**Decision**
+- **One check, `CompletedScanLock`.** A bill is locked when any of its lines has `scan_completed_at`, and the caller isn't signed in as a Super Admin (the `LoginType` claim, as for approvals). The reason names the IST time the scan was done: "The patient has already completed the scan (07/12/2026 7:21 AM), so this bill can't be edited. Only a Super Admin can edit it now." ("cancelled / cancel" for cancellation.)
+- **Checked last.** Edit Bill's rules (ADR-193) and cancellation's rules (ADR-106) run first, unchanged. The lock applies only to a bill those rules would allow. So an older bill, a cancelled bill, a discounted bill and so on keep their old reason and behaviour.
+- **Where it's enforced (server):**
+  - `GET invoices/{id}/edit-status`, and the edit itself (`PUT invoices/{id}`, 409).
+  - `GET invoices/{id}/revert`, and raising a cancellation request (400 `RevertNotEligible`). That covers the immediate cancel when approvals are switched off (ADR-136).
+  - Approving a pending request is Super Admin only already, so it isn't blocked. A request raised before the scan was done can still be approved.
+  - Void needs no check: a paid bill can't be voided, and only paid scans can be completed.
+- **Popup.** Both status responses gain `lockedByCompletedScan`, true only when the completed scan is the one thing in the way. Then Edit Bill and Request Cancellation / Cancel Bill stay on the bill, and clicking either opens "Scan already completed" with the server's reason. For every other reason the buttons stay hidden, as before.
+- Discounts are unchanged. They only apply to unpaid lines, and a completed scan's line is paid.
+
+**Consequences**
+- The whole bill is locked, including any other lines on it, such as a consultation billed with the scan.
+- Completing a scan refreshes the open bill queries, so the buttons switch to the popup without a reload.
+- No migration: it reads ADR-211's column.
+
+### ADR-211: Radiology "Complete scan" prints the scan label and marks the scan done, once
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The radiology staff sit with the doctor in the scan room. When a paid scan is done they print a label on the room's barcode label printer (a TVS LP 46 Lite, 4-inch label stock) with the old system's fields: SBDate, SCDate, RefNo, Pname, Age, Sex, Ref.by and Scan Name. The hospital asked for this on the Radiology page (ADR-210): pick a scan, see the label as it will print, print it, and treat the print as "scan completed". A completed scan must not be completed again, and the list needs a Scan Status column (Scan pending / Scan completed) before Billing Status.
+
+**Decision**
+- **Stored on the bill line.** Billing's invoice line gets `scan_completed_at` and `scan_completed_by` (nullable; migration `AddInvoiceLineScanCompleted`). Billing already owns the radiology lines the list reads, so no module reference is added. The mark is not a line edit: it doesn't touch amounts and is allowed on a paid bill, whose lines are otherwise locked (ADR-193).
+- **`POST /api/v1/billing/invoices/{id}/items/{itemId}/scan-complete`,** gated by `diagnostics.create` (as lab sample collection and result entry are). It returns the updated list row. It refuses, in this order: an unknown line (404), a line that isn't a scan, a cancelled (voided or reverted) bill, an unpaid scan (409: "Collect the payment at the counter first") and a scan already completed (409, naming the IST time it was done). The server's clock stamps the time (ADR-147).
+- **Page.** Select opens the scan with its status. "Complete scan" is offered only for a Paid, pending scan. For On hold, Not Paid and Bill cancelled it is disabled, with the reason shown. It opens a dialog with the label drawn at real size (SCDate shown as now), and "Complete & print label" marks the scan done, then prints the label with the stored completion time. A completed scan offers only "Reprint label" (for a jammed or torn label), which prints the same times and doesn't change the mark.
+- **The label:** 100 × 50 mm, black on white, Arial, laid out on one label/value grid. SBDate is when the scan was billed and SCDate when it was completed, both IST in the old label's "02/Dec/2026 10:15" format. RefNo is the HMS bill number. Pname is the name in capitals without title. Ref.by is the billed doctor's name up to the first comma (no qualifications). Scan Name is the scan as billed. The label prints through the browser's print dialog with its own `@page` size and no margins.
+- **List column:** Scan Status before Billing Status: "Scan completed" or "Scan pending", and a dash for a pending scan whose bill was cancelled.
+
+**Consequences**
+- Each hospital needs the Billing migration: run Migrate after deploy (startup migrates only the legacy tenant).
+- The label printer's Windows driver must be set to 100 × 50 mm label stock (and picked in the print dialog; Chrome normally keeps the last printer used), or the label prints scaled or across two labels.
+- A scan completed by mistake can't be undone from the page.
+- Scans billed before this change show as Scan pending until completed.
+
+### ADR-210: The Radiology page lists billed scans, filtered by search, category (Ultrasound first) and consultant
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Radiology (Clinical → Radiology) opened on the billing patient picker: the last 100 patients with any visit, a Name/Age/UHID/Phone search with a Search button, and a New Patient button. Most of those patients had no scan at all, so the scan room had to hunt for the ones it needed, and could not tell which scan a patient was there for. The hospital asked for the page to list radiology work only, with the OP Report's Category filter (ADR-200), Ultrasound picked by default, Billing Status moved up next to Select, and the old filter replaced by the reports' Search / Category / Consultant bar.
+
+**Decision**
+- **One row per billed scan.** The list reads Billing's Radiology bill lines (a new `GET /api/v1/billing/invoices/radiology`, built like the Procedures List), latest bill first, 20 to a page. Each row shows the scan as billed (rate option and "bedside" in brackets, a package's name, or "Others - …"), so the room knows what to do.
+- **Columns:** Action, Billing Status, Patient, Scan, Age / Gender, UHID, Phone, Consultant, Department, Billed At. Billed At (when the scan was billed) takes the place of the visit's Appointment Time. Billing Status uses the front desk's words (ADR-181): Paid; Not Paid; On hold while a discount on the bill waits for approval; Bill cancelled once the bill is voided or reverted (cancelled scans stay listed, marked).
+- **Filters:** Search (patient name, UHID, bill number, scan name, and phone number when the search is 6 or more digits, more than a UHID number has), Category (the categories that hold a scan, in Price List order, shared with the OP Report through `useScanCategoryOptions`), and Consultant (the billed, referring doctor). Category opens on the one named Ultrasound ("Ultrasound", "Ultra sound" or "USG"), or All categories when there's none. The filters are live, with no Search button, and they stay set on coming back from a patient. New Patient is gone: registration has its own page.
+- **Who sees it:** gated by `diagnostics.view`, like the page, not by `finance-billing.view`. The response carries no amounts. It is not cut down to a consultant's own lines (ADR-148): the doctor doing the scans needs the scans every doctor sent.
+
+**Consequences**
+- The patient's title, age, gender and phone are read from the patient record per page (the bill keeps only name and UHID); consultant and department names are read once per page.
+- A package line has no single category, so it shows under All categories only.
+- Select still opens the patient's stored X-ray images and AI reads, as before.
+
 ### ADR-209: Every in-house lab test gets a result template; ranges by sex and age switched off
 **Date:** 2026-12-06
 **Status:** Accepted

@@ -185,6 +185,46 @@ public class InvoicesController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<ProcedureListItem>> { Data = paged.Items, Meta = meta });
     }
 
+    /// <summary>The Radiology page's list (ADR-210): one row per billed scan (BillingType.Radiology
+    /// line), latest first, with its patient and where its bill stands — narrowed by
+    /// <c>search</c> (patient name, UHID or phone, bill number, scan name), <c>categoryId</c>
+    /// (a Diagnostic Category: Digital X-ray, Cardiology, Ultrasound…) and <c>consultantId</c>.
+    /// Gated like the Radiology page itself (diagnostics.view), not by finance-billing.view: the
+    /// scan room needs it, and it carries no amounts. Not cut down to a consultant's own lines —
+    /// the doctor doing the scans needs the scans every doctor sent.</summary>
+    /// <response code="200">One page of scans.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("radiology")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RadiologyListItem>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRadiology([FromQuery] RadiologyListQuery query, CancellationToken cancellationToken)
+    {
+        var paged = await _service.GetRadiologyLineItemsAsync(query, cancellationToken);
+        var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
+
+        return Ok(new ApiResponse<IReadOnlyList<RadiologyListItem>> { Data = paged.Items, Meta = meta });
+    }
+
+    /// <summary>ADR-211: the scan room's "Complete scan" — marks one billed scan done as its
+    /// label is printed, and returns it as the Radiology list shows it (with its completion
+    /// time, which the label prints). Needs diagnostics.create, like the lab's day-to-day steps
+    /// (collecting a sample, entering a result).</summary>
+    /// <response code="200">The scan is now done.</response>
+    /// <response code="400">The line isn't a scan.</response>
+    /// <response code="404">No such line on that bill.</response>
+    /// <response code="409">The scan isn't paid for, its bill was cancelled, or it's already done.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.create")]
+    [HttpPost("{id:guid}/items/{itemId:guid}/scan-complete")]
+    [ProducesResponseType(typeof(ApiResponse<RadiologyListItem>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CompleteScan(Guid id, Guid itemId, CancellationToken cancellationToken)
+    {
+        var result = await _service.CompleteScanAsync(id, itemId, actorId: User.GetUserId(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
     /// <summary>Money received in a period (ADR-125): every payment taken between
     /// <c>from</c> (inclusive) and <c>to</c> (exclusive), with its bill line and the visit's
     /// encounter type — backs the Collection Summary. Payments on voided bills are left out. A
@@ -273,7 +313,7 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetEditStatus(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _service.GetEditStatusAsync(id, cancellationToken);
+        var result = await _service.GetEditStatusAsync(id, User.IsSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -324,6 +364,8 @@ public class InvoicesController : ControllerBase
             BillingErrorCodes.EditNotAllowed => StatusCodes.Status409Conflict,
             BillingErrorCodes.PaidAmountsLocked => StatusCodes.Status409Conflict,
             BillingErrorCodes.LabAlreadyStarted => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ScanNotPaid => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ScanAlreadyCompleted => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
 

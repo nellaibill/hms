@@ -1,4 +1,4 @@
-import type { BillingType, Gender, InvoicePaymentStatus, PaymentMethod, VisitType } from '../../enums';
+import type { BillingType, Gender, InvoicePaymentStatus, PaymentMethod, Title, VisitType } from '../../enums';
 import type { OpdToken, OpdTokenQueue } from '../patients/patientVisit';
 
 /** Mirrors HMS.Modules.Billing.Contracts.CreateInvoiceLineItemRequest. */
@@ -103,6 +103,9 @@ export interface UpdateInvoiceRequest {
 export interface InvoiceEditStatusResponse {
   canEdit: boolean;
   reason?: string | null;
+  /** The only thing stopping the edit is a completed scan on the bill (ADR-212): keep the Edit
+   * button and show `reason` in a popup. */
+  lockedByCompletedScan?: boolean;
   /** Something on the bill is paid: only consultants and the patient can change. */
   amountsLocked: boolean;
   /** Lines whose sample the lab has collected: they can't be changed or removed, and the bill
@@ -289,6 +292,55 @@ export interface ProcedureListQuery {
   paymentStatus?: InvoicePaymentStatus;
 }
 
+/** Mirrors HMS.Modules.Billing.Contracts.RadiologyBillingStatus — where a billed scan's bill
+ * stands on the Radiology list (ADR-210): OnHold while a discount on it awaits approval,
+ * Cancelled once the bill is voided or reverted. */
+export type RadiologyBillingStatus = 'NotPaid' | 'Paid' | 'OnHold' | 'Cancelled';
+
+/** Mirrors HMS.Modules.Billing.Contracts.RadiologyListItem — one billed scan (a Radiology bill
+ * line) on the Radiology page's list (ADR-210). The patient's title/name/age/gender/phone come
+ * from the patient's record and are unset when it couldn't be read (`patientName`, the name on
+ * the bill, stands in). `serviceName` is the scan as billed (rate option and "bedside" in
+ * brackets, or "Others - …"). No amounts: the list is for the scan room. */
+export interface RadiologyListItem {
+  invoiceId: string;
+  invoiceLineItemId: string;
+  invoiceNumber: string;
+  patientId: string;
+  patientName: string;
+  patientUhid: string;
+  patientTitle?: Title | null;
+  patientFirstName?: string | null;
+  patientLastName?: string | null;
+  patientAge?: number | null;
+  patientGender?: Gender | null;
+  patientPhone?: string | null;
+  serviceId?: string | null;
+  serviceName?: string | null;
+  /** The scan's Diagnostic Category; unset for an "Others" scan or a package. */
+  categoryId?: string | null;
+  consultantId?: string | null;
+  consultantName?: string | null;
+  departmentId?: string | null;
+  departmentName?: string | null;
+  /** When the scan was billed. */
+  createdAt: string;
+  billingStatus: RadiologyBillingStatus;
+  /** ADR-211: when the scan was marked done (its label printed); unset while pending. */
+  scanCompletedAt?: string | null;
+}
+
+/** Mirrors HMS.Modules.Billing.Contracts.RadiologyListQuery (ADR-210). `search` matches the
+ * patient's name, UHID or phone, the bill number or the scan's name; `categoryId` is a
+ * Diagnostic Category id; `consultantId` the billed (referring) consultant. */
+export interface RadiologyListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  categoryId?: string;
+  consultantId?: string;
+}
+
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceRevertRequestStatus. */
 export type InvoiceRevertRequestStatus = 'Pending' | 'Approved' | 'Rejected';
 
@@ -334,6 +386,9 @@ export interface InvoiceRevertRequestResponse {
 export interface InvoiceRevertStatusResponse {
   canRequest: boolean;
   ineligibleReason?: string | null;
+  /** The only thing stopping a request is a completed scan on the bill (ADR-212): keep the
+   * Cancel button and show `ineligibleReason` in a popup. */
+  lockedByCompletedScan?: boolean;
   /** Newest first. */
   requests: InvoiceRevertRequestResponse[];
 }

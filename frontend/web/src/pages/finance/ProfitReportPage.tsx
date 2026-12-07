@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { useInvoicesForReportQuery } from '@/features/billing';
-import { useAllDiagnosticServicesQuery, useDiagnosticCategoriesQuery, useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
+import { useDiagnosticServices, usePrimeDiagnosticPackageCache, useScanCategoryOptions } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
@@ -81,21 +81,9 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const diagnosticPackages = usePrimeDiagnosticPackageCache();
 
   // The Radiology OP Report's Category filter (ADR-200): the categories that hold a scan, in the
-  // Price List's order — by their first scan's list order (ADR-154), then by name.
-  const { data: allRadiologyServices } = useAllDiagnosticServicesQuery('Radiology');
-  const { data: diagnosticCategories } = useDiagnosticCategoriesQuery({ pageSize: 200, sort: 'name' });
-  const scanCategoryOptions = useMemo(() => {
-    if (!subReport.showScanCategory) return undefined;
-    const firstOrder = new Map<string, number>();
-    for (const service of allRadiologyServices ?? []) {
-      const order = service.sortOrder ?? Number.MAX_SAFE_INTEGER;
-      firstOrder.set(service.categoryId, Math.min(firstOrder.get(service.categoryId) ?? Number.MAX_SAFE_INTEGER, order));
-    }
-    return (diagnosticCategories?.items ?? [])
-      .filter((category) => firstOrder.has(category.id))
-      .sort((a, b) => (firstOrder.get(a.id) ?? 0) - (firstOrder.get(b.id) ?? 0) || a.name.localeCompare(b.name))
-      .map((category) => ({ value: category.id, label: category.name }));
-  }, [subReport.showScanCategory, allRadiologyServices, diagnosticCategories]);
+  // Price List's order (see useScanCategoryOptions).
+  const { options: allScanCategoryOptions } = useScanCategoryOptions();
+  const scanCategoryOptions = subReport.showScanCategory ? allScanCategoryOptions : undefined;
 
   const rows = useMemo(
     () => getProfitRows(onlyOpAccountBillings(billings ?? []), appliedRange),

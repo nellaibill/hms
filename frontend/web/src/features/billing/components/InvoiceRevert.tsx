@@ -14,6 +14,7 @@ import {
 } from '../hooks/useInvoiceRevert';
 import type { Billing } from '../types';
 import { RequestRevertDialog, RevertDecisionDialog } from './RevertRequestDialogs';
+import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('en-IN') : '';
@@ -23,14 +24,28 @@ function formatDateTime(value: string | null | undefined) {
  * reverted (an OP bill made today, not voided, no request already pending) and the user can make
  * bills — the same "finance-billing.create" the server checks, which the Receptionist role has.
  * While Settings → Billing Approvals switches revert approval off (ADR-136) it reads "Revert
- * Bill" and the bill is reverted straight away. */
+ * Bill" and the bill is reverted straight away. When the only thing in the way is a completed
+ * scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function RequestRevertButton({ billing }: { billing: Billing }) {
   const { hasPermission } = useAuth();
   const { toast } = useToast();
   const { data: status } = useInvoiceRevertStatusQuery(billing.id);
   const mutation = useRequestInvoiceRevertMutation();
   const [isOpen, setIsOpen] = useState(false);
+  const [scanNoticeOpen, setScanNoticeOpen] = useState(false);
   const { revertsNeedApproval } = useBillingApprovalRules();
+
+  if (hasPermission('finance-billing.create') && status?.lockedByCompletedScan) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <RotateCcw className="h-4 w-4" />
+          {revertsNeedApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        </Button>
+        <ScanCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
 
   if (!hasPermission('finance-billing.create') || !status?.canRequest) return null;
 

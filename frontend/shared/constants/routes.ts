@@ -310,6 +310,10 @@ export const API_ROUTES = {
       /** GET — whether the bill can be edited now, and how far (ADR-193). PUT on byId saves the edit. */
       editStatus: (id: string) => `/api/v1/billing/invoices/${id}/edit-status`,
       procedures: '/api/v1/billing/invoices/procedures',
+      /** GET ?search&categoryId&consultantId&page&pageSize — the Radiology page's billed scans (ADR-210). */
+      radiology: '/api/v1/billing/invoices/radiology',
+      /** POST — marks a billed scan done as its label is printed (ADR-211). */
+      scanComplete: (invoiceId: string, itemId: string) => `/api/v1/billing/invoices/${invoiceId}/items/${itemId}/scan-complete`,
       /** GET ?from&to (ISO instants, to exclusive) — payments taken in the period (ADR-125). */
       collections: '/api/v1/billing/invoices/collections',
       /** GET ?months=6 — revenue per month + this month by billing type (DASH-01). */

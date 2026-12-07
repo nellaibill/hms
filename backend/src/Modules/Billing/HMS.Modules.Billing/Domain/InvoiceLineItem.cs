@@ -101,6 +101,14 @@ internal class InvoiceLineItem : Entity
     /// <see cref="MarkPaid"/> when InvoiceService records a Payment against this line.</summary>
     public PaymentStatus PaymentStatus { get; private set; }
 
+    /// <summary>ADR-211: when the scan room marked this scan done, printing its label — and who
+    /// did. Only ever set on a paid Radiology line, once (see <see cref="CompleteScan"/>); null
+    /// on every other line and until then. Kept on the line itself: the line is the scan, and a
+    /// paid bill's lines can't be changed or removed (ADR-193), so the mark can't end up on
+    /// another scan.</summary>
+    public DateTime? ScanCompletedAt { get; private set; }
+    public Guid? ScanCompletedBy { get; private set; }
+
     /// <summary>(Quantity × UnitPrice) − Discount, clamped at 0 — computed once at creation,
     /// not recomputed on read, so a historical invoice's total can't drift if unit-price
     /// catalogs change later.</summary>
@@ -298,6 +306,16 @@ internal class InvoiceLineItem : Entity
     /// patient's paid bill (ADR-048 in docs/DecisionLog.md). BilledConsultantId deliberately
     /// does NOT get cleared here — see its own doc comment — so per-consultant reporting
     /// still works after payment even though the "currently assigned" field no longer does.</summary>
+    /// <summary>ADR-211: marks this scan done at <paramref name="completedAt"/>. The caller
+    /// (InvoiceService.CompleteScanAsync) has already checked it's a paid Radiology line on a
+    /// live bill that isn't done yet.</summary>
+    public void CompleteScan(DateTime completedAt, Guid? completedBy)
+    {
+        ScanCompletedAt = completedAt;
+        ScanCompletedBy = completedBy;
+        MarkUpdated(completedBy);
+    }
+
     public void MarkPaid(Guid? updatedBy)
     {
         PaymentStatus = PaymentStatus.Paid;

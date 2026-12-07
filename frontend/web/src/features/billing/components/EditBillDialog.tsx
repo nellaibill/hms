@@ -20,6 +20,7 @@ import { issuedTokensText } from '../billTokens';
 import { useInvoiceEditStatusQuery, useUpdateInvoiceMutation } from '../hooks/useInvoiceEdit';
 import type { Billing, BillingItem } from '../types';
 import { PatientPicker } from './PatientPicker';
+import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 /** A bill line as the dialog holds it while it's being edited. */
 interface EditableLine {
@@ -446,13 +447,27 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 
 /** "Edit Bill" on a saved bill (ADR-193) — shown only when the server says it can be edited now
  * (a bill made today, not cancelled, no discount or cancellation waiting) and the user can make
- * bills, the same "finance-billing.create" the server checks. */
+ * bills, the same "finance-billing.create" the server checks. When the only thing in the way is
+ * a completed scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdited?: (updated: Billing) => void }) {
   const { hasPermission } = useAuth();
   const { toast } = useToast();
   const allowed = hasPermission('finance-billing.create') && !billing.isVoided;
   const { data: status } = useInvoiceEditStatusQuery(billing.id, allowed);
   const [isOpen, setIsOpen] = useState(false);
+  const [scanNoticeOpen, setScanNoticeOpen] = useState(false);
+
+  if (allowed && status?.lockedByCompletedScan) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <Pencil className="h-4 w-4" />
+          Edit Bill
+        </Button>
+        <ScanCompletedDialog open={scanNoticeOpen} message={status.reason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
 
   if (!allowed || !status?.canEdit) return null;
 

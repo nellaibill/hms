@@ -29,6 +29,11 @@ internal interface IInvoiceRepository
     /// this returns a plain projection rather than the InvoiceLineItem/Invoice entities.</summary>
     Task<(IReadOnlyList<ProcedureLineItemRow> Items, int TotalCount)> GetProcedureLineItemsPagedAsync(ProcedureListQuery query, CancellationToken cancellationToken);
 
+    /// <summary>The Radiology list's backing query (ADR-210) — one row per BillingType.Radiology
+    /// invoice line, voided bills included (shown as cancelled), latest bill first, paged and
+    /// narrowed per <paramref name="filter"/>.</summary>
+    Task<(IReadOnlyList<RadiologyLineItemRow> Items, int TotalCount)> GetRadiologyLineItemsPagedAsync(RadiologyLineFilter filter, CancellationToken cancellationToken);
+
     /// <summary>Every payment recorded in [<paramref name="fromUtc"/>, <paramref name="toUtc"/>),
     /// oldest first, each with its invoice (Items included) — the Collection Summary (ADR-125).
     /// Payments on voided invoices are left out. Read-only (not tracked).</summary>

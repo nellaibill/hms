@@ -199,6 +199,70 @@ internal class InvoiceRepository : IInvoiceRepository
         return (items, totalCount);
     }
 
+    public async Task<(IReadOnlyList<RadiologyLineItemRow> Items, int TotalCount)> GetRadiologyLineItemsPagedAsync(RadiologyLineFilter filter, CancellationToken cancellationToken)
+    {
+        // Same anonymous-type-first shape as GetProcedureLineItemsPagedAsync, for the same reason.
+        var rows =
+            from item in _dbContext.InvoiceLineItems
+            join invoice in _dbContext.Invoices on item.InvoiceId equals invoice.Id
+            where item.BillingType == BillingType.Radiology
+            select new { item, invoice };
+
+        if (filter.CategoryServiceIds is { } categoryServiceIds)
+        {
+            rows = rows.Where(r => r.item.ServiceId != null && categoryServiceIds.Contains(r.item.ServiceId));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.ConsultantId))
+        {
+            rows = rows.Where(r => r.item.BilledConsultantId == filter.ConsultantId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+        {
+            var term = $"%{filter.SearchTerm.Trim()}%";
+            var serviceIds = filter.SearchServiceIds;
+            var patientIds = filter.SearchPatientIds;
+            rows = rows.Where(r =>
+                EF.Functions.ILike(r.invoice.PatientName, term)
+                || EF.Functions.ILike(r.invoice.PatientUhid, term)
+                || EF.Functions.ILike(r.invoice.InvoiceNumber, term)
+                || (r.item.CustomServiceName != null && EF.Functions.ILike(r.item.CustomServiceName, term))
+                || (r.item.ServiceId != null && serviceIds.Contains(r.item.ServiceId))
+                || patientIds.Contains(r.invoice.PatientId));
+        }
+
+        var totalCount = await rows.CountAsync(cancellationToken);
+
+        var items = await rows
+            .OrderByDescending(r => r.invoice.CreatedAt)
+            .ThenBy(r => r.item.Id)
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize)
+            .Select(r => new RadiologyLineItemRow(
+                r.invoice.Id,
+                r.item.Id,
+                r.invoice.InvoiceNumber,
+                r.invoice.PatientId,
+                r.invoice.PatientName,
+                r.invoice.PatientUhid,
+                r.item.ServiceId,
+                r.item.PackageId,
+                r.item.CustomServiceName,
+                r.item.RateOptionName,
+                r.item.IsBedside,
+                r.item.BilledConsultantId,
+                r.item.DepartmentId,
+                r.invoice.CreatedAt,
+                r.item.PaymentStatus,
+                r.invoice.IsVoided,
+                r.invoice.DiscountStatus,
+                r.item.ScanCompletedAt))
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
         => _dbContext.SaveChangesAsync(cancellationToken);
 
