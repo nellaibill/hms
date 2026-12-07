@@ -37,6 +37,28 @@ _To be documented._
 
 ## Decisions
 
+### ADR-213: "Sign in as" lists the hospital's active roles
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The login page's "Sign in as" was a fixed list of 10 login types (Super Admin, Hospital Administrator, Receptionist, Nurse…), each mapped to an expected role name (`LoginTypes`). It didn't match the hospital's real roles: it offered roles LHS doesn't have, and a role the hospital created itself, such as "OP Staff", matched no option, so its users couldn't sign in at all. The hospital asked that the list show the active roles from Roles Management. Also, the hospital code box should start on `lhs`.
+
+**Decision**
+- **New anonymous `GET /api/v1/auth/sign-in-roles`.** The hospital is named by the `X-Hospital-Code` header, resolved by `TenantResolutionMiddleware` exactly as for login. It returns the active roles' id, name and description, never permissions. Order: the system role (Super Admin) first, then by name, as Roles Management lists them (a role's display order can't be set in the app).
+- **Login sends the chosen role's id** (`LoginRequest.RoleId`). It must be the user's own role; if not, the message names the role to choose: "This account can't sign in as Receptionist. Choose "Doctor / Consultant" under "Sign in as" and try again."
+- **The login type is worked out from the role's name** (`LoginTypes.ForRoleName`), so the `LoginType` claim that Billing, Documents, OPD, Radiology and Settings check is the same as before for the 10 known roles. A role matching none of them signs in as `staff`. Nothing grants `staff` anything extra, so that user gets exactly what their role's permissions allow.
+- **A user whose role is inactive can't sign in** (`IDENTITY.ROLE_INACTIVE`, after a correct password only): "This account's role, X, is inactive. Ask your hospital administrator to make the role active or give the account another role." The list shows only active roles, so such a user had no option to pick. This applies to the older `loginType` requests too.
+- **The older `loginType` field still works** when `roleId` is absent, so scripts, load tests and the mobile app are unaffected. `staff` can't be asked for that way.
+- **Login page.** The roles load for the hospital code as it's typed (400 ms pause). "Sign in as" starts on Super Admin, as before, and the role's description shows below it. An unknown code says "This hospital code isn't recognised." under the list, and Sign in isn't sent without a role.
+- **Hospital code starts on `lhs`** when this browser has never signed in. The last code signed in with still comes first. Only the box's starting text changes.
+- The profile menu shows the user's role name ("OP Staff") rather than a login-type label.
+
+**Consequences**
+- The roles list tells a real hospital code from a wrong one, which login alone never did (ADR-099). Hospital codes aren't secret, and a list of role names shows nothing about users or permissions.
+- Renaming a role changes its login type. A role renamed away from "Super Admin" or "Receptionist" loses those sign-ins' extra rules, as it already did under the old mapping.
+- Users of an inactive role who could sign in before (the old rule didn't check) now can't until the role is made active.
+
 ### ADR-212: A bill with a completed scan can be edited or cancelled only by a Super Admin
 **Date:** 2026-12-07
 **Status:** Accepted

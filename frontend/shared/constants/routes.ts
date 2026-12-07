@@ -9,6 +9,8 @@ function mastersEntity(segment: string) {
 export const API_ROUTES = {
   auth: {
     login: '/api/v1/auth/login',
+    /** The login page's "Sign in as" list — the hospital's active roles (ADR-213). */
+    signInRoles: '/api/v1/auth/sign-in-roles',
     me: '/api/v1/auth/me',
     features: '/api/v1/auth/features',
     changePassword: '/api/v1/auth/change-password',

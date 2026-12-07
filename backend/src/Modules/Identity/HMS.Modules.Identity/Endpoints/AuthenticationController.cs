@@ -45,8 +45,9 @@ public class AuthenticationController : ControllerBase
     /// <response code="200">Login succeeded; the response contains a bearer token.</response>
     /// <response code="400">The request failed validation.</response>
     /// <response code="401">Login was refused: wrong credentials (IDENTITY.INVALID_LOGIN), a locked
-    /// account (IDENTITY.ACCOUNT_LOCKED), a deactivated account (IDENTITY.ACCOUNT_INACTIVE) or a
-    /// "Sign in as" that doesn't match the account's role (IDENTITY.LOGIN_TYPE_MISMATCH).</response>
+    /// account (IDENTITY.ACCOUNT_LOCKED), a deactivated account (IDENTITY.ACCOUNT_INACTIVE), an
+    /// inactive role (IDENTITY.ROLE_INACTIVE) or a "Sign in as" that doesn't match the account's
+    /// role (IDENTITY.LOGIN_TYPE_MISMATCH).</response>
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitingPolicyNames.Login)]
     [HttpPost("login")]
@@ -67,6 +68,19 @@ public class AuthenticationController : ControllerBase
         _logger.LogInformation("POST /api/v1/auth/login succeeded for {Username}", request.Username);
 
         return Ok(new ApiResponse<LoginResponse> { Data = result.Value });
+    }
+
+    /// <summary>The login page's "Sign in as" options (ADR-213): the active roles of the hospital
+    /// named by the X-Hospital-Code header, which TenantResolutionMiddleware resolves for this
+    /// path just as it does for login. Names and descriptions only.</summary>
+    /// <response code="200">The hospital's active roles, Super Admin first.</response>
+    /// <response code="403">The X-Hospital-Code header is missing, or names no active hospital (TENANT.INVALID).</response>
+    [AllowAnonymous]
+    [HttpGet("sign-in-roles")]
+    public async Task<IActionResult> SignInRoles(CancellationToken cancellationToken)
+    {
+        var roles = await _authenticationService.GetSignInRolesAsync(cancellationToken);
+        return Ok(new ApiResponse<IReadOnlyList<SignInRoleResponse>> { Data = roles });
     }
 
     /// <summary>Returns the caller's own identity, as read from the validated JWT — proof
@@ -131,6 +145,7 @@ public class AuthenticationController : ControllerBase
             AuthenticationErrorCodes.InvalidLogin or
                 AuthenticationErrorCodes.AccountLocked or
                 AuthenticationErrorCodes.AccountInactive or
+                AuthenticationErrorCodes.RoleInactive or
                 AuthenticationErrorCodes.LoginTypeMismatch => StatusCodes.Status401Unauthorized,
             AuthenticationErrorCodes.InvalidCurrentPassword => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest,

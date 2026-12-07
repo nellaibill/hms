@@ -63,6 +63,17 @@ internal sealed class RoleRepository : IRoleRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Role>> GetActiveForSignInAsync(
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.Roles
+            .AsNoTracking()
+            .Where(r => r.IsActive)
+            .OrderByDescending(r => r.IsSystemRole)
+            .ThenBy(r => r.Name)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<(IReadOnlyList<Role> Items, int TotalCount)> GetPagedAsync(
         RoleListQuery query,
         CancellationToken cancellationToken)

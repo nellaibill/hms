@@ -21,6 +21,10 @@ internal static class AuthenticationErrorCodes
     /// <summary>Correct password, but "Sign in as" doesn't match the account's role.</summary>
     public const string LoginTypeMismatch = "IDENTITY.LOGIN_TYPE_MISMATCH";
 
+    /// <summary>Correct password, but the account's role is inactive (ADR-213) — "Sign in as"
+    /// lists active roles only, so the user couldn't choose it anyway.</summary>
+    public const string RoleInactive = "IDENTITY.ROLE_INACTIVE";
+
     /// <summary>ChangePasswordAsync's one failure reason — unlike login, revealing this is
     /// safe: the caller is already authenticated, so there's no username-enumeration risk.</summary>
     public const string InvalidCurrentPassword = "IDENTITY.INVALID_CURRENT_PASSWORD";

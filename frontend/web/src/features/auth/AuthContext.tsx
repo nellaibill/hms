@@ -20,7 +20,8 @@ interface StoredSession {
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
-  login: (hospitalCode: string, role: Role, username: string, password: string) => Promise<void>;
+  /** `roleId` is the role chosen under "Sign in as" — one of the hospital's active roles (ADR-213). */
+  login: (hospitalCode: string, roleId: string, username: string, password: string) => Promise<void>;
   logout: () => void;
   /** UI-only hint mirroring the backend's [RequirePermission(key)] checks — hides/disables
    * actions the user's role doesn't have, so they don't fill in a form only to hit a 403. */
@@ -90,8 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(initialSession?.user ?? null);
   const queryClient = useQueryClient();
 
-  const login = async (hospitalCode: string, role: Role, username: string, password: string) => {
-    const response = await authApi.login(hospitalCode, { loginType: role, username, password });
+  const login = async (hospitalCode: string, roleId: string, username: string, password: string) => {
+    const response = await authApi.login(hospitalCode, { roleId, username, password });
     const session: StoredSession = { token: response.token, user: toAuthUser(response) };
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     setAuthToken(session.token);
