@@ -15,13 +15,14 @@ namespace HMS.Modules.Billing.Application;
 /// OP bill revert workflow (ADR-106): billing staff raise a request with a reason, a Super Admin
 /// approves or rejects it, and approval reverts the invoice. Public for the same CS0051 reason
 /// as <see cref="IInvoiceService"/>. Who may decide is checked by the controller (the caller's
-/// login type), not here — this service only knows the actor's id and name.
+/// login type), not here — this service only knows the actor's id and name, and whether they
+/// signed in as a Super Admin: a bill with a completed scan can be cancelled only by one (ADR-212).
 /// </summary>
 public interface IInvoiceRevertService
 {
-    Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken);
+    Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, bool isSuperAdmin, CancellationToken cancellationToken);
 
-    Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, CancellationToken cancellationToken);
+    Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, bool isSuperAdmin, CancellationToken cancellationToken);
 
     Task<PagedResult<InvoiceRevertRequestResponse>> GetPagedAsync(InvoiceRevertRequestListQuery query, CancellationToken cancellationToken);
 
@@ -142,7 +143,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
         return null;
     }
 
-    public async Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, bool isSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _invoiceRepository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -151,19 +152,24 @@ internal class InvoiceRevertService : IInvoiceRevertService
         }
 
         var requests = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
-        var ineligibleReason = requests.Any(r => r.Status == InvoiceRevertRequestStatus.Pending)
+        var ruleReason = requests.Any(r => r.Status == InvoiceRevertRequestStatus.Pending)
             ? "A cancellation request for this bill is already waiting for Super Admin approval."
             : await GetIneligibleReasonAsync(invoice, cancellationToken);
+        // The completed-scan lock (ADR-212) counts only when nothing else stops the request, so
+        // the page can tell "show the scan popup" apart from every older reason (button hidden).
+        var scanReason = ruleReason is null ? CompletedScanLock.CancelReason(invoice, isSuperAdmin) : null;
+        var ineligibleReason = ruleReason ?? scanReason;
 
         return Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse
         {
             CanRequest = ineligibleReason is null,
             IneligibleReason = ineligibleReason,
+            LockedByCompletedScan = scanReason is not null,
             Requests = requests.Select(ToRevertResponse).ToList(),
         });
     }
 
-    public async Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, bool isSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _invoiceRepository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -177,7 +183,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
             return Result<InvoiceRevertRequestResponse>.Failure(BillingErrorCodes.RevertAlreadyPending, "A cancellation request for this bill is already waiting for Super Admin approval.");
         }
 
-        var ineligibleReason = await GetIneligibleReasonAsync(invoice, cancellationToken);
+        var ineligibleReason = await GetIneligibleReasonAsync(invoice, cancellationToken) ?? CompletedScanLock.CancelReason(invoice, isSuperAdmin);
         if (ineligibleReason is not null)
         {
             return Result<InvoiceRevertRequestResponse>.Failure(BillingErrorCodes.RevertNotEligible, ineligibleReason);

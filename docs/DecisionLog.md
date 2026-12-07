@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-212: A bill with a completed scan can be edited or cancelled only by a Super Admin
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Once the scan room completes a scan (ADR-211), the patient has had the service. The hospital asked that the front desk then can't edit or cancel that bill, and gets a popup saying the patient already completed the scan. Super Admin stays exempt, for genuine mistakes such as a scan billed to the wrong patient. Registration and billing must otherwise work exactly as before.
+
+**Decision**
+- **One check, `CompletedScanLock`.** A bill is locked when any of its lines has `scan_completed_at`, and the caller isn't signed in as a Super Admin (the `LoginType` claim, as for approvals). The reason names the IST time the scan was done: "The patient has already completed the scan (07/12/2026 7:21 AM), so this bill can't be edited. Only a Super Admin can edit it now." ("cancelled / cancel" for cancellation.)
+- **Checked last.** Edit Bill's rules (ADR-193) and cancellation's rules (ADR-106) run first, unchanged. The lock applies only to a bill those rules would allow. So an older bill, a cancelled bill, a discounted bill and so on keep their old reason and behaviour.
+- **Where it's enforced (server):**
+  - `GET invoices/{id}/edit-status`, and the edit itself (`PUT invoices/{id}`, 409).
+  - `GET invoices/{id}/revert`, and raising a cancellation request (400 `RevertNotEligible`). That covers the immediate cancel when approvals are switched off (ADR-136).
+  - Approving a pending request is Super Admin only already, so it isn't blocked. A request raised before the scan was done can still be approved.
+  - Void needs no check: a paid bill can't be voided, and only paid scans can be completed.
+- **Popup.** Both status responses gain `lockedByCompletedScan`, true only when the completed scan is the one thing in the way. Then Edit Bill and Request Cancellation / Cancel Bill stay on the bill, and clicking either opens "Scan already completed" with the server's reason. For every other reason the buttons stay hidden, as before.
+- Discounts are unchanged. They only apply to unpaid lines, and a completed scan's line is paid.
+
+**Consequences**
+- The whole bill is locked, including any other lines on it, such as a consultation billed with the scan.
+- Completing a scan refreshes the open bill queries, so the buttons switch to the popup without a reload.
+- No migration: it reads ADR-211's column.
+
 ### ADR-211: Radiology "Complete scan" prints the scan label and marks the scan done, once
 **Date:** 2026-12-07
 **Status:** Accepted

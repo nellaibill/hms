@@ -66,6 +66,11 @@ public record InvoiceRevertStatusResponse
     /// already pending); null when it's true.</summary>
     public string? IneligibleReason { get; init; }
 
+    /// <summary>The only thing stopping a request is a completed scan on the bill (ADR-212):
+    /// the page keeps its Cancel button and shows <see cref="IneligibleReason"/> in a popup
+    /// instead.</summary>
+    public bool LockedByCompletedScan { get; init; }
+
     /// <summary>Every revert request raised on this invoice, newest first.</summary>
     public IReadOnlyList<InvoiceRevertRequestResponse> Requests { get; init; } = [];
 }

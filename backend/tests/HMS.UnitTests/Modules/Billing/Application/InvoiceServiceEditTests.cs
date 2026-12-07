@@ -410,10 +410,86 @@ public class InvoiceServiceEditTests
     {
         var invoice = GivenBill(paid: true);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeTrue();
         result.Value.AmountsLocked.Should().BeTrue();
+        result.Value.LockedByCompletedScan.Should().BeFalse();
+    }
+
+    private static InvoiceLineItemSpec Scan() =>
+        new(BillingType.Radiology, null, "dr-meena", Guid.NewGuid().ToString(), null, 1, 1200m, 0m, false, null);
+
+    /// <summary>A paid bill for a consultation and a scan the scan room has completed (ADR-211).</summary>
+    private Invoice GivenBillWithCompletedScan()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), Scan());
+        invoice.Items.Single(i => i.BillingType == BillingType.Radiology).CompleteScan(_clock.UtcNow.UtcDateTime, null);
+        return invoice;
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_WhenAScanOnTheBillIsCompleted_StopsAReceptionistAndAsksForThePopup()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.LockedByCompletedScan.Should().BeTrue();
+        result.Value.Reason.Should().Contain("already completed the scan").And.Contain("Only a Super Admin can edit it");
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_WhenAScanOnTheBillIsCompleted_StillLetsASuperAdminEdit()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: true, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeTrue();
+        result.Value.LockedByCompletedScan.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAnOlderBillWithACompletedScan_GivesTheOlderReasonWithoutThePopup()
+    {
+        var invoice = GivenBillWithCompletedScan();
+        _clock.UtcNow = _clock.UtcNow.AddDays(1);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.LockedByCompletedScan.Should().BeFalse("the existing rules come first and keep their behaviour");
+        result.Value.Reason.Should().Contain("Only today's bills");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenAScanOnTheBillIsCompleted_RefusesAReceptionist()
+    {
+        var invoice = GivenBillWithCompletedScan();
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }, request.Items[1]] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+        result.Error.Should().Contain("already completed the scan");
+        invoice.Items.First().BilledConsultantId.Should().Be("dr-karthikeyan");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenAScanOnTheBillIsCompleted_LetsASuperAdminChangeTheConsultant()
+    {
+        var invoice = GivenBillWithCompletedScan();
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }, request.Items[1]] };
+        var superAdmin = new BillingActor(Guid.NewGuid(), "superadmin", IsSuperAdmin: true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, superAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
     }
 
     [Fact]
@@ -422,7 +498,7 @@ public class InvoiceServiceEditTests
         var invoice = GivenBill();
         invoice.Void("Billed twice", null);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeFalse();
         result.Value.Reason.Should().Contain("voided");

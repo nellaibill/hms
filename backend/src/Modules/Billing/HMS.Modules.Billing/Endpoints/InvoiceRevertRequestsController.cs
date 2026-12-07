@@ -55,7 +55,7 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetForInvoice(Guid invoiceId, CancellationToken cancellationToken)
     {
-        var result = await _service.GetForInvoiceAsync(invoiceId, cancellationToken);
+        var result = await _service.GetForInvoiceAsync(invoiceId, IsSuperAdmin, cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -78,7 +78,7 @@ public class InvoiceRevertRequestsController : ControllerBase
         var validation = await _createValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
-        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, cancellationToken);
+        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, IsSuperAdmin, cancellationToken);
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, Envelope(result.Value))
             : MapFailure(result.ErrorCode!, result.Error!);

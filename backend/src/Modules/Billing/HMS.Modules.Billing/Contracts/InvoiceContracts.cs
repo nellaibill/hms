@@ -166,6 +166,10 @@ public record InvoiceEditStatusResponse
     /// <summary>Why not, when <see cref="CanEdit"/> is false.</summary>
     public string? Reason { get; init; }
 
+    /// <summary>The only thing stopping the edit is a completed scan on the bill (ADR-212): the
+    /// page keeps its Edit button and shows <see cref="Reason"/> in a popup instead.</summary>
+    public bool LockedByCompletedScan { get; init; }
+
     /// <summary>Something on the bill is paid: only consultants and the patient can change.</summary>
     public bool AmountsLocked { get; init; }
 

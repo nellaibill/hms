@@ -103,6 +103,9 @@ export interface UpdateInvoiceRequest {
 export interface InvoiceEditStatusResponse {
   canEdit: boolean;
   reason?: string | null;
+  /** The only thing stopping the edit is a completed scan on the bill (ADR-212): keep the Edit
+   * button and show `reason` in a popup. */
+  lockedByCompletedScan?: boolean;
   /** Something on the bill is paid: only consultants and the patient can change. */
   amountsLocked: boolean;
   /** Lines whose sample the lab has collected: they can't be changed or removed, and the bill
@@ -383,6 +386,9 @@ export interface InvoiceRevertRequestResponse {
 export interface InvoiceRevertStatusResponse {
   canRequest: boolean;
   ineligibleReason?: string | null;
+  /** The only thing stopping a request is a completed scan on the bill (ADR-212): keep the
+   * Cancel button and show `ineligibleReason` in a popup. */
+  lockedByCompletedScan?: boolean;
   /** Newest first. */
   requests: InvoiceRevertRequestResponse[];
 }

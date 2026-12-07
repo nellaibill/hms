@@ -64,7 +64,7 @@ public class InvoiceRevertServiceTests
     {
         var invoice = GivenInvoice();
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "  Billed the wrong consultant  " }, _actorId, "reception1", CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "  Billed the wrong consultant  " }, _actorId, "reception1", isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Status.Should().Be(InvoiceRevertRequestStatus.Pending);
@@ -83,7 +83,7 @@ public class InvoiceRevertServiceTests
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(new BillingApprovalSettings { RevertsNeedApproval = false });
         var invoice = GivenInvoice();
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Billed the wrong consultant" }, _actorId, "reception1", CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Billed the wrong consultant" }, _actorId, "reception1", isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Status.Should().Be(InvoiceRevertRequestStatus.Approved);
@@ -102,7 +102,7 @@ public class InvoiceRevertServiceTests
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(new BillingApprovalSettings { RevertsNeedApproval = false });
         var invoice = GivenInvoice(VisitType.IP);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong patient" }, _actorId, "reception1", CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong patient" }, _actorId, "reception1", isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
@@ -116,7 +116,7 @@ public class InvoiceRevertServiceTests
         var invoice = Invoice.Create("INV-2026-000101", patientId, patientId, "Test Patient", "NH1", [Spec()], createdBy: null);
         _invoiceRepository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Duplicate bill" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Duplicate bill" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         await _patientVisitService.DidNotReceive().GetByIdAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
@@ -128,7 +128,7 @@ public class InvoiceRevertServiceTests
         // ADR-146: OP Accounts covers OP and Emergency bills, so a casualty bill can be reverted.
         var invoice = GivenInvoice(VisitType.Emergency);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         await _repository.Received().AddAsync(Arg.Any<InvoiceRevertRequest>(), Arg.Any<CancellationToken>());
@@ -142,7 +142,7 @@ public class InvoiceRevertServiceTests
     {
         var invoice = GivenInvoice(visitType);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
@@ -156,7 +156,7 @@ public class InvoiceRevertServiceTests
     {
         var invoice = GivenInvoice(VisitType.OP, true, Spec(), Spec(billingType, 400m));
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
     }
@@ -168,7 +168,7 @@ public class InvoiceRevertServiceTests
         var pending = InvoiceRevertRequest.Create(invoice, "First request", "reception1", null);
         _repository.GetByInvoiceIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([pending]);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Second request" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Second request" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertAlreadyPending);
     }
@@ -179,7 +179,7 @@ public class InvoiceRevertServiceTests
         var invoice = GivenInvoice(paid: false);
         invoice.Void("Entered twice", null);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong bill" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
     }
@@ -190,8 +190,8 @@ public class InvoiceRevertServiceTests
         var invoice = GivenInvoice(paid: false);
         invoice.MarkDiscountPending(null);
 
-        var result = await _sut.GetForInvoiceAsync(invoice.Id, CancellationToken.None);
-        var create = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Patient left" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var create = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Patient left" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanRequest.Should().BeFalse();
         result.Value.IneligibleReason.Should().Contain("discount is still waiting");
@@ -206,7 +206,7 @@ public class InvoiceRevertServiceTests
         invoice.MarkDiscountPending(null);
         invoice.MarkDiscountDecided(InvoiceDiscountRequestStatus.Rejected, null);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Patient left" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Patient left" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
     }
@@ -219,7 +219,7 @@ public class InvoiceRevertServiceTests
         rejected.Reject(Guid.NewGuid(), "superadmin", "Consultation was given");
         _repository.GetByInvoiceIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([rejected]);
 
-        var result = await _sut.GetForInvoiceAsync(invoice.Id, CancellationToken.None);
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanRequest.Should().BeTrue("a rejected request doesn't block a new one");
         result.Value.Requests.Should().ContainSingle().Which.DecisionNotes.Should().Be("Consultation was given");
@@ -317,6 +317,109 @@ public class InvoiceRevertServiceTests
         await _repository.Received(1).GetPagedAsync(Arg.Is<InvoiceRevertRequestListQuery>(q => q.Page == 1 && q.PageSize == 100), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>A paid OP bill for a consultation and a scan the scan room has completed (ADR-211).</summary>
+    private Invoice GivenBillWithCompletedScan()
+    {
+        var invoice = GivenInvoice(items: [Spec(), Spec(BillingType.Radiology, 1200m)]);
+        invoice.Items.Single(i => i.BillingType == BillingType.Radiology).CompleteScan(_clock.UtcNow.UtcDateTime, null);
+        return invoice;
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WhenAScanOnTheBillIsCompleted_StopsAReceptionistAndAsksForThePopup()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeFalse();
+        result.Value.LockedByCompletedScan.Should().BeTrue();
+        result.Value.IneligibleReason.Should().Contain("already completed the scan").And.Contain("Only a Super Admin can cancel it");
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WhenAScanOnTheBillIsCompleted_StillLetsASuperAdminCancel()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: true, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeTrue();
+        result.Value.LockedByCompletedScan.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_OnAnOlderBillWithACompletedScan_GivesTheOlderReasonWithoutThePopup()
+    {
+        var invoice = GivenBillWithCompletedScan();
+        _clock.UtcNow = _clock.UtcNow.AddDays(1);
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeFalse();
+        result.Value.LockedByCompletedScan.Should().BeFalse("the existing rules come first and keep their behaviour");
+        result.Value.IneligibleReason.Should().Contain("on the day the bill was made");
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WithNoCompletedScan_DoesNotAskForThePopup()
+    {
+        var invoice = GivenInvoice(items: [Spec(), Spec(BillingType.Radiology, 1200m)]);
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeTrue();
+        result.Value.LockedByCompletedScan.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenAScanOnTheBillIsCompleted_RefusesAReceptionist()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong consultant" }, _actorId, "reception1", isSuperAdmin: false, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
+        result.Error.Should().Contain("already completed the scan");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<InvoiceRevertRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenAScanIsCompletedAndApprovalIsOff_DoesNotCancelTheBillForAReceptionist()
+    {
+        _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(new BillingApprovalSettings { RevertsNeedApproval = false });
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong consultant" }, _actorId, "reception1", isSuperAdmin: false, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        invoice.IsVoided.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenAScanOnTheBillIsCompleted_LetsASuperAdminRaiseIt()
+    {
+        var invoice = GivenBillWithCompletedScan();
+
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Billed to the wrong patient" }, _actorId, "superadmin", isSuperAdmin: true, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Status.Should().Be(InvoiceRevertRequestStatus.Pending);
+    }
+
+    [Fact]
+    public async Task ApproveAsync_AfterTheScanWasCompleted_StillCancelsTheBill()
+    {
+        var invoice = GivenBillWithCompletedScan();
+        var request = GivenPendingRequest(invoice);
+
+        var result = await _sut.ApproveAsync(request.Id, new ApproveInvoiceRevertRequest { Notes = "Wrong patient" }, _actorId, "superadmin", CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue("approving is Super Admin only, and a Super Admin is exempt (ADR-212)");
+        invoice.IsReverted.Should().BeTrue();
+    }
+
     /// <summary>"Now" for the service — starts at the real time, so an invoice created in a test
     /// counts as made today unless the test moves the clock.</summary>
     private sealed class FakeClock : TimeProvider
@@ -342,7 +445,7 @@ public class InvoiceRevertServiceTests
         var invoice = GivenInvoice();
         _clock.UtcNow = _clock.UtcNow.AddDays(1);
 
-        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong consultant" }, _actorId, null, CancellationToken.None);
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong consultant" }, _actorId, null, isSuperAdmin: false, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
         result.Error.Should().Contain("on the day the bill was made").And.MatchRegex(@"from \d{2}/\d{2}/\d{4}\.$");
@@ -359,7 +462,7 @@ public class InvoiceRevertServiceTests
         var invoice = GivenInvoice();
         _clock.UtcNow = NextHospitalMidnightUtc(invoice.CreatedAt).AddMinutes(minutesFromNextMidnight);
 
-        var result = await _sut.GetForInvoiceAsync(invoice.Id, CancellationToken.None);
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanRequest.Should().Be(canRequest);
     }

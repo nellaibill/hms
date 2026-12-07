@@ -21,7 +21,7 @@ internal partial class InvoiceService
 {
     private const string EditReloadMessage = "This bill was changed meanwhile. Reload it and edit again.";
 
-    public async Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _repository.GetByIdAsync(id, cancellationToken);
         if (invoice is null)
@@ -29,11 +29,16 @@ internal partial class InvoiceService
             return Result<InvoiceEditStatusResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        var reason = await GetEditBlockReasonAsync(invoice, cancellationToken);
+        // The completed-scan lock (ADR-212) counts only when nothing else stops the edit, so the
+        // page can tell "show the scan popup" apart from every older reason (button hidden).
+        var ruleReason = await GetEditBlockReasonAsync(invoice, cancellationToken);
+        var scanReason = ruleReason is null ? CompletedScanLock.EditReason(invoice, isSuperAdmin) : null;
+        var reason = ruleReason ?? scanReason;
         return Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse
         {
             CanEdit = reason is null,
             Reason = reason,
+            LockedByCompletedScan = scanReason is not null,
             AmountsLocked = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid),
             LabStartedLineIds = reason is null ? [.. await LabStartedLinesAsync(invoice, cancellationToken)] : [],
         });
@@ -118,7 +123,7 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        if (await GetEditBlockReasonAsync(invoice, cancellationToken) is { } blocked)
+        if ((await GetEditBlockReasonAsync(invoice, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.IsSuperAdmin)) is { } blocked)
         {
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, blocked);
         }

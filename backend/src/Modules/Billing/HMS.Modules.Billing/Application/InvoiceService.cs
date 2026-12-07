@@ -1,4 +1,3 @@
-using System.Globalization;
 using HMS.Modules.ActivityLog.Application;
 using HMS.Modules.ActivityLog.Contracts;
 using HMS.Modules.Billing.Application.Abstractions;
@@ -65,8 +64,9 @@ public interface IInvoiceService
     /// the bill's lab order follows it.</summary>
     Task<Result<InvoiceResponse>> UpdateAsync(Guid id, UpdateInvoiceRequest request, BillingActor actor, CancellationToken cancellationToken);
 
-    /// <summary>Whether the bill can be edited now, and how far (ADR-193).</summary>
-    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>Whether the bill can be edited now, and how far (ADR-193). A completed scan on
+    /// the bill stops everyone but a Super Admin (ADR-212).</summary>
+    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isSuperAdmin, CancellationToken cancellationToken);
 
     /// <summary>The Procedures List — every BillingType.Procedure invoice line item, paged/
     /// filtered, with PaymentStatus doubling as this line's status column (there's no
@@ -1480,7 +1480,7 @@ internal partial class InvoiceService : IInvoiceService
         {
             return Result<RadiologyListItem>.Failure(
                 BillingErrorCodes.ScanAlreadyCompleted,
-                $"This scan was already marked done at {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(doneAt, DateTimeKind.Utc), HospitalTimeZone.India).ToString("dd/MM/yyyy h:mm tt", CultureInfo.InvariantCulture)}.");
+                $"This scan was already marked done at {CompletedScanLock.FormatIndiaTime(doneAt)}.");
         }
 
         line.CompleteScan(_clock.GetUtcNow().UtcDateTime, actorId);
