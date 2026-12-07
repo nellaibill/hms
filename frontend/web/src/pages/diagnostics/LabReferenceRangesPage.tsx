@@ -109,6 +109,9 @@ const BOUND_LABELS: Record<BoundsPrefix, string> = {
 };
 
 /** What is wrong with a line's numbers, in words — empty when it can be saved. */
+/** The longest printed text (as the server's LabReferenceRangesRequestValidator.MaxTextLength). */
+const PRINTED_TEXT_MAX = 2000;
+
 function draftErrors(draft: RangeDraft): string[] {
   const errors: string[] = [];
   for (const prefix of ['all', 'male', 'female', 'child'] as const) {
@@ -120,7 +123,7 @@ function draftErrors(draft: RangeDraft): string[] {
     else if (lowNumber !== null && highNumber !== null && lowNumber > highNumber) errors.push(`${BOUND_LABELS[prefix]}: low is higher than high.`);
   }
   if (draft.unit.trim().length > 30) errors.push('Unit: 30 characters at most.');
-  if (draft.text.trim().length > 200) errors.push('Printed text: 200 characters at most.');
+  if (draft.text.trim().length > PRINTED_TEXT_MAX) errors.push(`Printed text: ${PRINTED_TEXT_MAX} characters at most.`);
   return errors;
 }
 

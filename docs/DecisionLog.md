@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-217: "laboratory" joins the hospital's enabled modules, so sign-in keeps the lab permissions
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+After ADR-215 was installed and migrated at LHS, Lab Technicians still couldn't edit Reference Ranges. Sign-in drops every permission whose module isn't in the hospital's enabled modules (`platform.tenants.enabled_modules`). Those lists were filled from `ModuleCatalog.All` when each hospital was registered, and ADR-215 added the `laboratory` permission module without adding it to the catalog. So the Lab Technician role held `laboratory.create`/`laboratory.edit`, but every sign-in dropped them, and the lab stayed read-only.
+
+**Decision**
+- **`laboratory` is added to `ModuleCatalog.All`**, so hospitals registered from now on get it by default.
+- **Platform migration `AddLaboratoryEnabledModule`** changes the column default and adds `laboratory` to every existing hospital that has `diagnostics`. `laboratory.*` only opens Laboratory Workflow steps that `diagnostics.*` already opens, so a hospital without Diagnostics doesn't get it. The platform database migrates when the API starts; no Migrate click is needed for this part. Down leaves the hospitals' lists alone.
+- **A unit test now fails if a permission module is missing from the catalog** (and if the catalog names a module with no permissions).
+
+**Consequences**
+- Lab Technicians sign out and sign in again after the update; then the lab and Reference Ranges open for editing.
+- A Platform Admin can still take `laboratory` away from a hospital, which takes the Lab Technicians back to view-only.
+
 ### ADR-216: The Laboratory Workflow shows lab tests only; scans stay on the Radiology page
 **Date:** 2026-12-07
 **Status:** Accepted
@@ -195,7 +211,7 @@ After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted ev
     - A calculation is worked out once its inputs are typed.
     - It can be typed itself when it can't be worked out.
   - **Warnings, not blocks.** A differential count or semen motility that doesn't add up to 100 gets a warning. So does a number line holding words: the old reports print "No spermatozoa seen" on a count line, so words are saved as typed, with no H / L.
-- **Printed text.** A range's printed text, when set, prints in place of "low - high", while the numbers still decide H / L. Lipid lines print the risk categories and flag above the desirable limit. Vitamin D prints its categories and flags outside 30–100.
+- **Printed text.** A range's printed text, when set, prints in place of "low - high", while the numbers still decide H / L. Lipid lines print the risk categories and flag above the desirable limit. Vitamin D prints its categories and flags outside 30–100. Up to 2,000 characters (raised from 200 on 7 Dec; a result's reference range column was widened to match, Laboratory migration `WidenResultReferenceRange`).
 - **Ranges by sex and age are switched off** (`RANGES_BY_SEX_AND_AGE = false`).
   - Built-in ranges that differ by sex print both, as text with no H / L: Hb, RBC, PCV, ESR 1 hr, uric acid, iron, testosterone, prolactin, and ALP with its child range.
   - The Reference Ranges page hides the sex / age column. A by-sex range saved earlier still shows, so it can be cleared.

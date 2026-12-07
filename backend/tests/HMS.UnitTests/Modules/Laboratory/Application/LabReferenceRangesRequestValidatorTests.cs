@@ -85,6 +85,12 @@ public class LabReferenceRangesRequestValidatorTests
     public void Rejects_AnOverlongUnitOrText()
     {
         _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Unit = new string('u', 31) })).IsValid.Should().BeFalse();
-        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Text = new string('t', 201) })).IsValid.Should().BeFalse();
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Text = new string('t', 2001) })).IsValid.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Accepts_APrintedTextOf2000Characters()
+    {
+        _sut.Validate(With(new LabReferenceRangeEntry { Key = "line:sgot", Text = new string('t', 2000) })).IsValid.Should().BeTrue();
     }
 }
