@@ -17,7 +17,8 @@ internal class LabResultParameterConfiguration : IEntityTypeConfiguration<LabRes
         builder.Property(p => p.ParameterName).HasColumnName("parameter_name").HasMaxLength(200).IsRequired();
         builder.Property(p => p.ResultValue).HasColumnName("result_value").HasMaxLength(500).IsRequired();
         builder.Property(p => p.Unit).HasColumnName("unit").HasMaxLength(50);
-        builder.Property(p => p.ReferenceRange).HasColumnName("reference_range").HasMaxLength(200);
+        // Holds a saved range's printed text, up to LabReferenceRangesRequestValidator.MaxTextLength.
+        builder.Property(p => p.ReferenceRange).HasColumnName("reference_range").HasMaxLength(2000);
         builder.Property(p => p.Flag).HasColumnName("flag").HasConversion<string>().HasMaxLength(20);
         builder.Property(p => p.Remarks).HasColumnName("remarks").HasMaxLength(1000);
 

@@ -40,7 +40,8 @@ internal class ResultParameterRequestValidator : AbstractValidator<ResultParamet
         RuleFor(x => x.ParameterName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.ResultValue).NotEmpty().MaximumLength(500);
         RuleFor(x => x.Unit).MaximumLength(50);
-        RuleFor(x => x.ReferenceRange).MaximumLength(200);
+        // A saved range's printed text lands here when results are entered (ADR-208).
+        RuleFor(x => x.ReferenceRange).MaximumLength(LabReferenceRangesRequestValidator.MaxTextLength);
         RuleFor(x => x.Flag).IsInEnum().When(x => x.Flag.HasValue);
         RuleFor(x => x.Remarks).MaximumLength(1000);
     }

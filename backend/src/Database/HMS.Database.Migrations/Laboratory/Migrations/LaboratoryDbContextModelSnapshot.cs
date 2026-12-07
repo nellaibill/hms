@@ -442,8 +442,8 @@ namespace HMS.Database.Migrations.Laboratory.Migrations
                         .HasColumnName("parameter_name");
 
                     b.Property<string>("ReferenceRange")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("reference_range");
 
                     b.Property<string>("Remarks")

@@ -11,6 +11,10 @@ internal partial class LabReferenceRangesRequestValidator : AbstractValidator<La
 {
     public const int MaxEntries = 2000;
 
+    /// <summary>The longest printed text a range may carry. It is copied into each result's
+    /// reference range, which allows the same (LabResultParameter.ReferenceRange).</summary>
+    public const int MaxTextLength = 2000;
+
     public LabReferenceRangesRequestValidator()
     {
         RuleFor(x => x.Entries).NotNull();
@@ -55,7 +59,7 @@ internal class LabReferenceRangeEntryValidator : AbstractValidator<LabReferenceR
             .When(x => !string.IsNullOrWhiteSpace(x.Key))
             .WithMessage("'{PropertyValue}' is not a test line this page knows.");
         RuleFor(x => x.Unit).MaximumLength(30);
-        RuleFor(x => x.Text).MaximumLength(200);
+        RuleFor(x => x.Text).MaximumLength(LabReferenceRangesRequestValidator.MaxTextLength);
 
         RuleFor(x => x.All!).SetValidator(new LabRangeBoundsValidator("Range")).When(x => x.All is not null);
         RuleFor(x => x.Male!).SetValidator(new LabRangeBoundsValidator("Male range")).When(x => x.Male is not null);
