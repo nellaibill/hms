@@ -911,12 +911,10 @@ internal partial class InvoiceService : IInvoiceService
         // the invoice itself always still succeeds; lab/radiology staff have no path to act on
         // an un-raised order today (no manual "create lab order" screen, by design, see
         // HMS.Modules.Laboratory's own doc comments), so this is logged as a warning for
-        // operational visibility rather than silently swallowed. Radiology lines are raised
-        // through this same hook — both service types already live on the shared LabOrder
-        // aggregate (Masters' DiagnosticService/DiagnosticPackage model both via ServiceType),
-        // so one invoice with both a Laboratory and a Radiology line produces a single LabOrder
-        // with mixed items rather than two separate orders.
-        if (invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        // operational visibility rather than silently swallowed. Only Laboratory lines raise
+        // it (ADR-216): radiology scans are worked on the Radiology page straight from the bill
+        // line (ADR-210, ADR-211), so they stay off the Laboratory Workflow.
+        if (invoice.Items.Any(RaisesLabOrder))
         {
             try
             {
@@ -962,18 +960,22 @@ internal partial class InvoiceService : IInvoiceService
         return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber, Tokens = tokens });
     }
 
-    /// <summary>The bill's Laboratory/Radiology lines as lab order lines — what the lab order
-    /// raised from it (CreateAsync) or kept in step with it (UpdateAsync) should hold.</summary>
+    /// <summary>ADR-216: only a Laboratory line goes on the bill's lab order. A Radiology line
+    /// is a scan, done and labelled on the Radiology page from the bill line itself.</summary>
+    private static bool RaisesLabOrder(InvoiceLineItem line) => line.BillingType == BillingType.Laboratory;
+
+    /// <summary>The bill's Laboratory lines as lab order lines — what the lab order raised from
+    /// it (CreateAsync) or kept in step with it (UpdateAsync) should hold.</summary>
     private static List<CreateLabOrderLineRequest> LabOrderLines(Invoice invoice)
         => invoice.Items
-            .Where(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology)
+            .Where(RaisesLabOrder)
             .Select(i =>
             {
                 Guid.TryParse(i.ServiceId, out var serviceId);
                 Guid.TryParse(i.DepartmentId, out var departmentId);
                 // ConsultantId is cleared once the line is paid (and the invoice is paid
                 // in this same request), so fall back to BilledConsultantId — otherwise
-                // every lab/radiology order raised from a paid invoice loses its consultant.
+                // every lab order raised from a paid invoice loses its consultant.
                 Guid.TryParse(i.ConsultantId ?? i.BilledConsultantId, out var consultantId);
 
                 return new CreateLabOrderLineRequest

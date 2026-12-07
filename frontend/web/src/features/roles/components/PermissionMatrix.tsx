@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardDescription, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { ROLE_MODULES } from '../modules';
+import { moduleActions, ROLE_MODULES } from '../modules';
 import { PERMISSION_ACTIONS, PERMISSION_ACTION_LABELS, type ModulePermissions, type PermissionAction } from '../types';
 
 interface PermissionMatrixProps {
@@ -33,17 +33,27 @@ export function PermissionMatrix({ permissions, onChange, readOnly }: Permission
             <tbody className="divide-y divide-border">
               {ROLE_MODULES.map((module) => {
                 const modulePerms = permissions[module.id];
+                const actions = moduleActions(module);
                 return (
                   <tr key={module.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-2.5 font-medium text-foreground">{module.label}</td>
+                    <td className="px-4 py-2.5 font-medium text-foreground">
+                      {module.label}
+                      {module.hint && <p className="mt-0.5 text-xs font-normal text-muted-foreground">{module.hint}</p>}
+                    </td>
                     {PERMISSION_ACTIONS.map((action) => (
                       <td key={action} className="px-4 py-2.5 text-center">
-                        <Switch
-                          checked={modulePerms?.[action] ?? false}
-                          onCheckedChange={(value) => onChange(module.id, action, value)}
-                          disabled={readOnly}
-                          aria-label={`${module.label} — ${PERMISSION_ACTION_LABELS[action]}`}
-                        />
+                        {actions.includes(action) ? (
+                          <Switch
+                            checked={modulePerms?.[action] ?? false}
+                            onCheckedChange={(value) => onChange(module.id, action, value)}
+                            disabled={readOnly}
+                            aria-label={`${module.label} — ${PERMISSION_ACTION_LABELS[action]}`}
+                          />
+                        ) : (
+                          <span className="text-muted-foreground" aria-label={`${module.label} has no ${PERMISSION_ACTION_LABELS[action]}`}>
+                            —
+                          </span>
+                        )}
                       </td>
                     ))}
                   </tr>

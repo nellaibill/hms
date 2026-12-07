@@ -11,6 +11,7 @@ import {
   CHILD_AGE_YEARS,
   RANGES_BY_SEX_AND_AGE,
   RESULT_TEMPLATES,
+  labAccess,
   lineRangeKey,
   normaliseTestName,
   parseResult,
@@ -440,7 +441,7 @@ const TEMPLATE_SECTIONS: Section[] = (() => {
 
 export default function LabReferenceRangesPage() {
   const { hasPermission } = useAuth();
-  const readOnly = !hasPermission('diagnostics.edit');
+  const readOnly = !labAccess(hasPermission).canVerify;
   // Opened from the Laboratory Workflow → back there; from Central Laboratory's card → back there.
   const back = useLabBackLink(CENTRAL_LAB_BACK);
 

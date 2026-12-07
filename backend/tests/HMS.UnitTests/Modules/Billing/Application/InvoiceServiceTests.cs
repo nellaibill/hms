@@ -1332,8 +1332,9 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WithARadiologyLine_RaisesALabOrderTheSameWayALaboratoryLineDoes()
+    public async Task CreateAsync_WithOnlyARadiologyLine_RaisesNoLabOrder()
     {
+        // ADR-216: a scan is worked on the Radiology page from the bill line, not by the lab.
         var serviceId = Guid.NewGuid();
         var request = ValidRequest() with
         {
@@ -1350,8 +1351,8 @@ public class InvoiceServiceTests
         var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        await _labOrderService.Received(1).CreateFromInvoiceAsync(
-            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && r.Lines[0].ServiceId == serviceId),
+        await _labOrderService.DidNotReceive().CreateFromInvoiceAsync(
+            Arg.Any<CreateLabOrderFromInvoiceRequest>(),
             Arg.Any<Guid?>(),
             Arg.Any<CancellationToken>());
     }
@@ -1634,7 +1635,7 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WithBothLaboratoryAndRadiologyLines_RaisesOneLabOrderCoveringBoth()
+    public async Task CreateAsync_WithBothLaboratoryAndRadiologyLines_RaisesALabOrderForTheLaboratoryLineOnly()
     {
         var labServiceId = Guid.NewGuid();
         var radiologyServiceId = Guid.NewGuid();
@@ -1655,7 +1656,7 @@ public class InvoiceServiceTests
 
         result.IsSuccess.Should().BeTrue();
         await _labOrderService.Received(1).CreateFromInvoiceAsync(
-            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 2),
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && r.Lines[0].ServiceId == labServiceId),
             Arg.Any<Guid?>(),
             Arg.Any<CancellationToken>());
     }

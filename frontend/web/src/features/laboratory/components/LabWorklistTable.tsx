@@ -53,6 +53,7 @@ export function LabWorklistTable({ orders, backLabel }: LabWorklistTableProps) {
         <tbody className="divide-y divide-border">
           {orders.map((order) => {
             const orderLink = { to: `/diagnostics/lab/orders/${order.id}`, state: backState };
+            const labTests = order.items.filter(isLabResultItem).length;
             const hasPackage = order.items.some((item) => item.packageId);
             return (
               <tr key={order.id} className="hover:bg-muted/30">
@@ -70,7 +71,7 @@ export function LabWorklistTable({ orders, backLabel }: LabWorklistTableProps) {
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
-                    {order.items.length} test{order.items.length === 1 ? '' : 's'}
+                    {labTests} test{labTests === 1 ? '' : 's'}
                     {hasPackage && (
                       <span title="Includes a package">
                         <PackageSearch className="h-3.5 w-3.5" />

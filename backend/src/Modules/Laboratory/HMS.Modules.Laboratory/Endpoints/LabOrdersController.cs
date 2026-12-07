@@ -12,9 +12,11 @@ namespace HMS.Modules.Laboratory.Endpoints;
 
 /// <summary>
 /// The lab worklist: sample collection through result entry, verification, and report
-/// generation/release. Gated by the existing "diagnostics.*" permissions (seeded once for
-/// Masters' diagnostics-admin screens, reused here rather than adding a new permission
-/// group) — which human role gets which permission is a tenant admin's own Roles
+/// generation/release. Reading is gated by "diagnostics.view". The working steps take either
+/// the "diagnostics.*" create/edit permissions (seeded once for Masters' diagnostics-admin
+/// screens) or the lab's own laboratory.create/edit (ADR-215, <see cref="LabPermissions"/>),
+/// so a lab technician can do all of it without being able to edit tests and prices in
+/// Masters — which human role gets which permission is a tenant admin's own Roles
 /// configuration, not something this controller decides. Also gated by
 /// [RequireFeature("laboratory")] — every other optional module's controller has this
 /// (see e.g. Pharmacy's StockReceiptsController); a tenant that hasn't enabled the
@@ -113,7 +115,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Records sample collection for one item — valid from PendingCollection or RecollectionRequired.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/collect-sample")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -131,7 +133,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Rejects a collected sample — valid only from Collected.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/reject-sample")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -149,7 +151,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Requests a recollection for a rejected sample — valid only from Rejected.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/recollect")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -162,7 +164,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Marks a collected sample as received by the lab — valid only from Collected.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/receive")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -175,7 +177,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Starts processing a received sample — valid from Received or CorrectionRequired.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/start-processing")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -188,7 +190,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Saves (replaces) the full set of result parameters for one item — valid from Processing, ResultEntryInProgress, or CorrectionRequired.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPut("items/{itemId:guid}/result-draft")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -208,7 +210,7 @@ public class LabOrdersController : ControllerBase
     /// this order together; each item is complete once saved, and saving again edits it. All or
     /// nothing — one item that can't take results saves none.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPut("{id:guid}/results")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
@@ -227,7 +229,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Submits the drafted result for verification — valid only from ResultEntryInProgress, requires at least one saved parameter.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.create")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsCreate, LabPermissions.LabCreate)]
     [HttpPost("items/{itemId:guid}/submit-for-verification")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -240,7 +242,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Verifies a submitted result — valid only from PendingVerification. Requires the more sensitive "edit" permission, not "create".</summary>
     [Authorize]
-    [RequirePermission("diagnostics.edit")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsEdit, LabPermissions.LabEdit)]
     [HttpPost("items/{itemId:guid}/verify")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -253,7 +255,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Sends a submitted result back for correction — valid only from PendingVerification. Requires "edit", same as Verify.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.edit")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsEdit, LabPermissions.LabEdit)]
     [HttpPost("items/{itemId:guid}/reject-for-correction")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -271,7 +273,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Generates the order's report — requires every item to be Verified first.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.edit")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsEdit, LabPermissions.LabEdit)]
     [HttpPost("{id:guid}/generate-report")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -284,7 +286,7 @@ public class LabOrdersController : ControllerBase
 
     /// <summary>Releases a generated report — requires GenerateReport to have run first, and can only happen once.</summary>
     [Authorize]
-    [RequirePermission("diagnostics.edit")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsEdit, LabPermissions.LabEdit)]
     [HttpPost("{id:guid}/release-report")]
     [ProducesResponseType(typeof(ApiResponse<LabOrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]

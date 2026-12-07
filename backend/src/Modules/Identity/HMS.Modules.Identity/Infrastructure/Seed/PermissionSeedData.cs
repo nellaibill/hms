@@ -1246,6 +1246,57 @@ internal static class PermissionSeedData
                 IsDeleted = false,
                 DeletedAt = (DateTime?)null,
                 DeletedBy = (Guid?)null
+            },
+            // ADR-215: the Laboratory Workflow's own create/edit, so a lab technician can enter
+            // results, verify, report and set reference ranges without diagnostics.create/edit,
+            // which also edit lab and radiology tests, packages and prices in Masters.
+            new
+            {
+                Id = Guid.Parse("27f071d7-97ea-4772-b491-76ff6b4d009f"),
+                Module = "laboratory",
+                Action = "create",
+                Key = "laboratory.create",
+                Label = "Create",
+                DisplayOrder = 13,
+                IsActive = true,
+                CreatedAt = new DateTime(
+                    2026,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    DateTimeKind.Utc),
+                CreatedBy = (Guid?)null,
+                UpdatedAt = (DateTime?)null,
+                UpdatedBy = (Guid?)null,
+                IsDeleted = false,
+                DeletedAt = (DateTime?)null,
+                DeletedBy = (Guid?)null
+            },
+            new
+            {
+                Id = Guid.Parse("ce76989d-1a4b-463b-bd4e-46b54a246b65"),
+                Module = "laboratory",
+                Action = "edit",
+                Key = "laboratory.edit",
+                Label = "Edit",
+                DisplayOrder = 13,
+                IsActive = true,
+                CreatedAt = new DateTime(
+                    2026,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    DateTimeKind.Utc),
+                CreatedBy = (Guid?)null,
+                UpdatedAt = (DateTime?)null,
+                UpdatedBy = (Guid?)null,
+                IsDeleted = false,
+                DeletedAt = (DateTime?)null,
+                DeletedBy = (Guid?)null
             }
         };
     }

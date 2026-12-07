@@ -31,7 +31,7 @@ public interface ILabOrderService
     /// <summary>
     /// ADR-193: brings an invoice's lab order in line with the bill after it was edited.
     /// <paramref name="request"/> carries the bill as it is now — its patient and visit, and
-    /// every Laboratory/Radiology line still on it. Tests for lines no longer there, or changed
+    /// every Laboratory line still on it. Tests for lines no longer there, or changed
     /// to another test, come off the order; lines new to it get their tests added; a line whose
     /// consultant changed passes that on. The order moves with the bill to another patient. An
     /// order left with no tests is deleted, and a bill with no order yet gets one (as
@@ -134,7 +134,7 @@ internal class LabOrderService : ILabOrderService
         {
             return Result<LabOrderResponse>.Failure(
                 LaboratoryErrorCodes.EmptyOrder,
-                "No laboratory or radiology items could be resolved from the supplied invoice lines.");
+                "No laboratory tests could be resolved from the supplied invoice lines.");
         }
 
         var labOrderNumber = await _numberGenerator.NextLabOrderNumberAsync(cancellationToken);
@@ -157,11 +157,11 @@ internal class LabOrderService : ILabOrderService
     }
 
     /// <summary>
-    /// The tests for invoice lines: a package line expands into one test per Laboratory/Radiology
-    /// service in it, a service line is that one test. A package that can't be found, or a
-    /// package member that can't, is skipped with a warning; a service line that isn't a
-    /// laboratory or radiology service fails. Shared by CreateFromInvoiceAsync and
-    /// SyncFromInvoiceAsync.
+    /// The tests for invoice lines: a package line expands into one test per Laboratory service
+    /// in it, a service line is that one test. A package that can't be found, or a package
+    /// member that can't, is skipped with a warning. A radiology service is skipped (ADR-216:
+    /// scans are worked on the Radiology page, not here); any other service line fails. Shared
+    /// by CreateFromInvoiceAsync and SyncFromInvoiceAsync.
     /// </summary>
     private async Task<Result<List<LabOrderItemSpec>>> ResolveInvoiceLineSpecsAsync(IEnumerable<CreateLabOrderLineRequest> lines, CancellationToken cancellationToken)
     {
@@ -181,9 +181,7 @@ internal class LabOrderService : ILabOrderService
                 }
 
                 // A package could in theory mix service types (e.g. a lab test bundled with a
-                // procedure) — only the Laboratory/Radiology-typed members are expanded into
-                // LabOrderItems (Billing's InvoiceService now raises this hook for both
-                // BillingType.Laboratory and BillingType.Radiology invoice lines).
+                // scan or a procedure) — only the Laboratory-typed members become tests (ADR-216).
                 foreach (var packageItem in packageResult.Value!.Items)
                 {
                     var serviceResult = await _diagnosticServiceService.GetByIdAsync(packageItem.ServiceId, cancellationToken);
@@ -195,7 +193,7 @@ internal class LabOrderService : ILabOrderService
                         continue;
                     }
 
-                    if (serviceResult.Value!.ServiceType is not (DiagnosticTestServiceType.Laboratory or DiagnosticTestServiceType.Radiology))
+                    if (serviceResult.Value!.ServiceType != DiagnosticTestServiceType.Laboratory)
                     {
                         continue;
                     }
@@ -213,11 +211,16 @@ internal class LabOrderService : ILabOrderService
             else if (line.ServiceId is { } serviceId)
             {
                 var serviceResult = await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken);
-                if (!serviceResult.IsSuccess || serviceResult.Value!.ServiceType is not (DiagnosticTestServiceType.Laboratory or DiagnosticTestServiceType.Radiology))
+                if (serviceResult is { IsSuccess: true, Value.ServiceType: DiagnosticTestServiceType.Radiology })
+                {
+                    continue;
+                }
+
+                if (!serviceResult.IsSuccess || serviceResult.Value!.ServiceType != DiagnosticTestServiceType.Laboratory)
                 {
                     return Result<List<LabOrderItemSpec>>.Failure(
                         LaboratoryErrorCodes.InvalidServiceOrPackage,
-                        $"Service '{serviceId}' could not be resolved as a laboratory or radiology service.");
+                        $"Service '{serviceId}' could not be resolved as a laboratory service.");
                 }
 
                 itemSpecs.Add(new LabOrderItemSpec(

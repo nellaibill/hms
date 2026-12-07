@@ -15,6 +15,11 @@ export type ModulePermissions = Record<PermissionAction, boolean>;
 export interface RoleModule {
   id: string;
   label: string;
+  /** The actions this module has in the permission catalog; every one of PERMISSION_ACTIONS
+   * when not set. The matrix shows a dash for the others. */
+  actions?: readonly PermissionAction[];
+  /** A short line under the label: what the module's switches unlock. */
+  hint?: string;
 }
 
 export interface Role {
@@ -44,16 +49,4 @@ export interface RoleListQuery {
   sort?: string;
   search?: string;
   status?: RoleStatus;
-}
-
-export function countGrantedPermissions(permissions: Record<string, ModulePermissions>): { granted: number; total: number } {
-  let granted = 0;
-  let total = 0;
-  for (const modulePerms of Object.values(permissions)) {
-    for (const action of PERMISSION_ACTIONS) {
-      total += 1;
-      if (modulePerms[action]) granted += 1;
-    }
-  }
-  return { granted, total };
 }

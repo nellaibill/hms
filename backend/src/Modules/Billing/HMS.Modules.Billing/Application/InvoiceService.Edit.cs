@@ -97,7 +97,7 @@ internal partial class InvoiceService
     /// started test off its order, see ILabOrderService.SyncFromInvoiceAsync).</summary>
     private async Task<IReadOnlyCollection<Guid>> LabStartedLinesAsync(Invoice invoice, CancellationToken cancellationToken)
     {
-        if (!invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        if (!invoice.Items.Any(RaisesLabOrder))
         {
             return [];
         }
@@ -192,7 +192,7 @@ internal partial class InvoiceService
         }
 
         var before = invoice.ToResponse();
-        var hadLabLines = invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology);
+        var hadLabLines = invoice.Items.Any(RaisesLabOrder);
         var consultantsBefore = invoice.Items
             .Where(i => i.BillingType == BillingType.Consultation)
             .ToDictionary(i => i.Id, i => i.BilledConsultantId ?? i.ConsultantId);
@@ -244,7 +244,7 @@ internal partial class InvoiceService
         // left keeps any it was given.
         var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        if (hadLabLines || invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        if (hadLabLines || invoice.Items.Any(RaisesLabOrder))
         {
             await SyncLabOrderAsync(invoice, actorId, cancellationToken);
         }
@@ -349,8 +349,8 @@ internal partial class InvoiceService
     /// A bill with nothing paid: its lines are checked and priced exactly as a new bill's
     /// (CreateAsync). A saved line that comes back changed is rewritten and costed again from
     /// today's Masters; one that comes back as it was keeps its cost. New lines are added first
-    /// and missing ones removed last, so the bill always has a line. A Laboratory/Radiology line
-    /// the lab has started on can't be changed or removed — its consultant still can.
+    /// and missing ones removed last, so the bill always has a line. A Laboratory line the lab
+    /// has started on can't be changed or removed — its consultant still can.
     /// </summary>
     private async Task<Result> ApplyUnpaidBillEditAsync(
         Invoice invoice,

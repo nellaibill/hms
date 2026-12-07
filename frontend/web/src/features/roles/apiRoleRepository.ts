@@ -6,8 +6,8 @@ import type {
   UpdateRoleRequest as UpdateRoleRequestDto,
 } from '@hms/shared';
 import { rolesApi } from '@/services/apiClient';
-import { buildEmptyPermissions, ROLE_MODULES } from './modules';
-import { PERMISSION_ACTIONS, type ModulePermissions, type Role, type RoleFormValues, type RoleListQuery } from './types';
+import { buildEmptyPermissions, moduleActions, ROLE_MODULES } from './modules';
+import type { ModulePermissions, Role, RoleFormValues, RoleListQuery } from './types';
 
 export interface PagedRoles {
   items: Role[];
@@ -19,7 +19,7 @@ export interface PagedRoles {
  *
  * The backend only returns granted permission keys (e.g. "patient-management.view"), not
  * the full module x action grid the UI works with — fromDto() reconstructs the dense
- * matrix by combining those keys with the same ROLE_MODULES/PERMISSION_ACTIONS list the
+ * matrix by combining those keys with the same ROLE_MODULES/moduleActions list the
  * matrix UI already renders from.
  */
 
@@ -28,7 +28,7 @@ function fromDto(dto: RoleResponseDto): Role {
   const permissions: Record<string, ModulePermissions> = buildEmptyPermissions();
 
   for (const module of ROLE_MODULES) {
-    for (const action of PERMISSION_ACTIONS) {
+    for (const action of moduleActions(module)) {
       permissions[module.id][action] = granted.has(`${module.id}.${action}`);
     }
   }
@@ -50,7 +50,7 @@ function toPermissionKeys(permissions: Record<string, ModulePermissions>): strin
   for (const module of ROLE_MODULES) {
     const modulePerms = permissions[module.id];
     if (!modulePerms) continue;
-    for (const action of PERMISSION_ACTIONS) {
+    for (const action of moduleActions(module)) {
       if (modulePerms[action]) {
         keys.push(`${module.id}.${action}`);
       }
