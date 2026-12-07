@@ -4,6 +4,7 @@ import type {
   LabDashboardSummaryResponse,
   LabReferenceRangesRequest,
   LabReferenceRangesResponse,
+  LabOrderBillResponse,
   LabOrderListQuery,
   LabOrderResponse,
   RejectForCorrectionRequest,
@@ -42,6 +43,8 @@ export class LaboratoryApi {
         source: query.source,
         departmentId: query.departmentId,
         consultantId: query.consultantId,
+        paymentStatus: query.paymentStatus,
+        resultsEntered: query.resultsEntered,
       },
     });
 
@@ -58,6 +61,12 @@ export class LaboratoryApi {
 
   async getOrderById(id: string): Promise<LabOrderResponse> {
     const response = await this.client.get<LabOrderResponse>(API_ROUTES.laboratory.orders.byId(id));
+    return response.data;
+  }
+
+  /** ADR-219: the order's bill as the lab sees it — its lab tests, amounts and payment. */
+  async getOrderBill(id: string): Promise<LabOrderBillResponse> {
+    const response = await this.client.get<LabOrderBillResponse>(API_ROUTES.laboratory.orders.bill(id));
     return response.data;
   }
 

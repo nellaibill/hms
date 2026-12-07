@@ -25,6 +25,7 @@ public class LabOrderServiceSaveOrderResultsTests
             Substitute.For<ILabOrderNumberGenerator>(),
             Substitute.For<IDiagnosticServiceService>(),
             Substitute.For<IDiagnosticPackageService>(),
+            Substitute.For<ILabBillLookup>(),
             Substitute.For<ILogger<LabOrderService>>());
     }
 

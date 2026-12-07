@@ -56,7 +56,12 @@ public interface ILabOrderService
 
     Task<Result<LabOrderResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The lab list's page, each order with its bill's payment status (ADR-219).</summary>
     Task<PagedResult<LabOrderResponse>> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>ADR-219: the order's bill as the lab sees it (see <see cref="ILabBillLookup"/>).
+    /// Fails with BillNotFound for an order with no bill.</summary>
+    Task<Result<LabOrderBillResponse>> GetBillAsync(Guid orderId, CancellationToken cancellationToken);
 
     Task<Result<IReadOnlyList<LabOrderResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 
@@ -98,6 +103,7 @@ internal class LabOrderService : ILabOrderService
     private readonly ILabOrderNumberGenerator _numberGenerator;
     private readonly IDiagnosticServiceService _diagnosticServiceService;
     private readonly IDiagnosticPackageService _diagnosticPackageService;
+    private readonly ILabBillLookup _billLookup;
     private readonly ILogger<LabOrderService> _logger;
 
     public LabOrderService(
@@ -105,12 +111,14 @@ internal class LabOrderService : ILabOrderService
         ILabOrderNumberGenerator numberGenerator,
         IDiagnosticServiceService diagnosticServiceService,
         IDiagnosticPackageService diagnosticPackageService,
+        ILabBillLookup billLookup,
         ILogger<LabOrderService> logger)
     {
         _repository = repository;
         _numberGenerator = numberGenerator;
         _diagnosticServiceService = diagnosticServiceService;
         _diagnosticPackageService = diagnosticPackageService;
+        _billLookup = billLookup;
         _logger = logger;
     }
 
@@ -445,8 +453,45 @@ internal class LabOrderService : ILabOrderService
 
     public async Task<PagedResult<LabOrderResponse>> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken)
     {
-        var (items, totalCount) = await _repository.GetPagedAsync(query, cancellationToken);
-        return new PagedResult<LabOrderResponse>(await ToOrderResponsesAsync(items, cancellationToken), query.Page, query.PageSize, totalCount);
+        // ADR-219: Billing knows which bills are paid, so a payment filter first takes the bills of
+        // every order the other filters match and keeps those with the status asked for.
+        IReadOnlyCollection<Guid>? invoiceIds = null;
+        if (query.PaymentStatus is { } wanted)
+        {
+            var candidates = await _repository.GetInvoiceIdsAsync(query, cancellationToken);
+            var statuses = candidates.Count == 0
+                ? new Dictionary<Guid, LabPaymentStatus>()
+                : await _billLookup.GetPaymentStatusesAsync(candidates, cancellationToken);
+            invoiceIds = statuses.Where(entry => entry.Value == wanted).Select(entry => entry.Key).ToList();
+        }
+
+        var (items, totalCount) = await _repository.GetPagedAsync(query, invoiceIds, cancellationToken);
+        var responses = await ToOrderResponsesAsync(items, cancellationToken);
+
+        var pageInvoiceIds = items.Where(o => o.InvoiceId.HasValue).Select(o => o.InvoiceId!.Value).Distinct().ToList();
+        if (pageInvoiceIds.Count > 0)
+        {
+            var paymentStatuses = await _billLookup.GetPaymentStatusesAsync(pageInvoiceIds, cancellationToken);
+            responses = responses
+                .Select(r => r.InvoiceId is { } invoiceId && paymentStatuses.TryGetValue(invoiceId, out var status) ? r with { PaymentStatus = status } : r)
+                .ToList();
+        }
+
+        return new PagedResult<LabOrderResponse>(responses, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<Result<LabOrderBillResponse>> GetBillAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByIdAsync(orderId, cancellationToken);
+        if (order is null)
+        {
+            return Result<LabOrderBillResponse>.Failure(LaboratoryErrorCodes.OrderNotFound, $"Lab order '{orderId}' was not found.");
+        }
+
+        var bill = order.InvoiceId is { } invoiceId ? await _billLookup.GetBillAsync(invoiceId, cancellationToken) : null;
+        return bill is null
+            ? Result<LabOrderBillResponse>.Failure(LaboratoryErrorCodes.BillNotFound, $"Lab order '{order.LabOrderNumber}' has no bill.")
+            : Result<LabOrderBillResponse>.Success(bill);
     }
 
     public async Task<Result<IReadOnlyList<LabOrderResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)

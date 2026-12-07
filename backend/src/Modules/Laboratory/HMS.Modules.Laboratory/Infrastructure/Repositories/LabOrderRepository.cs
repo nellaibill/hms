@@ -27,9 +27,38 @@ internal class LabOrderRepository : ILabOrderRepository
     public Task<LabOrder?> GetByItemIdAsync(Guid itemId, CancellationToken cancellationToken)
         => FullGraph().FirstOrDefaultAsync(o => o.Items.Any(i => i.Id == itemId), cancellationToken);
 
-    public async Task<(IReadOnlyList<LabOrder> Items, int TotalCount)> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<LabOrder> Items, int TotalCount)> GetPagedAsync(
+        LabOrderListQuery query, IReadOnlyCollection<Guid>? invoiceIds, CancellationToken cancellationToken)
     {
-        var orders = FullGraph();
+        var orders = Filtered(FullGraph(), query);
+
+        if (invoiceIds is not null)
+        {
+            orders = orders.Where(o => o.InvoiceId.HasValue && invoiceIds.Contains(o.InvoiceId.Value));
+        }
+
+        orders = ApplySort(orders, query.Sort);
+
+        var totalCount = await orders.CountAsync(cancellationToken);
+
+        var items = await orders
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetInvoiceIdsAsync(LabOrderListQuery query, CancellationToken cancellationToken)
+        => await Filtered(_dbContext.LabOrders.AsNoTracking(), query)
+            .Where(o => o.InvoiceId.HasValue)
+            .Select(o => o.InvoiceId!.Value)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+    /// <summary>The list's filters, all but paging, sorting and payment (which Billing knows).</summary>
+    private static IQueryable<LabOrder> Filtered(IQueryable<LabOrder> orders, LabOrderListQuery query)
+    {
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -79,16 +108,17 @@ internal class LabOrderRepository : ILabOrderRepository
             orders = orders.Where(o => o.Items.Any(i => i.ConsultantId == consultantId));
         }
 
-        orders = ApplySort(orders, query.Sort);
+        // ADR-219: "entered" as the list's Results column counts it, every test with a result.
+        if (query.ResultsEntered == true)
+        {
+            orders = orders.Where(o => o.Items.Any() && o.Items.All(i => i.Parameters.Any()));
+        }
+        else if (query.ResultsEntered == false)
+        {
+            orders = orders.Where(o => !o.Items.Any() || o.Items.Any(i => !i.Parameters.Any()));
+        }
 
-        var totalCount = await orders.CountAsync(cancellationToken);
-
-        var items = await orders
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync(cancellationToken);
-
-        return (items, totalCount);
+        return orders;
     }
 
     public async Task<IReadOnlyList<LabOrder>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)

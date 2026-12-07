@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-context';
 import { ActivityDetailsDrawer } from '../../features/activityLog/components/ActivityDetailsDrawer';
 import { ActivityLogFilters } from '../../features/activityLog/components/ActivityLogFilters';
-import { ActivityLogPagination } from '../../features/activityLog/components/ActivityLogPagination';
+import { NumberedPagination } from '@/components/NumberedPagination';
 import { ActivityLogTable } from '../../features/activityLog/components/ActivityLogTable';
 import {
   actionLabel,
@@ -168,7 +168,7 @@ export default function ActivityLogPage() {
               {!isPending && !isError && data && data.items.length > 0 && (
                 <>
                   <ActivityLogTable entries={data.items} userName={userName} onView={setSelected} selectedId={selected?.id ?? null} />
-                  <ActivityLogPagination meta={data.meta} onPageChange={setPage} />
+                  <NumberedPagination meta={data.meta} onPageChange={setPage} />
                 </>
               )}
             </CardContent>

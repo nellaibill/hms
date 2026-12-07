@@ -18,12 +18,13 @@ public class LabOrderServiceTests
     private readonly ILabOrderNumberGenerator _numberGenerator = Substitute.For<ILabOrderNumberGenerator>();
     private readonly IDiagnosticServiceService _diagnosticServiceService = Substitute.For<IDiagnosticServiceService>();
     private readonly IDiagnosticPackageService _diagnosticPackageService = Substitute.For<IDiagnosticPackageService>();
+    private readonly ILabBillLookup _billLookup = Substitute.For<ILabBillLookup>();
     private readonly ILogger<LabOrderService> _logger = Substitute.For<ILogger<LabOrderService>>();
     private readonly LabOrderService _sut;
 
     public LabOrderServiceTests()
     {
-        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, _logger);
+        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, _billLookup, _logger);
         _numberGenerator.NextLabOrderNumberAsync(Arg.Any<CancellationToken>()).Returns("LAB-2026-000001");
     }
 

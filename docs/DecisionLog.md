@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-219: The Laboratory Workflow page is the lab's list, with payment status and the bill's lab tests
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The Laboratory Workflow page showed the ten latest lab orders ("Recent Activity") and sent the lab to a separate Full Worklist for anything older. The lab asked for one list instead: filtered by date range, consultant and a search, 25 rows a page with numbered pages, the Result Entry button first, a Payment column, and a View Details page that shows which lab tests the patient paid for on which bill. The bill itself stays behind Billing's `finance-billing.view`, which lab staff don't have.
+
+**Decision**
+- **The Laboratory Workflow page is the list.** Filters: search (lab no., patient name, UHID), consultant, payment, results (to enter / all entered), and From/To dates (yesterday to today by default), plus status and priority in the full workflow. 25 orders a page with numbered pages (the Activity Log's pager, now shared as `NumberedPagination`). The filters live in the address, so Back from an order returns to the same list. `/diagnostics/lab/worklist` now opens this page.
+- **Columns:** Result Entry, Lab No., Patient, Consultant, Tests, Source, Payment, Results, Created, View Details. Priority shows in the full workflow only (every order is Routine in the result-entry-only flow).
+- **Payment comes from Billing through the lab's own interface.** Laboratory defines `ILabBillLookup`; Billing, which already references Laboratory, implements it (`LabBillLookup`). A bill's lab payment status comes from its Laboratory lines: Paid (all), Part paid (some), Not Paid (none), On hold (a discount waiting for approval), Bill cancelled (voided or reverted). These are the Radiology list's words, plus Part paid. An IPD ward order has no bill and shows a dash.
+- **The payment filter** takes the bills of every order the other filters match, asks Billing which have the status, and lists those orders.
+- **View Details opens the order's Overview** (`?tab=overview`). Its Bill section shows the bill number, date and payment, and each lab test on the bill with its consultant, quantity, amount and whether it is paid, plus the lab total, paid and amount to pay. This is read through `GET /api/v1/laboratory/orders/{id}/bill`, opened by `diagnostics.view`. The View Invoice link shows only with `finance-billing.view`.
+
+**Consequences**
+- Lab staff see what each patient paid for without the Billing permission; they still can't open or change the bill.
+- No database change. The API must be updated for the Payment column, the filters and the Bill section.
+- The payment filter reads every matching bill. That is fine for a day or a week; over many months it is slower.
+
 ### ADR-217: "laboratory" joins the hospital's enabled modules, so sign-in keeps the lab permissions
 **Date:** 2026-12-07
 **Status:** Accepted

@@ -103,3 +103,16 @@ public enum LabOrderItemEventType
     /// <summary>A Verified item's results replaced through result entry (ADR-207).</summary>
     ResultsEdited,
 }
+
+/// <summary>Where a lab order's bill stands for the lab (ADR-219), worked out by Billing from the
+/// bill's Laboratory lines (<see cref="ILabBillLookup"/>): every one paid, some, none, held for a
+/// discount approval (it can't take a payment until a Super Admin decides), or cancelled. Null
+/// on an order with no bill (an IPD ward order, settled on the final bill).</summary>
+public enum LabPaymentStatus
+{
+    NotPaid,
+    PartlyPaid,
+    Paid,
+    OnHold,
+    Cancelled,
+}
