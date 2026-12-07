@@ -79,6 +79,16 @@ function outOfRangeArrow(parameter: LabResultParameter): string | null {
   return '';
 }
 
+/** ADR-221: every section's table shares these column widths (a fixed table layout), so Result,
+ * Unit and Reference Range start at the same place down the whole report and the table uses the
+ * page's full width, instead of each section sizing its columns to its own values. */
+const REPORT_COLUMNS = [
+  { key: 'parameter', width: '34%' },
+  { key: 'result', width: '18%' },
+  { key: 'unit', width: '14%' },
+  { key: 'range', width: '34%' },
+] as const;
+
 /** The patient and order details as two label : value columns, like the lab's own reports. */
 function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplateProps, 'order' | 'patient'> & { entryOnly: boolean }) {
   const ageSex =
@@ -184,7 +194,12 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
             {section.parameters.length === 0 ? (
               <p className="text-sm text-gray-600">No result parameters recorded.</p>
             ) : (
-              <table className="w-full border-collapse text-sm">
+              <table className="w-full table-fixed border-collapse text-sm">
+                <colgroup>
+                  {REPORT_COLUMNS.map((column) => (
+                    <col key={column.key} style={{ width: column.width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr className="border-b-2 border-black">
                     <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
@@ -198,13 +213,13 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                     const arrow = outOfRangeArrow(parameter);
                     return (
                       <tr key={parameter.id} className="border-b border-gray-300">
-                        <td className="py-1.5 pr-2">{parameter.parameterName}</td>
-                        <td className={arrow === null ? 'py-1.5 pr-2' : 'py-1.5 pr-2 font-bold'}>
+                        <td className="break-words py-1.5 pr-2">{parameter.parameterName}</td>
+                        <td className={arrow === null ? 'break-words py-1.5 pr-2' : 'break-words py-1.5 pr-2 font-bold'}>
                           {parameter.resultValue}
                           {arrow && <span className="ml-1">{arrow}</span>}
                         </td>
-                        <td className="py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                        <td className="py-1.5 text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                        <td className="break-words py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
+                        <td className="break-words py-1.5 text-gray-600">{parameter.referenceRange ?? '—'}</td>
                       </tr>
                     );
                   })}

@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-221: The lab report's columns line up across every section
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Each section of the lab report (Haematology, Blood Sugar, Renal Function Test…) is its own table, and each sized its columns to its own values. Result, Unit and Reference Range started at a different place in every section, and the columns stopped well short of the right edge, leaving empty space. The lab asked for the columns to line up.
+
+**Decision**
+- Every section's table uses a fixed layout with the same column widths: Parameter 34%, Result 18%, Unit 14%, Reference Range 34% of the page width.
+- A long parameter name, unit or range wraps inside its column instead of widening it.
+
+**Consequences**
+- Result, Unit and Reference Range start at the same place down the whole report, and the table spans the full width.
+- Print only; no API or database change.
+
 ### ADR-220: The first lab test's Consultant has an "Apply this consultant to all lab tests" link
 **Date:** 2026-12-07
 **Status:** Accepted
