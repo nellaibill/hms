@@ -256,7 +256,8 @@ internal class InvoiceRepository : IInvoiceRepository
                 r.invoice.CreatedAt,
                 r.item.PaymentStatus,
                 r.invoice.IsVoided,
-                r.invoice.DiscountStatus))
+                r.invoice.DiscountStatus,
+                r.item.ScanCompletedAt))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

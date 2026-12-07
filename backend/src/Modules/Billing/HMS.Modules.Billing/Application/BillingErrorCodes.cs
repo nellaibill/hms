@@ -37,4 +37,7 @@ internal static class BillingErrorCodes
     public const string EditNotAllowed = "BILLING.EDIT_NOT_ALLOWED";
     public const string PaidAmountsLocked = "BILLING.PAID_AMOUNTS_LOCKED";
     public const string LabAlreadyStarted = "BILLING.LAB_ALREADY_STARTED";
+    public const string NotAScan = "BILLING.NOT_A_SCAN";
+    public const string ScanNotPaid = "BILLING.SCAN_NOT_PAID";
+    public const string ScanAlreadyCompleted = "BILLING.SCAN_ALREADY_COMPLETED";
 }

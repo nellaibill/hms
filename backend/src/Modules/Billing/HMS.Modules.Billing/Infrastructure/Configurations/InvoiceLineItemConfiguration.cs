@@ -36,6 +36,8 @@ internal class InvoiceLineItemConfiguration : IEntityTypeConfiguration<InvoiceLi
         builder.Property(li => li.DiscountApprovedBy).HasColumnName("discount_approved_by").HasMaxLength(150);
         builder.Property(li => li.PaymentStatus).HasColumnName("payment_status").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(li => li.Total).HasColumnName("total").HasColumnType("numeric(12,2)").IsRequired();
+        builder.Property(li => li.ScanCompletedAt).HasColumnName("scan_completed_at");
+        builder.Property(li => li.ScanCompletedBy).HasColumnName("scan_completed_by");
 
         builder.Property(li => li.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(li => li.CreatedBy).HasColumnName("created_by");

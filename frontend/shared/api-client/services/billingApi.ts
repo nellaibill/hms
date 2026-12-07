@@ -299,6 +299,14 @@ export class BillingApi {
     };
   }
 
+  /** ADR-211: marks one billed scan done (the scan room's "Complete scan", as its label is
+   * printed). Refused (409) when the scan isn't paid, its bill was cancelled, or it's already
+   * done. Returns the scan as the Radiology list shows it, with its completion time. */
+  async completeScan(invoiceId: string, itemId: string): Promise<RadiologyListItem> {
+    const response = await this.client.post<RadiologyListItem>(API_ROUTES.billing.invoices.scanComplete(invoiceId, itemId), {});
+    return response.data;
+  }
+
   /** Backs the OPD Procedures List tab — one row per Procedure invoice line item, across
    * every invoice, filterable by date range/department/consultant/payment status. */
   async getProcedureLineItems(query: ProcedureListQuery = {}): Promise<PagedProcedures> {

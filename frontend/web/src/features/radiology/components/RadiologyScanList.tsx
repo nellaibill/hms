@@ -1,8 +1,7 @@
-import type { RadiologyBillingStatus, RadiologyListItem } from '@hms/shared';
+import type { RadiologyListItem } from '@hms/shared';
 import { Loader2, ScanLine, Search, User } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PatientNameLink } from '@/components/PatientNameLink';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,57 +14,10 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/utils';
 import { useRadiologyLinesQuery } from '../hooks/useRadiologyLinesQuery';
 import { defaultScanCategory, type RadiologyScanFilters } from '../scanFilters';
+import { formatScanTime, scanPatientName } from '../scanRow';
+import { BillingStatusBadge, ScanStatusBadge } from './ScanBadges';
 
 const PAGE_SIZE = 20;
-
-/** The patient a picked scan belongs to, as the Radiology page's header shows them. */
-export interface RadiologyScanPatient {
-  id: string;
-  name: string;
-  initials: string;
-  uhid: string;
-  age?: number | null;
-  gender?: string | null;
-}
-
-function patientDisplayName(row: RadiologyListItem): string {
-  if (!row.patientFirstName) return row.patientName;
-  return [row.patientTitle, row.patientFirstName, row.patientLastName].filter(Boolean).join(' ');
-}
-
-function toScanPatient(row: RadiologyListItem): RadiologyScanPatient {
-  const first = row.patientFirstName ?? row.patientName;
-  const last = row.patientLastName ?? '';
-  return {
-    id: row.patientId,
-    name: patientDisplayName(row),
-    initials: `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase(),
-    uhid: row.patientUhid,
-    age: row.patientAge,
-    gender: row.patientGender,
-  };
-}
-
-function formatBilledAt(iso: string): string {
-  return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
-}
-
-/** The same words the front desk's Billing Status column uses (ADR-181). */
-const BILLING_STATUS: Record<RadiologyBillingStatus, { label: string; variant: 'secondary' | 'warning' | 'success' | 'destructive'; title?: string }> = {
-  Paid: { label: 'Paid', variant: 'success' },
-  NotPaid: { label: 'Not Paid', variant: 'destructive', title: 'Billed, payment not collected yet' },
-  OnHold: { label: 'On hold', variant: 'warning', title: 'A discount on this bill is waiting for approval' },
-  Cancelled: { label: 'Bill cancelled', variant: 'secondary', title: 'This bill was cancelled' },
-};
-
-function BillingStatusBadge({ status }: { status: RadiologyBillingStatus }) {
-  const { label, variant, title } = BILLING_STATUS[status];
-  return (
-    <Badge variant={variant} title={title}>
-      {label}
-    </Badge>
-  );
-}
 
 function useConsultantOptions(): SearchableSelectOption[] {
   const { data: consultants } = useMasterOptionsQuery('consultant');
@@ -83,14 +35,15 @@ interface RadiologyScanListProps {
   onFiltersChange: (filters: RadiologyScanFilters) => void;
   page: number;
   onPageChange: (page: number) => void;
-  onSelect: (patient: RadiologyScanPatient) => void;
+  onSelect: (scan: RadiologyListItem) => void;
 }
 
 /**
  * The Radiology page's list (ADR-210): only billed scans, one row per scan, latest first —
  * filtered by Search (patient name, UHID or phone, bill number, scan name), Category (opens on
- * Ultrasound) and Consultant. Billing Status sits right after Select, so the scan room sees
- * whether a scan is paid for before calling the patient in. Select opens the patient's images.
+ * Ultrasound) and Consultant. Scan Status (ADR-211) and Billing Status sit right after Select, so
+ * the scan room sees what's still to do and whether it's paid for. Select opens the scan: its
+ * Complete scan / label, and the patient's images.
  * The filters and page live in the page, so they're still set on coming back from a patient.
  */
 export function RadiologyScanList({ filters, onFiltersChange, page, onPageChange, onSelect }: RadiologyScanListProps) {
@@ -213,6 +166,7 @@ export function RadiologyScanList({ filters, onFiltersChange, page, onPageChange
                   <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
                     <tr>
                       <th className="px-3 py-2">Action</th>
+                      <th className="px-3 py-2">Scan Status</th>
                       <th className="px-3 py-2">Billing Status</th>
                       <th className="px-3 py-2">Patient</th>
                       <th className="min-w-[11rem] px-3 py-2">Scan</th>
@@ -228,15 +182,18 @@ export function RadiologyScanList({ filters, onFiltersChange, page, onPageChange
                     {data.items.map((row, index) => (
                       <tr key={row.invoiceLineItemId} className={cn('hover:bg-accent/60', index % 2 === 1 && 'bg-muted/40')}>
                         <td className="px-3 py-2.5">
-                          <Button size="sm" onClick={() => onSelect(toScanPatient(row))}>
+                          <Button size="sm" onClick={() => onSelect(row)}>
                             Select
                           </Button>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <ScanStatusBadge scan={row} />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
                           <BillingStatusBadge status={row.billingStatus} />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          <PatientNameLink patientId={row.patientId}>{patientDisplayName(row)}</PatientNameLink>
+                          <PatientNameLink patientId={row.patientId}>{scanPatientName(row)}</PatientNameLink>
                         </td>
                         <td className="min-w-[11rem] px-3 py-2.5 text-foreground">{row.serviceName ?? '—'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
@@ -246,7 +203,7 @@ export function RadiologyScanList({ filters, onFiltersChange, page, onPageChange
                         <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{row.patientPhone || '—'}</td>
                         <td className="min-w-[10rem] px-3 py-2.5 text-muted-foreground">{row.consultantName ?? '—'}</td>
                         <td className="min-w-[8rem] px-3 py-2.5 text-muted-foreground">{row.departmentName ?? '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{formatBilledAt(row.createdAt)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{formatScanTime(row.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>

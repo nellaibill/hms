@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-211: Radiology "Complete scan" prints the scan label and marks the scan done, once
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The radiology staff sit with the doctor in the scan room. When a paid scan is done they print a label on the room's barcode label printer (a TVS LP 46 Lite, 4-inch label stock) with the old system's fields: SBDate, SCDate, RefNo, Pname, Age, Sex, Ref.by and Scan Name. The hospital asked for this on the Radiology page (ADR-210): pick a scan, see the label as it will print, print it, and treat the print as "scan completed". A completed scan must not be completed again, and the list needs a Scan Status column (Scan pending / Scan completed) before Billing Status.
+
+**Decision**
+- **Stored on the bill line.** Billing's invoice line gets `scan_completed_at` and `scan_completed_by` (nullable; migration `AddInvoiceLineScanCompleted`). Billing already owns the radiology lines the list reads, so no module reference is added. The mark is not a line edit: it doesn't touch amounts and is allowed on a paid bill, whose lines are otherwise locked (ADR-193).
+- **`POST /api/v1/billing/invoices/{id}/items/{itemId}/scan-complete`,** gated by `diagnostics.create` (as lab sample collection and result entry are). It returns the updated list row. It refuses, in this order: an unknown line (404), a line that isn't a scan, a cancelled (voided or reverted) bill, an unpaid scan (409: "Collect the payment at the counter first") and a scan already completed (409, naming the IST time it was done). The server's clock stamps the time (ADR-147).
+- **Page.** Select opens the scan with its status. "Complete scan" is offered only for a Paid, pending scan. For On hold, Not Paid and Bill cancelled it is disabled, with the reason shown. It opens a dialog with the label drawn at real size (SCDate shown as now), and "Complete & print label" marks the scan done, then prints the label with the stored completion time. A completed scan offers only "Reprint label" (for a jammed or torn label), which prints the same times and doesn't change the mark.
+- **The label:** 100 × 50 mm, black on white, Arial, laid out on one label/value grid. SBDate is when the scan was billed and SCDate when it was completed, both IST in the old label's "02/Dec/2026 10:15" format. RefNo is the HMS bill number. Pname is the name in capitals without title. Ref.by is the billed doctor's name up to the first comma (no qualifications). Scan Name is the scan as billed. The label prints through the browser's print dialog with its own `@page` size and no margins.
+- **List column:** Scan Status before Billing Status: "Scan completed" or "Scan pending", and a dash for a pending scan whose bill was cancelled.
+
+**Consequences**
+- Each hospital needs the Billing migration: run Migrate after deploy (startup migrates only the legacy tenant).
+- The label printer's Windows driver must be set to 100 × 50 mm label stock (and picked in the print dialog; Chrome normally keeps the last printer used), or the label prints scaled or across two labels.
+- A scan completed by mistake can't be undone from the page.
+- Scans billed before this change show as Scan pending until completed.
+
 ### ADR-210: The Radiology page lists billed scans, filtered by search, category (Ultrasound first) and consultant
 **Date:** 2026-12-07
 **Status:** Accepted

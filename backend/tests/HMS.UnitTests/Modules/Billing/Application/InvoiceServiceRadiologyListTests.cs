@@ -3,6 +3,7 @@ using HMS.Modules.ActivityLog.Application;
 using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
+using HMS.Modules.Billing.Domain;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Masters.Application;
 using HMS.Modules.Masters.Contracts;
@@ -33,6 +34,7 @@ public class InvoiceServiceRadiologyListTests
     private static readonly DiagnosticServiceResponse XrayKnee = Scan("X-Ray Knee", XrayId);
 
     private RadiologyLineFilter? _filter;
+    private readonly FakeClock _clock = new() { UtcNow = new DateTimeOffset(2026, 12, 7, 5, 15, 0, TimeSpan.Zero) };
 
     public InvoiceServiceRadiologyListTests()
     {
@@ -53,7 +55,8 @@ public class InvoiceServiceRadiologyListTests
             Substitute.For<IConsultationTypeService>(),
             Substitute.For<IActivityLogService>(),
             Substitute.For<IBillingSettingsService>(),
-            Substitute.For<ILogger<InvoiceService>>());
+            Substitute.For<ILogger<InvoiceService>>(),
+            _clock);
 
         _diagnosticServiceService.GetPagedAsync(Arg.Any<DiagnosticServiceListQuery>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<DiagnosticServiceResponse>([UsgAbdomen, UsgThyroid, XrayKnee], 1, 100, 3));
@@ -221,5 +224,106 @@ public class InvoiceServiceRadiologyListTests
     public void PhoneDigits_ReadsOnlyAPhoneNumberAsOne(string term, string? expected)
     {
         InvoiceService.PhoneDigits(term).Should().Be(expected);
+    }
+
+    // ADR-211: Complete scan — a paid scan, once, as its label is printed.
+
+    private Invoice GivenScanBill(bool paid = true, BillingType billingType = BillingType.Radiology)
+    {
+        var invoice = Invoice.Create("INV-2026-134", Guid.NewGuid(), Guid.NewGuid(), "Maha Dharshini", "P-2026-41040",
+            [new InvoiceLineItemSpec(billingType, null, null, UsgAbdomen.Id.ToString(), null, 1, 900m, 0m, false, null)], createdBy: null);
+        if (paid)
+        {
+            foreach (var item in invoice.Items.ToList()) invoice.MarkItemPaid(item.Id, null);
+        }
+
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        _patientService.GetByIdAsync(invoice.PatientId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientResponse>.Success(new PatientResponse { Id = invoice.PatientId, FirstName = "Maha", LastName = "Dharshini", Age = 26, Gender = Gender.Female }));
+        return invoice;
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_ForAPaidScan_MarksItDoneNowAndReturnsIt()
+    {
+        var invoice = GivenScanBill();
+        var line = invoice.Items.Single();
+        var actorId = Guid.NewGuid();
+
+        var result = await _sut.CompleteScanAsync(invoice.Id, line.Id, actorId, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        line.ScanCompletedAt.Should().Be(new DateTime(2026, 12, 7, 5, 15, 0, DateTimeKind.Utc));
+        line.ScanCompletedBy.Should().Be(actorId);
+        await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        result.Value!.ScanCompletedAt.Should().Be(line.ScanCompletedAt);
+        result.Value.ServiceName.Should().Be("USG Abdomen & Pelvis");
+        result.Value.PatientFirstName.Should().Be("Maha");
+        result.Value.BillingStatus.Should().Be(RadiologyBillingStatus.Paid);
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_ForAnUnpaidScan_Refuses()
+    {
+        var invoice = GivenScanBill(paid: false);
+
+        var result = await _sut.CompleteScanAsync(invoice.Id, invoice.Items.Single().Id, null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be("BILLING.SCAN_NOT_PAID");
+        invoice.Items.Single().ScanCompletedAt.Should().BeNull();
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_OnACancelledBill_Refuses()
+    {
+        var invoice = GivenScanBill();
+        invoice.Revert("Patient left before the scan", null);
+
+        var result = await _sut.CompleteScanAsync(invoice.Id, invoice.Items.Single().Id, null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be("BILLING.INVOICE_VOIDED");
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_ASecondTime_RefusesAndKeepsTheFirstTime()
+    {
+        var invoice = GivenScanBill();
+        var line = invoice.Items.Single();
+        await _sut.CompleteScanAsync(invoice.Id, line.Id, null, CancellationToken.None);
+        _clock.UtcNow = _clock.UtcNow.AddMinutes(20);
+
+        var again = await _sut.CompleteScanAsync(invoice.Id, line.Id, null, CancellationToken.None);
+
+        again.ErrorCode.Should().Be("BILLING.SCAN_ALREADY_COMPLETED");
+        again.Error.Should().Contain("07/12/2026 10:45 AM");
+        line.ScanCompletedAt.Should().Be(new DateTime(2026, 12, 7, 5, 15, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_ForALineThatIsntAScan_Refuses()
+    {
+        var invoice = GivenScanBill(billingType: BillingType.Laboratory);
+
+        var result = await _sut.CompleteScanAsync(invoice.Id, invoice.Items.Single().Id, null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be("BILLING.NOT_A_SCAN");
+    }
+
+    [Fact]
+    public async Task CompleteScanAsync_ForALineNotOnTheBill_SaysNotFound()
+    {
+        var invoice = GivenScanBill();
+
+        var result = await _sut.CompleteScanAsync(invoice.Id, Guid.NewGuid(), null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be("BILLING.LINE_ITEM_NOT_FOUND");
+    }
+
+    private sealed class FakeClock : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 }

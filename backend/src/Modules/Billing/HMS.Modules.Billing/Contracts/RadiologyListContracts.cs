@@ -54,6 +54,9 @@ public record RadiologyListItem
     /// <summary>When the scan was billed.</summary>
     public DateTime CreatedAt { get; init; }
     public RadiologyBillingStatus BillingStatus { get; init; }
+    /// <summary>ADR-211: when the scan was marked done (its label printed); null while the scan
+    /// is pending.</summary>
+    public DateTime? ScanCompletedAt { get; init; }
 }
 
 /// <summary>The Radiology list's filters (ADR-210). Search matches the patient's name, UHID or

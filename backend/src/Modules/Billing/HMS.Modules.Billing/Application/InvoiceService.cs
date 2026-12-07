@@ -1,3 +1,4 @@
+using System.Globalization;
 using HMS.Modules.ActivityLog.Application;
 using HMS.Modules.ActivityLog.Contracts;
 using HMS.Modules.Billing.Application.Abstractions;
@@ -77,6 +78,11 @@ public interface IInvoiceService
     /// line), latest first, narrowed by search, scan category and consultant, each with its
     /// patient's details and where its bill stands.</summary>
     Task<PagedResult<RadiologyListItem>> GetRadiologyLineItemsAsync(RadiologyListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>ADR-211: marks one scan done (its label printed) — the scan room's "Complete
+    /// scan". Only a Radiology line, only once it's paid and its bill isn't cancelled, and only
+    /// once. Returns the scan as the Radiology list shows it, with its completion time.</summary>
+    Task<Result<RadiologyListItem>> CompleteScanAsync(Guid invoiceId, Guid lineItemId, Guid? actorId, CancellationToken cancellationToken);
 
     /// <summary>Money received in a period (ADR-125): every payment taken in
     /// [<paramref name="query"/>.From, .To), oldest first, with its bill line and the visit's
@@ -1365,7 +1371,20 @@ internal partial class InvoiceService : IInvoiceService
             new RadiologyLineFilter(page, pageSize, categoryServiceIds, consultantId, term, searchServiceIds, searchPatientIds),
             cancellationToken);
 
-        // A page holds 20 lines, often several for one patient or doctor — each is read once.
+        var items = await ToRadiologyListItemsAsync(rows, scansById, cancellationToken);
+
+        return new PagedResult<RadiologyListItem>(items, page, pageSize, totalCount);
+    }
+
+    /// <summary>The Radiology list's rows as the page shows them: each with its patient's
+    /// details, the scan's name and category, the consultant's and department's names, and where
+    /// its bill stands. A page holds 20 lines, often several for one patient or doctor, so each
+    /// is read once.</summary>
+    private async Task<List<RadiologyListItem>> ToRadiologyListItemsAsync(
+        IReadOnlyList<RadiologyLineItemRow> rows,
+        IReadOnlyDictionary<string, DiagnosticServiceResponse> scansById,
+        CancellationToken cancellationToken)
+    {
         var patientsById = new Dictionary<Guid, PatientResponse?>();
         var consultantNames = new Dictionary<string, string?>();
         var departmentNames = new Dictionary<(string?, string?), string?>();
@@ -1426,10 +1445,57 @@ internal partial class InvoiceService : IInvoiceService
                 DepartmentName = departmentNames[(r.DepartmentId, r.ConsultantId)],
                 CreatedAt = r.CreatedAt,
                 BillingStatus = RadiologyBillingStatusOf(r.PaymentStatus, r.IsVoided, r.DiscountStatus),
+                ScanCompletedAt = r.ScanCompletedAt,
             });
         }
 
-        return new PagedResult<RadiologyListItem>(items, page, pageSize, totalCount);
+        return items;
+    }
+
+    public async Task<Result<RadiologyListItem>> CompleteScanAsync(Guid invoiceId, Guid lineItemId, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var invoice = await _repository.GetByIdAsync(invoiceId, cancellationToken);
+        var line = invoice?.Items.FirstOrDefault(i => i.Id == lineItemId);
+        if (invoice is null || line is null)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.LineItemNotFound, "This scan was not found on the bill. Reload the list.");
+        }
+
+        if (line.BillingType != BillingType.Radiology)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.NotAScan, "Only a scan (a Radiology line) can be marked done.");
+        }
+
+        if (invoice.IsVoided)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.InvoiceVoided, "This scan's bill was cancelled, so the scan can't be marked done.");
+        }
+
+        if (line.PaymentStatus != PaymentStatus.Paid)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.ScanNotPaid, "This scan isn't paid for yet. Collect the payment at the counter first.");
+        }
+
+        if (line.ScanCompletedAt is { } doneAt)
+        {
+            return Result<RadiologyListItem>.Failure(
+                BillingErrorCodes.ScanAlreadyCompleted,
+                $"This scan was already marked done at {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(doneAt, DateTimeKind.Utc), HospitalTimeZone.India).ToString("dd/MM/yyyy h:mm tt", CultureInfo.InvariantCulture)}.");
+        }
+
+        line.CompleteScan(_clock.GetUtcNow().UtcDateTime, actorId);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var row = new RadiologyLineItemRow(
+            invoice.Id, line.Id, invoice.InvoiceNumber, invoice.PatientId, invoice.PatientName, invoice.PatientUhid,
+            line.ServiceId, line.PackageId, line.CustomServiceName, line.RateOptionName, line.IsBedside,
+            line.BilledConsultantId, line.DepartmentId, invoice.CreatedAt, line.PaymentStatus, invoice.IsVoided,
+            invoice.DiscountStatus, line.ScanCompletedAt);
+        var scans = await GetAllRadiologyServicesAsync(cancellationToken);
+        var scansById = new Dictionary<string, DiagnosticServiceResponse>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scan in scans) scansById[scan.Id.ToString()] = scan;
+        var items = await ToRadiologyListItemsAsync([row], scansById, cancellationToken);
+        return Result<RadiologyListItem>.Success(items[0]);
     }
 
     /// <summary>Where a scan's bill stands (ADR-210): a voided or reverted bill is Cancelled

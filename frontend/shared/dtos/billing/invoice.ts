@@ -323,6 +323,8 @@ export interface RadiologyListItem {
   /** When the scan was billed. */
   createdAt: string;
   billingStatus: RadiologyBillingStatus;
+  /** ADR-211: when the scan was marked done (its label printed); unset while pending. */
+  scanCompletedAt?: string | null;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.RadiologyListQuery (ADR-210). `search` matches the

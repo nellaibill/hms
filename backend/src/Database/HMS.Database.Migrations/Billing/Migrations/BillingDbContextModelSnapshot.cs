@@ -658,6 +658,14 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("rate_option_name");
 
+                    b.Property<DateTime?>("ScanCompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scan_completed_at");
+
+                    b.Property<Guid?>("ScanCompletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scan_completed_by");
+
                     b.Property<string>("ServiceId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
