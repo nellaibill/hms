@@ -58,7 +58,7 @@ interface VerificationPanelProps {
   onRejectForCorrection: (reason: string) => void;
 }
 
-/** Shown to a diagnostics.edit-permission user on an item that's PendingVerification —
+/** Shown to a user with diagnostics.edit or laboratory.edit (ADR-215) on an item that's PendingVerification —
  * read-only parameter display plus Verify / Reject for Correction. */
 export function VerificationPanel({ item, isVerifying, isRejecting, onVerify, onRejectForCorrection }: VerificationPanelProps) {
   const [showRejectDialog, setShowRejectDialog] = useState(false);

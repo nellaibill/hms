@@ -12,8 +12,9 @@ namespace HMS.Modules.Laboratory.Endpoints;
 /// <summary>
 /// Laboratory Workflow → Reference Ranges (ADR-208): the lab's own normal ranges and units,
 /// which the result forms fill in. Reading needs diagnostics.view, like the rest of the lab
-/// workflow (the result forms read it too); saving needs diagnostics.edit, the permission that
-/// already guards verifying results. Results already saved keep the range they were saved with.
+/// workflow (the result forms read it too); saving needs diagnostics.edit or laboratory.edit
+/// (ADR-215), the permissions that already guard verifying results. Results already saved keep
+/// the range they were saved with.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -40,7 +41,7 @@ public class LabReferenceRangesController : ControllerBase
     /// <summary>Replaces the saved ranges. They apply to results entered from now on.</summary>
     /// <response code="200">The ranges were saved.</response>
     /// <response code="400">A range is not a number, low is above high, or a line appears twice.</response>
-    [RequirePermission("diagnostics.edit")]
+    [RequireAnyPermission(LabPermissions.DiagnosticsEdit, LabPermissions.LabEdit)]
     [HttpPut]
     [ProducesResponseType(typeof(ApiResponse<LabReferenceRangesResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]

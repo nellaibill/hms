@@ -2,7 +2,8 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '../../auth/AuthContext';
-import { countGrantedPermissions, type Role } from '../types';
+import { countGrantedPermissions } from '../modules';
+import type { Role } from '../types';
 import { RoleStatusBadge } from './RoleStatusBadge';
 
 interface RoleTableProps {

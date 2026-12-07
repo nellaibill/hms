@@ -93,17 +93,32 @@ public class LabOrderServiceSyncTests
     public async Task SyncFromInvoiceAsync_AddsTestsForNewLinesAndTakesOffTestsForRemovedOnes()
     {
         var order = GivenOrder();
-        var xrayLineId = Guid.NewGuid();
+        var tshLineId = Guid.NewGuid();
 
         var result = await _sut.SyncFromInvoiceAsync(
-            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = xrayLineId, ServiceId = _xrayId }),
+            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = tshLineId, ServiceId = _tshId }),
             actorId: null,
             CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        order.Items.Should().ContainSingle().Which.TestName.Should().Be("X-Ray Chest PA");
-        order.Items.Single().InvoiceLineItemId.Should().Be(xrayLineId);
+        order.Items.Should().ContainSingle().Which.TestName.Should().Be("TSH");
+        order.Items.Single().InvoiceLineItemId.Should().Be(tshLineId);
         order.IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SyncFromInvoiceAsync_NeverAddsAScan()
+    {
+        // ADR-216: a scan is worked on the Radiology page, never on the Laboratory Workflow.
+        var order = GivenOrder();
+
+        var result = await _sut.SyncFromInvoiceAsync(
+            Bill(CbcLine(), new CreateLabOrderLineRequest { InvoiceLineItemId = Guid.NewGuid(), ServiceId = _xrayId }),
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().ContainSingle().Which.ServiceId.Should().Be(_cbcId);
     }
 
     [Fact]

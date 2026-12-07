@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { MenuVisibilityCard } from './MenuVisibilityCard';
 import { PermissionMatrix } from './PermissionMatrix';
 import { RoleInfoCard } from './RoleInfoCard';
-import { countGrantedPermissions, type PermissionAction, type RoleFormValues } from '../types';
+import { countGrantedPermissions } from '../modules';
+import type { PermissionAction, RoleFormValues } from '../types';
 
 interface RoleFormProps {
   mode: 'create' | 'edit' | 'view';

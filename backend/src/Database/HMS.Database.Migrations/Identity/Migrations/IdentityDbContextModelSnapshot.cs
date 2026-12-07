@@ -698,6 +698,30 @@ namespace HMS.Database.Migrations.Identity.Migrations
                             Key = "discharge-summary.finalize",
                             Label = "Finalize",
                             Module = "discharge-summary"
+                        },
+                        new
+                        {
+                            Id = new Guid("27f071d7-97ea-4772-b491-76ff6b4d009f"),
+                            Action = "create",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 13,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "laboratory.create",
+                            Label = "Create",
+                            Module = "laboratory"
+                        },
+                        new
+                        {
+                            Id = new Guid("ce76989d-1a4b-463b-bd4e-46b54a246b65"),
+                            Action = "edit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 13,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "laboratory.edit",
+                            Label = "Edit",
+                            Module = "laboratory"
                         });
                 });
 

@@ -50,9 +50,15 @@ function reportSections(order: LabOrder, entryOnly: boolean): ReportSection[] {
   return [...templateSections, ...otherSections];
 }
 
-/** Space left at the top of every printed page for the lab's pre-printed letterhead (about four
- * lines), on top of the hospital's page margin. */
-const LETTERHEAD_SPACE_MM = 25;
+/** Space left at the top of every printed page for the lab's pre-printed letterhead, on top of
+ * the hospital's page margin. The same on every page: the report's own top and bottom padding
+ * is dropped in print (it would land on the first or last page only). 40.9 mm = the 25 mm first
+ * set + the 40 px top padding page 1 used to add + the 20 px the lab asked for on 7 Dec. */
+const LETTERHEAD_SPACE_MM = 40.9;
+
+/** Space left at the bottom of every printed page for the letterhead's footer, on top of the
+ * hospital's page margin: 120 px (31.8 mm), asked for by the lab on 7 Dec. */
+const LETTERHEAD_FOOTER_SPACE_MM = 31.8;
 
 const REPORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'numeric', minute: '2-digit' };
@@ -110,18 +116,19 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
   const appTitle = brandingConfig?.appTitle ?? branding.systemName;
   // The configured Print logo, else the Primary logo, else the bundled default.
   const printLogo = useBrandLogo('print');
+  const pageMarginMm = resolvePrintPageSetup(brandingConfig?.printSettings, 'labReport').marginMm;
 
   return (
     // Result-entry-only flow: also shown on screen, as the Report tab's preview of what prints.
     <div
-      className={entryOnly ? 'print-target bg-white p-10 text-black' : 'print-target hidden bg-white p-10 text-black print:block'}
+      className={entryOnly ? 'print-target bg-white p-10 text-black print:py-0' : 'print-target hidden bg-white p-10 text-black print:block'}
       style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
     >
       <PrintPageStyle document="labReport" />
       {entryOnly && (
         <>
           {/* Every page, not just the first: a long report's second sheet is letterhead too. */}
-          <style>{`@media print { @page { margin-top: ${resolvePrintPageSetup(brandingConfig?.printSettings, 'labReport').marginMm + LETTERHEAD_SPACE_MM}mm; } }`}</style>
+          <style>{`@media print { @page { margin-top: ${pageMarginMm + LETTERHEAD_SPACE_MM}mm; margin-bottom: ${pageMarginMm + LETTERHEAD_FOOTER_SPACE_MM}mm; } }`}</style>
           <div
             className="mb-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
             style={{ height: `${LETTERHEAD_SPACE_MM}mm` }}
@@ -191,6 +198,14 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
         <span>Printed {serverNow().toLocaleString('en-IN')}</span>
       </div>
       <p className="mt-6 text-center text-sm italic text-gray-700">This report is generated electronically and is valid without a signature.</p>
+      {entryOnly && (
+        <div
+          className="mt-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
+          style={{ height: `${LETTERHEAD_FOOTER_SPACE_MM}mm` }}
+        >
+          Space for the letterhead footer
+        </div>
+      )}
     </div>
   );
 }

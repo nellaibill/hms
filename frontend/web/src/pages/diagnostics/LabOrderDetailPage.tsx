@@ -19,6 +19,7 @@ import {
   effectiveRange,
   hasResults,
   isLabResultItem,
+  labAccess,
   matchResultTemplates,
   resolveRange,
   serviceRangeKey,
@@ -65,8 +66,8 @@ function SectionCard({ title, children }: { title: string; children: ReactNode }
 export default function LabOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { hasPermission } = useAuth();
-  const canCreate = hasPermission('diagnostics.create');
-  const canEdit = hasPermission('diagnostics.edit');
+  // ADR-215: Diagnostics Create / Edit, or the lab's own Laboratory Workflow Create / Edit.
+  const { canEnterResults: canCreate, canVerify: canEdit } = labAccess(hasPermission);
   // Back to the page the order was opened from (the workflow, or the worklist with its filters).
   const back = useLabBackLink({ backTo: '/diagnostics/lab/worklist', backLabel: 'Back to Lab Worklist' });
 

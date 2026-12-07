@@ -37,6 +37,45 @@ _To be documented._
 
 ## Decisions
 
+### ADR-216: The Laboratory Workflow shows lab tests only; scans stay on the Radiology page
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+A bill put its Radiology lines (X-rays, ultrasound and other scans) on the lab order with its Laboratory lines, a choice made when one lab order was meant to cover both. So the Laboratory Workflow listed X-rays and scans: a scan-only bill showed as a lab order with nothing for the lab to do, and a mixed bill counted its scans as tests. Scans are now worked on the Radiology page straight from the bill line (ADR-210 list, ADR-211 Complete scan, ADR-212 lock), and nothing reads them from the lab order. The hospital asked that the Laboratory Workflow show lab tests only.
+
+**Decision**
+- **Only Laboratory lines raise or update a bill's lab order.** Billing sends just those, when a bill is created and when it is edited (`RaisesLabOrder`).
+- **The lab order keeps Laboratory-type tests only.** A package's scans are left out, and a radiology service line is skipped rather than failing the order. IPD's ward orders already worked this way.
+- **Laboratory migration `RemoveRadiologyFromLabOrders`** takes the scans already on lab orders off them, but only those the lab never touched (pending collection, no results). An order left with no tests goes too, as a bill edit would do it. This is a soft delete: the rows stay in the database, and lab order numbers aren't reused because they come from a sequence. On local hms_lhs it would take 19 scans off and remove 13 scan-only orders (45 → 32). Masters is migrated first; a hospital with no Masters table has no lab orders and skips it.
+- The worklist's test count counts lab tests only. The lab screens still leave out any Radiology item, in case one the lab had started stays on an order.
+
+**Consequences**
+- Billing an X-ray or scan no longer creates a lab order or uses a lab order number.
+- The Radiology page, scan labels and the completed-scan lock are unchanged: they read the bill line.
+- Down does nothing; soft-deleted scans could be restored by SQL if ever needed.
+
+### ADR-215: Lab Technicians work the whole Laboratory Workflow with the lab's own permissions
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Lab Technicians could only view the Laboratory Workflow and Reference Ranges. The lab endpoints asked for `diagnostics.create` (collect samples, enter results) and `diagnostics.edit` (verify, reports, reference ranges). Giving the Lab Technician role those two would also let lab staff add and edit lab and radiology tests, packages, prices and doctor shares in Masters and the Price List, which the hospital doesn't want. The hospital asked that lab technicians can do everything in the lab, and nothing more.
+
+**Decision**
+- **Two new permissions, the lab's own: `laboratory.create` and `laboratory.edit`.** They open the same lab steps as `diagnostics.create`/`diagnostics.edit` and nothing else. There's no `laboratory.view` or `laboratory.delete`: reading the lab still needs `diagnostics.view`, and the lab deletes nothing.
+- **`laboratory.create`**: collect, reject and receive samples, ask for a recollection, start processing, save result drafts and results, submit for verification.
+- **`laboratory.edit`**: verify, send back for correction, generate and release reports, and save reference ranges.
+- **The lab endpoints accept either** (`[RequireAnyPermission]`, keys in `LabPermissions`). Roles that have `diagnostics.create`/`diagnostics.edit` keep the lab exactly as before. Masters, the Price List and every other Diagnostics endpoint still need `diagnostics.*`.
+- **The Identity migration gives both to the role named "Lab Technician"** (the role the `labTechnician` sign-in maps to), so the lab can work as soon as the hospital is migrated. Other roles get nothing new.
+- **Roles Management shows a "Laboratory Workflow" row** with Create and Edit switches (View and Delete show "—") and a one-line hint saying what each opens. A role saved from the screen keeps them, as for any other row.
+- The web app's lab pages check either pair (`labAccess`) to show the result-entry, verify and reference-range controls.
+
+**Consequences**
+- Lab technicians must sign out and sign in again after the hospital is migrated: permissions are read at sign-in, and sessions don't expire (ADR-131).
+- A Lab Technician still can't change a test, a package, a price or a doctor's share.
+- A role saved from Roles Management still loses the permissions the screen has no row for (`pharmacy.view-cost`, `finance-billing.discount-approve`, `discharge-summary.*`, `patient-management.import`). That was already so; this change doesn't fix it.
+
 ### ADR-214: No forced password change at first sign-in
 **Date:** 2026-12-07
 **Status:** Accepted
@@ -168,7 +207,7 @@ After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted ev
   - **Lines grouped by billed test.** Lines billed together (Differential Count, MCV, Platelet…) sit under a heading row.
   - **Printed Text column.** "Or Text" is now "Printed Text".
   - **All back to built-in** in each section.
-- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right. Every printed page leaves 25 mm (about four lines) above the page margin for the letterhead; the on-screen preview marks that space with a dashed box.
+- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right. Every printed page leaves 40.9 mm above the page margin for the letterhead, the same on every page: the report's own top and bottom padding is dropped in print, since it added 40 px to the first or last page only (7 Dec: 25 mm + those 40 px + 20 px more at the lab's request). Every page also leaves 31.8 mm (120 px, asked on 7 Dec) above the bottom page margin for the letterhead footer; the on-screen preview marks both spaces with dashed boxes.
 
 **Consequences**
 - Ranges are the sheet's standard or kit values. The lab in-charge confirms or changes them on Reference Ranges; no data change is needed.

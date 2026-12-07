@@ -451,12 +451,9 @@ public class LabOrderServiceTests
     }
 
     [Fact]
-    public async Task CreateFromInvoiceAsync_WithARadiologyServiceLine_CreatesOneItemTaggedWithRadiologyServiceType()
+    public async Task CreateFromInvoiceAsync_WithOnlyARadiologyServiceLine_RaisesNoOrder()
     {
-        // Billing's InvoiceService now raises this same hook for BillingType.Radiology lines,
-        // not just Laboratory — LabOrder itself doesn't discriminate between the two (both
-        // resolve through the same Masters DiagnosticService), so from this module's own
-        // perspective a Radiology-typed service line behaves identically to a Laboratory one.
+        // ADR-216: a scan is worked on the Radiology page, never on the Laboratory Workflow.
         var invoiceId = Guid.NewGuid();
         var serviceId = Guid.NewGuid();
         _diagnosticServiceService.GetByIdAsync(serviceId, Arg.Any<CancellationToken>())
@@ -465,9 +462,65 @@ public class LabOrderServiceTests
 
         var result = await _sut.CreateFromInvoiceAsync(ValidRequest(invoiceId, serviceId), actorId: null, CancellationToken.None);
 
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(LaboratoryErrorCodes.EmptyOrder);
+        await _repository.DidNotReceive().AddAsync(Arg.Any<LabOrder>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateFromInvoiceAsync_WithALabTestAndAScan_PutsOnlyTheLabTestOnTheOrder()
+    {
+        var invoiceId = Guid.NewGuid();
+        var cbcId = Guid.NewGuid();
+        var xrayId = Guid.NewGuid();
+        _diagnosticServiceService.GetByIdAsync(cbcId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = cbcId, Name = "Complete Blood Count", ServiceType = DiagnosticTestServiceType.Laboratory }));
+        _diagnosticServiceService.GetByIdAsync(xrayId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = xrayId, Name = "X-Ray Chest", ServiceType = DiagnosticTestServiceType.Radiology }));
+        _repository.GetByInvoiceIdAsync(invoiceId, Arg.Any<CancellationToken>()).Returns((LabOrder?)null);
+        var request = ValidRequest(invoiceId, cbcId) with
+        {
+            Lines =
+            [
+                new CreateLabOrderLineRequest { InvoiceLineItemId = Guid.NewGuid(), ServiceId = cbcId },
+                new CreateLabOrderLineRequest { InvoiceLineItemId = Guid.NewGuid(), ServiceId = xrayId },
+            ],
+        };
+
+        var result = await _sut.CreateFromInvoiceAsync(request, actorId: null, CancellationToken.None);
+
         result.IsSuccess.Should().BeTrue();
-        result.Value!.Items.Should().ContainSingle(i => i.ServiceId == serviceId);
-        await _repository.Received(1).AddAsync(Arg.Any<LabOrder>(), Arg.Any<CancellationToken>());
+        result.Value!.Items.Should().ContainSingle().Which.ServiceId.Should().Be(cbcId);
+    }
+
+    [Fact]
+    public async Task CreateFromInvoiceAsync_WithAPackageHoldingAScan_PutsOnlyItsLabTestsOnTheOrder()
+    {
+        var invoiceId = Guid.NewGuid();
+        var packageId = Guid.NewGuid();
+        var cbcId = Guid.NewGuid();
+        var xrayId = Guid.NewGuid();
+        _diagnosticServiceService.GetByIdAsync(cbcId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = cbcId, Name = "Complete Blood Count", ServiceType = DiagnosticTestServiceType.Laboratory }));
+        _diagnosticServiceService.GetByIdAsync(xrayId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = xrayId, Name = "X-Ray Chest", ServiceType = DiagnosticTestServiceType.Radiology }));
+        _diagnosticPackageService.GetByIdAsync(packageId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticPackageResponse>.Success(new DiagnosticPackageResponse
+            {
+                Id = packageId,
+                Name = "Master Health Check",
+                Items = [new DiagnosticPackageItemResponse { ServiceId = cbcId }, new DiagnosticPackageItemResponse { ServiceId = xrayId }],
+            }));
+        _repository.GetByInvoiceIdAsync(invoiceId, Arg.Any<CancellationToken>()).Returns((LabOrder?)null);
+        var request = ValidRequest(invoiceId, cbcId) with
+        {
+            Lines = [new CreateLabOrderLineRequest { InvoiceLineItemId = Guid.NewGuid(), PackageId = packageId }],
+        };
+
+        var result = await _sut.CreateFromInvoiceAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Should().ContainSingle().Which.ServiceId.Should().Be(cbcId);
     }
 
     [Fact]
