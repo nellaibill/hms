@@ -29,13 +29,14 @@ interface LaboratoryBillingCardProps {
 }
 
 /**
- * ADR-220: a lab bill is nearly always for one doctor, so picking a consultant on one test also
- * fills it into every other test that has none yet. The receptionist picks the doctor once, even
- * when every test was chosen first. A test already given a consultant keeps it, so a bill can
- * still carry a second doctor. The empty row at the end stays empty (it isn't a test yet).
+ * ADR-220: the other lab tests (rows with a test picked) whose consultant differs from the first
+ * test's — the ones "Apply this consultant to all lab tests" would change. Empty when the first
+ * test has no consultant yet. The empty row at the end isn't a test, so it's never counted.
  */
-function testsWithoutConsultant(rows: BillingFormValues['laboratory'], pickedIndex: number): number[] {
-  return (rows ?? []).flatMap((row, index) => (index !== pickedIndex && row.itemId && !row.consultantId ? [index] : []));
+function testsToAlign(rows: BillingFormValues['laboratory'] | undefined): number[] {
+  const first = rows?.[0];
+  if (!rows || !first?.itemId || !first.consultantId) return [];
+  return rows.flatMap((row, index) => (index > 0 && row.itemId && row.consultantId !== first.consultantId ? [index] : []));
 }
 
 /** `svc:<id>` / `pkg:<id>` — disambiguates a single flat SearchableSelect's value into
@@ -106,12 +107,20 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
 
-  const handleConsultantSelected = (pickedIndex: number, consultantId: string) => {
-    for (const index of testsWithoutConsultant(getValues('laboratory'), pickedIndex)) {
-      setValue(`laboratory.${index}.consultantId`, consultantId, { shouldValidate: true });
-    }
-    onConsultantSelected?.(consultantId);
-  };
+  // ADR-220: a lab bill is nearly always for one doctor, so the first test's Consultant has a
+  // link that puts its consultant on every lab test, instead of picking it again on each row.
+  const labTestCount = (rows ?? []).filter((row) => row.itemId).length;
+  const applyFirstConsultantToAll =
+    testsToAlign(rows).length > 0
+      ? () => {
+          const current = getValues('laboratory');
+          const consultantId = current[0]?.consultantId;
+          if (!consultantId) return;
+          for (const index of testsToAlign(current)) {
+            setValue(`laboratory.${index}.consultantId`, consultantId, { shouldValidate: true });
+          }
+        }
+      : undefined;
 
   return (
     <CollapsibleCard
@@ -153,7 +162,9 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
           isLast={index === fields.length - 1}
           isLoadingItems={isLoadingItems}
           defaultConsultantId={defaultConsultantId}
-          onConsultantSelected={(consultantId) => handleConsultantSelected(index, consultantId)}
+          onConsultantSelected={onConsultantSelected}
+          onApplyConsultantToAll={index === 0 ? applyFirstConsultantToAll : undefined}
+          labTestCount={labTestCount}
         />
       ))}
     </CollapsibleCard>
@@ -174,6 +185,10 @@ interface LaboratoryBillingRowProps {
   isLoadingItems: boolean;
   defaultConsultantId?: string;
   onConsultantSelected?: (consultantId: string) => void;
+  /** ADR-220: set on the first test only, while another test has a different (or no)
+   * consultant — shows the "Apply this consultant to all lab tests" link under its Consultant. */
+  onApplyConsultantToAll?: () => void;
+  labTestCount: number;
 }
 
 function LaboratoryBillingRow({
@@ -189,6 +204,8 @@ function LaboratoryBillingRow({
   isLoadingItems,
   defaultConsultantId,
   onConsultantSelected,
+  onApplyConsultantToAll,
+  labTestCount,
 }: LaboratoryBillingRowProps) {
   const {
     control,
@@ -287,6 +304,15 @@ function LaboratoryBillingRow({
               </Select>
             )}
           />
+          {onApplyConsultantToAll && (
+            <button
+              type="button"
+              onClick={onApplyConsultantToAll}
+              className="self-start text-xs font-medium text-link underline-offset-4 hover:underline"
+            >
+              Apply this consultant to all {labTestCount} lab tests
+            </button>
+          )}
         </Field>
 
         <ChargeDisplay id={`${basePath}-amount`} amount={amount} label="Amount" />
