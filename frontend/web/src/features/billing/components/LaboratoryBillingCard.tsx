@@ -28,6 +28,16 @@ interface LaboratoryBillingCardProps {
   onConsultantSelected?: (consultantId: string) => void;
 }
 
+/**
+ * ADR-220: a lab bill is nearly always for one doctor, so picking a consultant on one test also
+ * fills it into every other test that has none yet. The receptionist picks the doctor once, even
+ * when every test was chosen first. A test already given a consultant keeps it, so a bill can
+ * still carry a second doctor. The empty row at the end stays empty (it isn't a test yet).
+ */
+function testsWithoutConsultant(rows: BillingFormValues['laboratory'], pickedIndex: number): number[] {
+  return (rows ?? []).flatMap((row, index) => (index !== pickedIndex && row.itemId && !row.consultantId ? [index] : []));
+}
+
 /** `svc:<id>` / `pkg:<id>` — disambiguates a single flat SearchableSelect's value into
  * itemType/itemId (parsed back out in LaboratoryBillingRow's onValueChange). */
 function toOptionValue(itemType: 'service' | 'package', itemId: string): string {
@@ -59,7 +69,7 @@ function findPrice(services: BillingServiceOption[], packages: DiagnosticPackage
  * same rows with its own remove/edit affordances.
  */
 export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultConsultantId, onConsultantSelected }: LaboratoryBillingCardProps) {
-  const { control } = useFormContext<BillingFormValues>();
+  const { control, getValues, setValue } = useFormContext<BillingFormValues>();
   const { fields, append, remove } = useFieldArray({ control, name: 'laboratory' });
   const rows = useWatch({ control, name: 'laboratory' });
   const { services, isLoading: isLoadingServices } = useDiagnosticServices('Laboratory');
@@ -95,6 +105,13 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
   ];
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
+
+  const handleConsultantSelected = (pickedIndex: number, consultantId: string) => {
+    for (const index of testsWithoutConsultant(getValues('laboratory'), pickedIndex)) {
+      setValue(`laboratory.${index}.consultantId`, consultantId, { shouldValidate: true });
+    }
+    onConsultantSelected?.(consultantId);
+  };
 
   return (
     <CollapsibleCard
@@ -136,7 +153,7 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
           isLast={index === fields.length - 1}
           isLoadingItems={isLoadingItems}
           defaultConsultantId={defaultConsultantId}
-          onConsultantSelected={onConsultantSelected}
+          onConsultantSelected={(consultantId) => handleConsultantSelected(index, consultantId)}
         />
       ))}
     </CollapsibleCard>
