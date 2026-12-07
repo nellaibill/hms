@@ -1,8 +1,7 @@
-import { ClipboardList, Loader2, Microscope, Ruler } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { ClipboardList, Loader2, Microscope } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { NumberedPagination } from '@/components/NumberedPagination';
 import { PageBanner } from '@/components/PageBanner';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
@@ -29,7 +28,7 @@ const CLEARED = '-';
  * 25 a page with numbered pages. It replaces the "Recent Activity" strip and its separate Full
  * Worklist page ('/diagnostics/lab/worklist' now opens this one). The search, filters and page
  * live in the address, so Back from an order returns to the same list. The full workflow keeps
- * its summary tiles above the list.
+ * its summary tiles above the list. Reference Ranges opens from Central Laboratory's own card.
  */
 export default function LabDashboardPage() {
   const { data: summary, isPending: summaryPending } = useLabDashboardSummaryQuery();
@@ -99,14 +98,6 @@ export default function LabDashboardPage() {
         }
         backTo="/diagnostics/lab"
         backLabel="Back to Central Laboratory"
-        rightActions={
-          <Button asChild size="sm" className="gap-1.5 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
-            <Link to="/diagnostics/lab/reference-ranges" state={LAB_WORKFLOW_BACK}>
-              <Ruler className="h-3.5 w-3.5" />
-              Reference Ranges
-            </Link>
-          </Button>
-        }
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
