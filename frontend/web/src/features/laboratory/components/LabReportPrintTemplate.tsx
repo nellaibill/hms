@@ -8,7 +8,6 @@ import { flagFor, matchResultTemplates, parseRangeText } from '../resultTemplate
 import type { LabOrder, LabResultParameter } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
-import { formatUhid } from '@/lib/uhid';
 
 interface LabReportPrintTemplateProps {
   order: LabOrder;
@@ -98,7 +97,7 @@ function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplate
       : null;
   const left: [string, string | null][] = [
     ['Patient Name', order.patientName],
-    ['UHID', formatUhid(order.patientUhid)],
+    ['UHID', order.patientUhid],
     ['Age / Sex', ageSex],
   ];
   const right: [string, string | null][] = [
