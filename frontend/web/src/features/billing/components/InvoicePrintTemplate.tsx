@@ -9,7 +9,6 @@ import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisit
 import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
-import { formatUhid } from '@/lib/uhid';
 import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingCalculations';
 import { billTokens, formatBillTokens } from '../billTokens';
 import { groupBillingLines } from '../billingLineGroups';
@@ -101,7 +100,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
       <div className="mt-2 flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col">
           <span className="font-bold">{billing.patientName}</span>
-          <span>UHID: {formatUhid(billing.patientUhid)}</span>
+          <span>UHID: {billing.patientUhid}</span>
           {patient && (
             <span>
               {patient.age} yrs · {patient.gender}
