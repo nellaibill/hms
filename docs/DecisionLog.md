@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-226: OP Report prints the consultant cost on its own
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+OP Report's printout (ADR-124) shows every billed line with its Charge, Consultant Cost, Hospital Cost and Discount. The hospital wants a printout of just what is owed to the consultants. That copy can be handed over without showing what was billed or what the hospital keeps.
+
+**Decision**
+- OP Report gets a **Print Consultant Cost** button beside Print. It prints the same lines, heads, subtotals and filters as Print, but leaves out Charge and Hospital Cost. Consultant Cost and Discount are the only money columns, and the summary shows Total Consultant Cost and Total Discount.
+- The Grand Amount line (ADR-202) is the charge less the discount, so it goes with the Charge. The total line reads "Total". The note about billed amounts with no cost data is about the Hospital Cost, so it goes too.
+- The cost column is the consultant's on every sub-report (`consultantCostOf`, ADR-183). On Radiology and Injection, the doctor's share shows there, as it does on All Services. Their Doctor's share and Running cost columns stay out.
+- The Lab sub-report has no button, because Lab pays no consultant anything (ADR-168).
+- The switch lasts for one print. The page flips the printout over (`flushSync`), prints, and switches back on `afterprint`. Print and the browser's own Ctrl+P keep printing the full report. The title reads "OP Report · Consultant Cost" (or the sub-report's own title).
+- The screen and Export are unchanged.
+
+**Consequences**
+- Web only: no API or database change, and no Migrate.
+- `HiddenProfitColumns` gains `charge` and `profit`, which only this printout sets (`consultantCostPrintColumns`). Every other table, printout and export shows both as before.
+
 ### ADR-225: The Collection Summary loads a bill's removed lines with its payments
 **Date:** 2026-12-08
 **Status:** Accepted

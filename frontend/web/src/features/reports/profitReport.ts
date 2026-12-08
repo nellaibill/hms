@@ -82,8 +82,9 @@ export interface ProfitReportRow {
 
 /** Columns a profit table, printout or summary can leave out (ADR-126). OP Report leaves out
  * Revenue and Running cost too, and Cost where a sub-report's only cost is the running cost
- * (ADR-158). */
-export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin' | 'revenue' | 'cost' | 'runningCost';
+ * (ADR-158). Charge and the profit column (OP Report's Hospital Cost) go only from OP Report's
+ * consultant cost printout (ADR-226, consultantCostPrintColumns). */
+export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin' | 'revenue' | 'cost' | 'runningCost' | 'charge' | 'profit';
 export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>;
 
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
@@ -542,8 +543,17 @@ export function grandAmount(totals: Pick<ProfitTotals, 'totalCharge' | 'totalDis
 
 export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSplit: boolean, showToken = false): { leading: number; total: number } {
   const leading = 8 + (showToken ? 1 : 0) - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
-  const money = [true, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, true, !hidden.margin].filter(Boolean).length;
+  const money = [!hidden.charge, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, !hidden.profit, !hidden.margin].filter(Boolean).length;
   return { leading, total: leading + money };
+}
+
+/** OP Report's "Print Consultant Cost" (ADR-226): the printout as on screen, less Charge and
+ * Hospital Cost, so only the Consultant Cost and the Discount are left of the money. The cost
+ * column is the consultant's (consultantCostOf, with OP_REPORT_PROFIT_LABELS) on every
+ * sub-report, so a scan's or an injection's doctor's share shows there as it does on All
+ * Services (ADR-183), and the doctor's share and running cost columns stay out. */
+export function consultantCostPrintColumns(hidden: HiddenProfitColumns): HiddenProfitColumns {
+  return { ...hidden, charge: true, profit: true, revenue: true, runningCost: true, margin: true, cost: false };
 }
 
 /** A head's cost subtotal is "—" where its lines pay no consultant's share and the report's cost
