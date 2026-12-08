@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-224: A paid bill's lab tests can be changed, added and removed, the difference settled on the edit day
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+Edit Bill (ADR-193, ADR-223) locked a paid bill's amounts: only the consultants and the patient could change, and a wrong lab test meant cancelling the bill and billing again. The front desk asked to correct the tests on a paid bill (a receptionist picked HIV - ELISA instead of HBsAg). Payments are recorded per bill line and the Collection Summary is built from them by the day each was taken, so a change to a paid line must say what happens to the money. Asked on 8 Dec, the user chose to settle the difference on the spot, for the same people who can edit the bill today.
+
+**Decision**
+- On a fully paid bill, Edit Bill lets a lab test (or package) be swapped for another, added or removed. Everything else on a paid bill stays as ADR-193 set it: consultations, scans, procedures and other lines keep their amounts; only consultants and the patient change. A part-paid bill keeps the older rule.
+- The difference is settled there and then. A test removed is refunded: a payment of minus its total. A test added is paid: a payment of its total. A swapped test is both. They use the method picked in the dialog (Cash by default; UPI, Card or Bank Transfer with an optional reference) and are dated the moment of the edit.
+- The day the bill was paid keeps its collection; the edit's day shows the money collected or refunded. The Collection Summary counts a payment on a lab test later taken off the bill, so neither day loses it. A refund reads "-₹300".
+- The dialog shows the test picker on each lab line, an Add lab test button, and a "Settle the change" box: what was paid, the new total, and "Collect ₹X" or "Refund ₹X" with the method.
+- A test the lab has collected a sample for can't be changed or removed. The lab order follows the bill as before.
+- Who may do it is unchanged from Edit Bill: anyone with finance-billing.create for today's bills, a Super Admin for older ones.
+- The Activity Log names each test added or removed with its amount and the net collected or refunded.
+
+**Consequences**
+- A wrong lab test on a paid bill is corrected without cancelling it; the bill keeps its number.
+- OP Report and the other bill-day reports show the bill as it now reads; the Collection Summary shows the money on the days it moved.
+- No database change. The API and the web app must both be updated.
+
 ### ADR-223: A Super Admin can edit a bill from any day
 **Date:** 2026-12-08
 **Status:** Accepted

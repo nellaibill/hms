@@ -40,7 +40,8 @@ internal class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRe
 }
 
 /// <summary>ADR-193: an edited bill — the same shape rules as a new one, with no discount (one
-/// can't be added in an edit) and no payment (an edit takes none).</summary>
+/// can't be added in an edit). A payment is taken only to settle a paid bill's changed lab tests
+/// (ADR-224).</summary>
 internal class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRequest>
 {
     public UpdateInvoiceRequestValidator()
@@ -54,6 +55,8 @@ internal class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRe
         RuleForEach(x => x.Items)
             .Must(item => item.Discount == 0)
             .WithMessage("A discount can't be added when editing a bill.");
+        RuleFor(x => x.SettlementMethod).IsInEnum().When(x => x.SettlementMethod is not null);
+        RuleFor(x => x.SettlementReference).MaximumLength(100);
     }
 }
 

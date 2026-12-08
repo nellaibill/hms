@@ -11,6 +11,7 @@ import { isLaboratoryEntryActive } from '../billingActivity';
 import { formatCurrency } from '../billingCalculations';
 import type { ServiceConsultant } from '../billingCatalog';
 import { emptyLaboratoryRow, type BillingFormValues } from '../billingValidation';
+import { labItemOptions, labItemPrice, parseLabOptionValue, toLabOptionValue } from '../labItemOptions';
 import { useAllActiveConsultants } from '../hooks/useAllActiveConsultants';
 import { ChargeDisplay } from './ChargeDisplay';
 import { CollapsibleCard } from './CollapsibleCard';
@@ -37,23 +38,6 @@ function testsToAlign(rows: BillingFormValues['laboratory'] | undefined): number
   const first = rows?.[0];
   if (!rows || !first?.itemId || !first.consultantId) return [];
   return rows.flatMap((row, index) => (index > 0 && row.itemId && row.consultantId !== first.consultantId ? [index] : []));
-}
-
-/** `svc:<id>` / `pkg:<id>` — disambiguates a single flat SearchableSelect's value into
- * itemType/itemId (parsed back out in LaboratoryBillingRow's onValueChange). */
-function toOptionValue(itemType: 'service' | 'package', itemId: string): string {
-  return `${itemType === 'package' ? 'pkg' : 'svc'}:${itemId}`;
-}
-
-function parseOptionValue(value: string): { itemType: 'service' | 'package'; itemId: string } | null {
-  if (value.startsWith('svc:')) return { itemType: 'service', itemId: value.slice(4) };
-  if (value.startsWith('pkg:')) return { itemType: 'package', itemId: value.slice(4) };
-  return null;
-}
-
-function findPrice(services: BillingServiceOption[], packages: DiagnosticPackage[], itemType: 'service' | 'package', itemId: string): number {
-  if (itemType === 'package') return packages.find((p) => p.id === itemId)?.totalPrice ?? 0;
-  return services.find((s) => s.id === itemId)?.price ?? 0;
 }
 
 /**
@@ -92,18 +76,7 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
   // choosing between Individual and Packages. Tests come first in their own order, then the
   // packages, each marked "(Package)" so the two can be told apart (typing "package" lists them
   // all). Selection still tells the two apart by the svc:/pkg: value.
-  const itemOptions: SearchableSelectOption[] = [
-    ...services.map((service) => ({
-      value: toOptionValue('service', service.id),
-      label: `${service.name} — ${formatCurrency(service.price)}`,
-      keywords: `${service.name} test`,
-    })),
-    ...packages.map((pkg) => ({
-      value: toOptionValue('package', pkg.id),
-      label: `${pkg.name} (Package) — ${formatCurrency(pkg.totalPrice)}`,
-      keywords: `${pkg.name} package`,
-    })),
-  ];
+  const itemOptions = labItemOptions(services, packages);
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
 
@@ -223,7 +196,7 @@ function LaboratoryBillingRow({
   const quantity = watch(`${basePath}.quantity`);
 
   useEffect(() => {
-    setValue(`${basePath}.charge`, findPrice(services, packages, itemType, itemId), { shouldValidate: true });
+    setValue(`${basePath}.charge`, labItemPrice(services, packages, itemType, itemId), { shouldValidate: true });
     // `services`/`packages`/`basePath` are stable per row instance — only the selected item should recompute the price.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemType, itemId, services, packages, setValue]);
@@ -257,9 +230,9 @@ function LaboratoryBillingRow({
               <SearchableSelect
                 id={`${basePath}-item`}
                 ariaLabel="Laboratory item"
-                value={field.value ? toOptionValue(itemType, field.value) : ''}
+                value={field.value ? toLabOptionValue(itemType, field.value) : ''}
                 onValueChange={(value) => {
-                  const parsed = parseOptionValue(value);
+                  const parsed = parseLabOptionValue(value);
                   if (!parsed) return;
                   setValue(`${basePath}.itemType`, parsed.itemType);
                   field.onChange(parsed.itemId);

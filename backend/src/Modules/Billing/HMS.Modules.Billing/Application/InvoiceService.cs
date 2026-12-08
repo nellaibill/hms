@@ -1563,7 +1563,9 @@ internal partial class InvoiceService : IInvoiceService
         var rows = new List<(Payment Payment, Invoice Invoice, InvoiceLineItem Line)>(taken.Count);
         foreach (var (payment, invoice) in taken)
         {
-            var line = invoice.Items.FirstOrDefault(item => item.Id == payment.InvoiceLineItemId);
+            // A lab test taken off a paid bill (ADR-224) keeps its payment on the day it was paid
+            // and its refund on the day it was taken off, so the line is looked up removed or not.
+            var line = invoice.FindLineIncludingRemoved(payment.InvoiceLineItemId);
             if (line is null) continue;
             // Same rule as the Procedures List: a consultant's own login sees only their lines.
             if (scopedConsultantId is { } consultantId && line.BilledConsultantId != consultantId.ToString()) continue;
