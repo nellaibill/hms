@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-225: The Collection Summary loads a bill's removed lines with its payments
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+ADR-224 takes a lab test off a paid bill by soft-deleting its line and recording a refund against it. The Collection Summary matches each payment to its line, removed ones included, but the repository loaded the bill's lines through EF Core's soft-delete query filter on bill lines, so the removed line never arrived. Its payment and its refund were both skipped. On a same-day edit the day's total stayed right but the +₹300 and −₹300 rows were missing. On a Super Admin edit of an older bill, the day it was paid under-reported by the removed test, and the edit day showed the new test's full amount instead of the difference. The unit test missed it because it mocked the repository.
+
+**Decision**
+- The Collection Summary's payment query (`InvoiceRepository.GetPaymentsTakenAsync`) loads each bill with all its lines, removed ones included (`IgnoreQueryFilters`). It checks the bill's own soft-delete and void by hand. Payments keep their soft-delete filter, since they come from a separate query.
+- Nothing else changes: the bill still reads without the removed line (`Invoice.Items`), and every other query keeps the filter. Only ADR-224 removes a line that has payments; ADR-193 removes unpaid lines only.
+- A repository test runs the query through EF Core with Billing's real model and query filters on the in-memory provider (`InvoiceRepositoryTests`), so it fails if the filter comes back.
+
+**Consequences**
+- The day a removed test was paid keeps its collection, and the edit day shows the refund ("-₹300" under Laboratory). Both days add up to what actually changed hands.
+- No database change and no web change. Only the API needs updating.
+- The unit test project now uses `Microsoft.EntityFrameworkCore.InMemory` (test-only).
+
 ### ADR-224: A paid bill's lab tests can be changed, added and removed, the difference settled on the edit day
 **Date:** 2026-12-08
 **Status:** Accepted

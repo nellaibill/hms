@@ -107,11 +107,19 @@ internal class InvoiceRepository : IInvoiceRepository
 
         // Two queries, not a join: Payment has no navigation to its Invoice, and the invoices
         // are needed whole (with Items) so each payment can be matched to its line.
+        //
+        // ADR-225: the lines come back removed ones included. A lab test taken off a paid bill
+        // (ADR-224) is soft-deleted, and InvoiceLineItem's query filter would leave it out of the
+        // Include — its payment and its refund then had no line and dropped off the Collection
+        // Summary. IgnoreQueryFilters lifts every filter on this query (the Billing filters are
+        // unnamed soft-delete ones), so the invoice's own soft-delete is checked by hand. Only
+        // ADR-224 removes a line that has payments: ADR-193 removes unpaid lines only.
         var invoiceIds = payments.Select(p => p.InvoiceId).Distinct().ToList();
         var invoices = await _dbContext.Invoices
+            .IgnoreQueryFilters()
             .AsNoTracking()
             .Include(i => i.Items)
-            .Where(i => invoiceIds.Contains(i.Id) && !i.IsVoided)
+            .Where(i => invoiceIds.Contains(i.Id) && !i.IsDeleted && !i.IsVoided)
             .ToDictionaryAsync(i => i.Id, cancellationToken);
 
         return payments
