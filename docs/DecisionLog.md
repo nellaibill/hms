@@ -112,6 +112,26 @@ Edit Bill (ADR-193) works on today's bills only, so a mistake found the next day
 - The visit's consultant moves with the bill only while the doctor hasn't started (ADR-199). Past days' visits are normally completed by the nightly job (ADR-110), so they stay as they were.
 - No migration. The API and web change together.
 
+### ADR-222: The bill and the lab report print the UHID as six digits in pairs ("03-09-82")
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+A UHID is stored as "P-2026-30982": "P", the year it was issued and a running number. The hospital wants the printed UHID to be a fixed six digits split into pairs, the way its staff and patients read it. The change is for display only: the stored UHID, numbering, search and API stay as they are. It was started with the two printouts patients take home, the bill and the lab report.
+
+**Decision**
+- One helper, `formatUhid` (`frontend/web/src/lib/uhid.ts`), turns a stored UHID into the printed form: the number alone, padded with leading zeros to six digits, with a hyphen after every two. "P-2026-30982" → "03-09-82", "P-2026-41001" → "04-10-01", "P-2026-512" → "00-05-12".
+- The "P-" and the year are left off. The number never restarts (ADR-173), so it alone tells patients apart.
+- A number too long for six digits is padded to the next even length instead ("P-2026-1234567" → "01-23-45-67"). Anything not shaped like a stored UHID prints unchanged; an empty UHID prints nothing.
+- Used on the bill print (`InvoicePrintTemplate`: OP slip and full bill) and the lab report print (`LabReportPrintTemplate`).
+- The helper is used only where a UHID is shown. Screens send the stored UHID back to the server (new bill, Edit Bill, lab orders), so formatting it when data arrives would save "03-09-82" into those records.
+
+**Consequences**
+- Every bill and lab report printout shows the new form, for all hospitals.
+- Screens, other printouts (registration slip, OPD consultation, pharmacy bill, discharge summary), CSV/Excel downloads and server-written messages still show "P-2026-30982" until they adopt the helper.
+- Searching for "03-09-82" finds nothing yet; typing the number ("30982") still works.
+- No API or database change.
+
 ### ADR-221: The lab report's columns line up across every section
 **Date:** 2026-12-07
 **Status:** Accepted
