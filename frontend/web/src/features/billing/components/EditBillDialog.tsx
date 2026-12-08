@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
-import { hospitalDateOf, hospitalToday } from '@/lib/hospitalTime';
+import { hospitalDateOf } from '@/lib/hospitalTime';
 import { resolveRecordLabel } from '@/features/masters';
 import { consultantsApi, consultationTypesApi } from '@/services/apiClient';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
@@ -111,7 +111,8 @@ interface EditBillDialogProps {
 }
 
 /**
- * Edit Bill (ADR-193) — corrects a bill made today in place, keeping its number. Each line's
+ * Edit Bill (ADR-193) — corrects a bill made today (any day for a Super Admin, ADR-223) in place,
+ * keeping its number. Each line's
  * consultant can change, and the bill can move to another patient or visit. While nothing on
  * the bill is paid, a line's quantity can change and lines can be removed too; prices stay as
  * billed, from the Price List, so an edit is never a way round discount approval. A paid bill's
@@ -150,8 +151,10 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [visits],
   );
-  const today = hospitalToday();
-  const defaultVisitId = (visitOptions.find((visit) => hospitalDateOf(visit.createdAt) === today) ?? visitOptions[0])?.visitId ?? patient.id;
+  // A bill moved to another patient goes on that patient's visit from the bill's own day — today,
+  // except when a Super Admin edits an older bill (ADR-223) — else their newest one.
+  const billDay = hospitalDateOf(billing.createdAt);
+  const defaultVisitId = (visitOptions.find((visit) => hospitalDateOf(visit.createdAt) === billDay) ?? visitOptions[0])?.visitId ?? patient.id;
   const visitId = chosenVisitId ?? defaultVisitId;
   // A bill with no registered visit carries the patient's own id (CreateInvoiceRequest.VisitId).
   const noVisitValue = patient.id;
@@ -446,7 +449,8 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 }
 
 /** "Edit Bill" on a saved bill (ADR-193) — shown only when the server says it can be edited now
- * (a bill made today, not cancelled, no discount or cancellation waiting) and the user can make
+ * (a bill made today — any day for a Super Admin sign-in, ADR-223 — not cancelled, no discount or
+ * cancellation waiting) and the user can make
  * bills, the same "finance-billing.create" the server checks. When the only thing in the way is
  * a completed scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdited?: (updated: Billing) => void }) {

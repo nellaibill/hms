@@ -12,10 +12,11 @@ namespace HMS.Modules.Billing.Application;
 
 /// <summary>
 /// Bill editing (ADR-193): a counter bill made today can be corrected in place — keeping its
-/// number — instead of being cancelled and billed again. While nothing on it is paid its lines
-/// can be changed, added and removed, priced and checked exactly as a new bill's are; once
-/// anything is paid the amounts are locked and only the consultants can change. Either way the
-/// bill can move to another patient or visit. Its lab order follows it.
+/// number — instead of being cancelled and billed again. A Super Admin can correct a bill from
+/// any day (ADR-223). While nothing on it is paid its lines can be changed, added and removed,
+/// priced and checked exactly as a new bill's are; once anything is paid the amounts are locked
+/// and only the consultants can change. Either way the bill can move to another patient or
+/// visit. Its lab order follows it.
 /// </summary>
 internal partial class InvoiceService
 {
@@ -31,7 +32,7 @@ internal partial class InvoiceService
 
         // The completed-scan lock (ADR-212) counts only when nothing else stops the edit, so the
         // page can tell "show the scan popup" apart from every older reason (button hidden).
-        var ruleReason = await GetEditBlockReasonAsync(invoice, cancellationToken);
+        var ruleReason = await GetEditBlockReasonAsync(invoice, isSuperAdmin, cancellationToken);
         var scanReason = ruleReason is null ? CompletedScanLock.EditReason(invoice, isSuperAdmin) : null;
         var reason = ruleReason ?? scanReason;
         return Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse
@@ -47,11 +48,12 @@ internal partial class InvoiceService
     /// <summary>
     /// Why <paramref name="invoice"/> can't be edited, or null if it can. The same bills a
     /// cancellation can be asked for (InvoiceRevertService): OP and Emergency counter bills made
-    /// today, hospital time — an older bill is a settled day's collection. A bill with a
-    /// discount, or with a cancellation waiting, is left alone: both are decisions already taken
-    /// on the bill as it stands.
+    /// today, hospital time — an older bill is a settled day's collection. A Super Admin can edit
+    /// a bill from any day (ADR-223): a paid bill's amounts stay locked whatever its date, so the
+    /// day's collection doesn't change. A bill with a discount, or with a cancellation waiting, is
+    /// left alone: both are decisions already taken on the bill as it stands.
     /// </summary>
-    private async Task<string?> GetEditBlockReasonAsync(Invoice invoice, CancellationToken cancellationToken)
+    private async Task<string?> GetEditBlockReasonAsync(Invoice invoice, bool isSuperAdmin, CancellationToken cancellationToken)
     {
         if (invoice.IsVoided)
         {
@@ -69,7 +71,7 @@ internal partial class InvoiceService
         }
 
         var billDate = InvoiceRevertService.HospitalDate(invoice.CreatedAt);
-        if (billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime))
+        if (!isSuperAdmin && billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime))
         {
             return $"Only today's bills can be edited — this bill is from {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.";
         }
@@ -123,7 +125,7 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        if ((await GetEditBlockReasonAsync(invoice, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.IsSuperAdmin)) is { } blocked)
+        if ((await GetEditBlockReasonAsync(invoice, actor.IsSuperAdmin, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.IsSuperAdmin)) is { } blocked)
         {
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, blocked);
         }
@@ -229,8 +231,14 @@ internal partial class InvoiceService
 
         await _repository.SaveChangesAsync(cancellationToken);
 
+        // A Super Admin's edit of an older bill (ADR-223) names the bill's day, since it changes
+        // that day's reports after the fact.
+        var billDate = InvoiceRevertService.HospitalDate(invoice.CreatedAt);
+        var olderBill = billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime)
+            ? $" (bill of {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)})"
+            : string.Empty;
         var after = invoice.ToResponse();
-        await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
+        await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}{olderBill}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
 
         // A consultation's consultant corrected on a bill that stayed on its visit: the patient
         // waits in the new doctor's queue now, not the old one's (ADR-199).
