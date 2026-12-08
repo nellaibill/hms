@@ -1,5 +1,6 @@
 import { Loader2, Printer, TrendingUp } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { useInvoicesForReportQuery } from '@/features/billing';
@@ -8,6 +9,7 @@ import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   billingTypesSummary,
+  consultantCostPrintColumns,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -16,6 +18,7 @@ import {
   onlyOpAccountBillings,
   opReportHiddenColumns,
   opSubReportFilters,
+  OP_REPORT_PROFIT_LABELS,
   OP_SUB_REPORTS,
   Pagination,
   paginate,
@@ -54,6 +57,9 @@ const ROWS_PER_PAGE = 10;
  * With more than one kind of service in view (All Services, no Billing Type picked), the lines
  * go head by head — Consultation, Radiology, Procedure, Injection, Lab — each with its subtotal,
  * and a totals bar stays at the foot of the screen through scrolling and paging (ADR-171).
+ *
+ * Print Consultant Cost (ADR-226) prints the same report less Charge and Hospital Cost: only the
+ * Consultant Cost and the Discount are left of the money. Not on Lab, which pays no consultant.
  */
 export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
   const subReport = OP_SUB_REPORTS[subReportKey];
@@ -126,6 +132,15 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const consultantDepartmentIds =
     appliedFilters.consultantId && !appliedFilters.departmentId ? [...new Set(filteredRows.map((row) => row.departmentId).filter(Boolean))] : [];
   const departmentId = appliedFilters.departmentId ?? (consultantDepartmentIds.length === 1 ? consultantDepartmentIds[0] : undefined);
+  // ADR-226: Print Consultant Cost switches the printout over for one print, then back, so the
+  // Print button and the browser's own Ctrl+P keep printing the full report.
+  const [consultantCostPrint, setConsultantCostPrint] = useState(false);
+  function printConsultantCost() {
+    flushSync(() => setConsultantCostPrint(true));
+    window.addEventListener('afterprint', () => setConsultantCostPrint(false), { once: true });
+    window.print();
+  }
+
   const filterSummary = [
     // A sub-report's own type is in its title.
     !subReport.billingType && billingTypesSummary(appliedFilters),
@@ -161,6 +176,12 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                   <Printer className="h-4 w-4" />
                   Print
                 </Button>
+                {!subReport.hideConsultantAmount && (
+                  <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={printConsultantCost} disabled={filteredRows.length === 0}>
+                    <Printer className="h-4 w-4" />
+                    Print Consultant Cost
+                  </Button>
+                )}
                 <ProfitExportButtons
                   range={appliedRange}
                   rows={filteredRows}
@@ -226,14 +247,14 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
       </div>
 
       <ProfitReportPrint
-        title={title}
+        title={consultantCostPrint ? `${title} · Consultant Cost` : title}
         range={appliedRange}
         filterSummary={filterSummary}
         rows={orderedRows}
         totals={totals}
-        labels={labels}
-        hidden={hidden}
-        showCostSplit={subReport.showCostSplit}
+        labels={consultantCostPrint ? OP_REPORT_PROFIT_LABELS : labels}
+        hidden={consultantCostPrint ? consultantCostPrintColumns(hidden) : hidden}
+        showCostSplit={consultantCostPrint ? false : subReport.showCostSplit}
         showToken={subReport.showToken}
         discountLast
         headGroups={headGroups}
