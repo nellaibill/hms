@@ -297,6 +297,64 @@ public class InvoiceServiceEditTests
     }
 
     [Fact]
+    public async Task GetEditStatusAsync_OnAnOlderBill_LetsASuperAdminEdit()
+    {
+        // ADR-223: a Super Admin can correct a bill from any day; its amounts stay locked once paid.
+        var invoice = GivenBill(paid: true);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: true, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeTrue(result.Value.Reason);
+        result.Value.AmountsLocked.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAnOlderBill_StillStopsAReceptionist()
+    {
+        var invoice = GivenBill(paid: true);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.Reason.Should().Contain("Only today's bills");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnOlderPaidBill_LetsASuperAdminChangeTheConsultantAndLogsTheBillsDay()
+    {
+        var invoice = GivenBill(paid: true);
+        var billDay = InvoiceRevertService.HospitalDate(invoice.CreatedAt).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }] };
+        var superAdmin = new BillingActor(Guid.NewGuid(), "superadmin", IsSuperAdmin: true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, superAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        invoice.Items.Single().BilledConsultantId.Should().Be("dr-ramalakshmi");
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r => r.Description.Contains($"(bill of {billDay})")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnOlderPaidBill_KeepsTheAmountsLockedForASuperAdmin()
+    {
+        var invoice = GivenBill(paid: true);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { UnitPrice = request.Items[0].UnitPrice + 100m }] };
+        var superAdmin = new BillingActor(Guid.NewGuid(), "superadmin", IsSuperAdmin: true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, superAdmin, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+    }
+
+    [Fact]
     public async Task UpdateAsync_RefusesABillWithACancellationWaiting()
     {
         var invoice = GivenBill();

@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-223: A Super Admin can edit a bill from any day
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+Edit Bill (ADR-193) works on today's bills only, so a mistake found the next day, such as the wrong doctor on a paid scan, could only be put right by cancelling the bill and billing again. The user asked for the Super Admin to be able to edit a bill whatever its date. Asked how far that goes on a paid bill, the user chose the same edit as today: consultants and patient, with the amounts locked.
+
+**Decision**
+- **Any day, Super Admin only.** For a Super Admin sign-in (the `LoginType` claim, as for approvals), Edit Bill's "only today's bills" rule is skipped, in `GET …/{id}/edit-status` and in `PUT invoices/{id}`. Everyone else keeps today's bills only.
+- **Every other rule stays.** A paid bill's amounts stay locked, so the money collected that day doesn't change: only each line's consultant and the patient or visit can change. On an unpaid bill, quantities can change and lines can be removed, as today. A cancelled or voided bill, a bill with a discount (applied or waiting), a bill with a cancellation waiting, and a bill with pharmacy or IP charges still can't be edited. The completed-scan lock already lets a Super Admin through (ADR-212).
+- **Audit.** The Activity Log line for an older bill names the bill's day, for example "Edited invoice INV-2026-339 (bill of 07/12/2026): Radiology consultant Dr. A → Dr. B".
+- **Web.** No new screen. The invoice page (Accounts → a bill) shows Edit Bill on an older bill when the server allows it. When the bill moves to another patient, the dialog first offers that patient's visit from the bill's own day, else their newest visit.
+
+**Consequences**
+- A consultant change on an older bill changes that day's consultant-wise reports and profit (the line's cost becomes the new consultant's share, ADR-153, from today's Masters).
+- The visit's consultant moves with the bill only while the doctor hasn't started (ADR-199). Past days' visits are normally completed by the nightly job (ADR-110), so they stay as they were.
+- No migration. The API and web change together.
+
 ### ADR-221: The lab report's columns line up across every section
 **Date:** 2026-12-07
 **Status:** Accepted
