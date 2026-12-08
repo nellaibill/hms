@@ -40,6 +40,8 @@ internal interface IInvoiceRepository
 
     /// <summary>Every payment recorded in [<paramref name="fromUtc"/>, <paramref name="toUtc"/>),
     /// oldest first, each with its invoice (Items included) — the Collection Summary (ADR-125).
+    /// The invoice's lines include removed (soft-deleted) ones, so the payment and refund of a lab
+    /// test taken off a paid bill (ADR-224) still find their line (ADR-225).
     /// Payments on voided invoices are left out. Read-only (not tracked).</summary>
     Task<IReadOnlyList<(Payment Payment, Invoice Invoice)>> GetPaymentsTakenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
 
