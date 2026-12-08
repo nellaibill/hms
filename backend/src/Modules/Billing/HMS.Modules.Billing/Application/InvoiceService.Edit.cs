@@ -15,8 +15,9 @@ namespace HMS.Modules.Billing.Application;
 /// number — instead of being cancelled and billed again. A Super Admin can correct a bill from
 /// any day (ADR-223). While nothing on it is paid its lines can be changed, added and removed,
 /// priced and checked exactly as a new bill's are; once anything is paid the amounts are locked
-/// and only the consultants can change. Either way the bill can move to another patient or
-/// visit. Its lab order follows it.
+/// and only the consultants can change — except a fully paid bill's lab tests, which can be
+/// changed, added and removed with the difference collected or refunded there and then
+/// (ADR-224). Either way the bill can move to another patient or visit. Its lab order follows it.
 /// </summary>
 internal partial class InvoiceService
 {
@@ -41,6 +42,7 @@ internal partial class InvoiceService
             Reason = reason,
             LockedByCompletedScan = scanReason is not null,
             AmountsLocked = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid),
+            PaidLabTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid,
             LabStartedLineIds = reason is null ? [.. await LabStartedLinesAsync(invoice, cancellationToken)] : [],
         });
     }
@@ -201,7 +203,7 @@ internal partial class InvoiceService
         var changes = new List<string>();
 
         var applied = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid)
-            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, changes, actorId, cancellationToken)
+            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labStarted, changes, actorId, cancellationToken)
             : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labStarted, changes, actorId, cancellationToken);
         if (!applied.IsSuccess)
         {
@@ -302,55 +304,188 @@ internal partial class InvoiceService
     /// billed exactly as it was — only its consultant and department may change. A consultation's
     /// new consultant must offer its consultation type, and its cost becomes that consultant's
     /// share (ADR-153); other lines keep their cost, which doesn't depend on the consultant.
+    /// <para>
+    /// ADR-224: on a fully paid bill the lab tests can change too. A test removed is refunded —
+    /// a payment of minus its total — and a test added is paid, both by
+    /// <see cref="UpdateInvoiceRequest.SettlementMethod"/> and dated now, so the day the bill was
+    /// paid keeps its collection and today's shows the difference. A changed test is the old one
+    /// refunded and the new one paid. A test the lab has started on can't change. A part-paid bill
+    /// keeps the older rule, so nothing unpaid is ever refunded.
+    /// </para>
     /// </summary>
     private async Task<Result> ApplyPaidBillEditAsync(
         Invoice invoice,
         UpdateInvoiceRequest request,
         IReadOnlyDictionary<Guid, InvoiceLineItem> savedLines,
+        IReadOnlyCollection<Guid> labStarted,
         List<string> changes,
         Guid? actorId,
         CancellationToken cancellationToken)
     {
-        const string LockedMessage = "This bill is paid, so only the consultant and the patient can be changed. To change what was billed, cancel the bill and bill again.";
-        if (request.Items.Count != savedLines.Count
-            || request.Items.Any(row => row.Id is not { } rowId || !IsBilledAsSaved(savedLines[rowId], row)))
+        var labTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid;
+        var lockedMessage = labTestsEditable
+            ? "This bill is paid, so only its lab tests, the consultants and the patient can be changed. To change anything else, cancel the bill and bill again."
+            : "This bill is paid, so only the consultant and the patient can be changed. To change what was billed, cancel the bill and bill again.";
+
+        var refunded = new List<InvoiceLineItem>();
+        var added = new List<CreateInvoiceLineItemRequest>();
+        var changed = new List<UpdateInvoiceLineItemRequest>();
+        foreach (var line in savedLines.Values)
         {
-            return Result.Failure(BillingErrorCodes.PaidAmountsLocked, LockedMessage);
+            var row = request.Items.FirstOrDefault(i => i.Id == line.Id);
+            if (row is not null && IsBilledAsSaved(line, row))
+            {
+                if (!IsSameConsultant(line, row))
+                {
+                    changed.Add(row);
+                }
+
+                continue;
+            }
+
+            if (!labTestsEditable || line.BillingType != BillingType.Laboratory)
+            {
+                return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
+            }
+
+            if (labStarted.Contains(line.Id))
+            {
+                return Result.Failure(
+                    BillingErrorCodes.LabAlreadyStarted,
+                    "The lab has already collected the sample for a lab test on this bill, so that test can't be changed or removed — only its consultant can.");
+            }
+
+            refunded.Add(line);
+            if (row is not null)
+            {
+                added.Add(row);
+            }
         }
 
-        var changed = request.Items
-            .Where(row => !IsSameConsultant(savedLines[row.Id!.Value], row))
-            .ToList();
-        if (changed.Count == 0)
+        foreach (var row in request.Items.Where(i => i.Id is null))
+        {
+            if (!labTestsEditable || row.BillingType != BillingType.Laboratory)
+            {
+                return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
+            }
+
+            added.Add(row);
+        }
+
+        IReadOnlyList<InvoiceLineItemSpec> addedSpecs = [];
+        if (added.Count > 0)
+        {
+            var priced = await PriceLinesAsync(added, cancellationToken);
+            if (!priced.IsSuccess)
+            {
+                return Result.Failure(priced.ErrorCode!, priced.Error!);
+            }
+
+            addedSpecs = priced.Value!;
+        }
+
+        if (changed.Count > 0)
+        {
+            var offeredCheck = await ValidateConsultationTypesOfferedAsync(changed, cancellationToken);
+            if (!offeredCheck.IsSuccess)
+            {
+                return offeredCheck;
+            }
+
+            var consultations = changed.Where(row => row.BillingType == BillingType.Consultation).ToList();
+            var consultationCosts = await ResolveLineCostsAsync(
+                consultations,
+                new (decimal? Amount, decimal? DoctorCharge)[consultations.Count],
+                new decimal?[consultations.Count],
+                cancellationToken);
+
+            foreach (var row in changed)
+            {
+                var line = savedLines[row.Id!.Value];
+                var index = consultations.IndexOf(row);
+                (decimal? UnitCost, decimal? UnitDoctorShare)? cost = index < 0
+                    ? null
+                    : (consultationCosts[index]?.UnitCost, consultationCosts[index]?.UnitDoctorShare);
+                changes.Add(await DescribeConsultantChangeAsync(line, row, cancellationToken));
+                invoice.ChangeLineConsultant(line.Id, row.DepartmentId, row.ConsultantId, cost, actorId);
+            }
+        }
+
+        if (refunded.Count == 0 && addedSpecs.Count == 0)
         {
             return Result.Success();
         }
 
-        var offeredCheck = await ValidateConsultationTypesOfferedAsync(changed, cancellationToken);
-        if (!offeredCheck.IsSuccess)
+        // New tests first, refunds last, so the bill always has a line.
+        var method = request.SettlementMethod ?? PaymentMethod.Cash;
+        var reference = request.SettlementReference;
+        decimal collectedTotal = 0m, refundedTotal = 0m;
+        foreach (var spec in addedSpecs)
         {
-            return offeredCheck;
+            var line = invoice.AddLine(spec, actorId);
+            invoice.MarkItemPaid(line.Id, actorId);
+            if (line.Total > 0)
+            {
+                await _paymentRepository.AddAsync(Payment.Create(invoice.Id, line.Id, line.Total, method, reference, actorId), cancellationToken);
+            }
+
+            collectedTotal += line.Total;
+            changes.Add($"added lab test {await LabLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} collected)");
         }
 
-        var consultations = changed.Where(row => row.BillingType == BillingType.Consultation).ToList();
-        var consultationCosts = await ResolveLineCostsAsync(
-            consultations,
-            new (decimal? Amount, decimal? DoctorCharge)[consultations.Count],
-            new decimal?[consultations.Count],
-            cancellationToken);
-
-        foreach (var row in changed)
+        foreach (var line in refunded)
         {
-            var line = savedLines[row.Id!.Value];
-            var index = consultations.IndexOf(row);
-            (decimal? UnitCost, decimal? UnitDoctorShare)? cost = index < 0
-                ? null
-                : (consultationCosts[index]?.UnitCost, consultationCosts[index]?.UnitDoctorShare);
-            changes.Add(await DescribeConsultantChangeAsync(line, row, cancellationToken));
-            invoice.ChangeLineConsultant(line.Id, row.DepartmentId, row.ConsultantId, cost, actorId);
+            if (line.Total > 0)
+            {
+                await _paymentRepository.AddAsync(Payment.Create(invoice.Id, line.Id, -line.Total, method, reference, actorId), cancellationToken);
+            }
+
+            refundedTotal += line.Total;
+            changes.Add($"removed lab test {await LabLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} refunded)");
+            invoice.RemoveRefundedLine(line.Id, actorId);
         }
+
+        var difference = collectedTotal - refundedTotal;
+        changes.Add(difference switch
+        {
+            > 0 => $"{ActivityLogMoney.Format(difference)} collected by {method}",
+            < 0 => $"{ActivityLogMoney.Format(-difference)} refunded by {method}",
+            _ => "nothing to collect or refund",
+        });
 
         return Result.Success();
+    }
+
+    /// <summary>A lab line's test or package name, for the Activity Log. Best-effort: a failed
+    /// Masters lookup names it by its id and never fails the edit.</summary>
+    private async Task<string> LabLineNameAsync(InvoiceLineItem line, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(line.CustomServiceName))
+        {
+            return line.CustomServiceName.Trim();
+        }
+
+        try
+        {
+            if (line.PackageId is { } packageId)
+            {
+                return await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken) is { IsSuccess: true, Value.Name: { } packageName }
+                    ? packageName
+                    : "package";
+            }
+
+            if (Guid.TryParse(line.ServiceId, out var serviceId)
+                && await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken) is { IsSuccess: true, Value.Name: { } serviceName })
+            {
+                return serviceName;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Masters: could not name lab line '{LineId}' for the Activity Log.", line.Id);
+        }
+
+        return line.ServiceId ?? "test";
     }
 
     /// <summary>
@@ -382,56 +517,17 @@ internal partial class InvoiceService
             }
         }
 
-        var chargeCheck = await ValidateConsultationChargesAsync(items, cancellationToken);
-        if (!chargeCheck.IsSuccess)
+        var priced = await PriceLinesAsync(items, cancellationToken);
+        if (!priced.IsSuccess)
         {
-            return chargeCheck;
+            return Result.Failure(priced.ErrorCode!, priced.Error!);
         }
-
-        var offeredCheck = await ValidateConsultationTypesOfferedAsync(items, cancellationToken);
-        if (!offeredCheck.IsSuccess)
-        {
-            return offeredCheck;
-        }
-
-        var bedsideCharges = await ResolveBedsideChargesAsync(items, cancellationToken);
-        if (!bedsideCharges.IsSuccess)
-        {
-            return Result.Failure(bedsideCharges.ErrorCode!, bedsideCharges.Error!);
-        }
-
-        var doctorCharges = await ResolveDoctorChargesAsync(items, cancellationToken);
-        if (!doctorCharges.IsSuccess)
-        {
-            return Result.Failure(doctorCharges.ErrorCode!, doctorCharges.Error!);
-        }
-
-        var lineCosts = await ResolveLineCostsAsync(items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
 
         int added = 0, revised = 0, removed = 0;
         for (var index = 0; index < request.Items.Count; index++)
         {
             var row = request.Items[index];
-            var spec = new InvoiceLineItemSpec(
-                row.BillingType,
-                row.DepartmentId,
-                row.ConsultantId,
-                row.ServiceId,
-                row.PackageId,
-                row.Quantity,
-                row.UnitPrice,
-                Discount: 0m,
-                DiscountApproved: false,
-                DiscountApprovedBy: null,
-                RateOptionId: row.RateOptionId,
-                RateOptionName: row.RateOptionName,
-                IsBedside: row.IsBedside,
-                BedsideAmount: bedsideCharges.Value![index].Amount,
-                BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
-                UnitCost: lineCosts[index]?.UnitCost,
-                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
-                DoctorCharge: doctorCharges.Value![index],
-                CustomServiceName: row.CustomServiceName);
+            var spec = priced.Value![index];
 
             if (row.Id is not { } rowId)
             {
@@ -479,6 +575,61 @@ internal partial class InvoiceService
         }
 
         return Result.Success();
+    }
+
+    /// <summary>Checks and prices edited rows exactly as a new bill's (CreateAsync): consultation
+    /// charges and types, bedside and doctor's charges, and each line's cost from today's Masters.
+    /// One spec per row, in order, with no discount.</summary>
+    private async Task<Result<IReadOnlyList<InvoiceLineItemSpec>>> PriceLinesAsync(IReadOnlyList<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
+    {
+        var chargeCheck = await ValidateConsultationChargesAsync(items, cancellationToken);
+        if (!chargeCheck.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(chargeCheck.ErrorCode!, chargeCheck.Error!);
+        }
+
+        var offeredCheck = await ValidateConsultationTypesOfferedAsync(items, cancellationToken);
+        if (!offeredCheck.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(offeredCheck.ErrorCode!, offeredCheck.Error!);
+        }
+
+        var bedsideCharges = await ResolveBedsideChargesAsync(items, cancellationToken);
+        if (!bedsideCharges.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(bedsideCharges.ErrorCode!, bedsideCharges.Error!);
+        }
+
+        var doctorCharges = await ResolveDoctorChargesAsync(items, cancellationToken);
+        if (!doctorCharges.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(doctorCharges.ErrorCode!, doctorCharges.Error!);
+        }
+
+        var lineCosts = await ResolveLineCostsAsync(items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
+        var specs = items
+            .Select((row, index) => new InvoiceLineItemSpec(
+                row.BillingType,
+                row.DepartmentId,
+                row.ConsultantId,
+                row.ServiceId,
+                row.PackageId,
+                row.Quantity,
+                row.UnitPrice,
+                Discount: 0m,
+                DiscountApproved: false,
+                DiscountApprovedBy: null,
+                RateOptionId: row.RateOptionId,
+                RateOptionName: row.RateOptionName,
+                IsBedside: row.IsBedside,
+                BedsideAmount: bedsideCharges.Value![index].Amount,
+                BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
+                UnitCost: lineCosts[index]?.UnitCost,
+                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
+                DoctorCharge: doctorCharges.Value![index],
+                CustomServiceName: row.CustomServiceName))
+            .ToList();
+        return Result<IReadOnlyList<InvoiceLineItemSpec>>.Success(specs);
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

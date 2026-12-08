@@ -139,9 +139,11 @@ public record UpdateInvoiceLineItemRequest : CreateInvoiceLineItemRequest
 /// bill made today (hospital time) that isn't cancelled, has no discount and no cancellation
 /// waiting can be edited. While nothing on it is paid, its lines can be changed, added and
 /// removed, priced as at creation. Once anything is paid the amounts are locked: every saved line
-/// must come back as it was, except for its consultant and department. Either way the bill can
-/// be moved to another patient or visit. The bill number stays the same; no payment is taken
-/// here and a discount can't be added.
+/// must come back as it was, except for its consultant and department — but on a fully paid bill
+/// its lab tests can still be changed, added and removed (ADR-224), the difference settled on the
+/// spot: a test added is paid, a test removed is refunded, both dated the edit. Either way the
+/// bill can be moved to another patient or visit. The bill number stays the same and a discount
+/// can't be added.
 /// </summary>
 public record UpdateInvoiceRequest
 {
@@ -155,6 +157,14 @@ public record UpdateInvoiceRequest
     public string PatientUhid { get; init; } = string.Empty;
 
     public IReadOnlyList<UpdateInvoiceLineItemRequest> Items { get; init; } = [];
+
+    /// <summary>ADR-224: how the difference is settled when a paid bill's lab tests change — the
+    /// method the added tests are paid by and the removed ones refunded by. Cash when left out.
+    /// Ignored when no paid lab test changes.</summary>
+    public PaymentMethod? SettlementMethod { get; init; }
+
+    /// <summary>The UPI reference, card slip or transfer number for <see cref="SettlementMethod"/>.</summary>
+    public string? SettlementReference { get; init; }
 }
 
 /// <summary>Whether a bill can be edited now (ADR-193), and how far — backs the bill's Edit
@@ -170,8 +180,13 @@ public record InvoiceEditStatusResponse
     /// page keeps its Edit button and shows <see cref="Reason"/> in a popup instead.</summary>
     public bool LockedByCompletedScan { get; init; }
 
-    /// <summary>Something on the bill is paid: only consultants and the patient can change.</summary>
+    /// <summary>Something on the bill is paid: only consultants and the patient can change —
+    /// except as <see cref="PaidLabTestsEditable"/> says.</summary>
     public bool AmountsLocked { get; init; }
+
+    /// <summary>ADR-224: the whole bill is paid, so its lab tests can still be changed, added and
+    /// removed, the difference collected or refunded on the spot.</summary>
+    public bool PaidLabTestsEditable { get; init; }
 
     /// <summary>Lines whose tests the lab has started on (a sample collected or later): they
     /// can't be changed or removed, and while there are any the bill can't move to another

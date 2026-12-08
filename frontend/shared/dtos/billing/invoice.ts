@@ -90,13 +90,19 @@ export interface UpdateInvoiceLineItemRequest extends CreateInvoiceLineItemReque
 
 /** Mirrors HMS.Modules.Billing.Contracts.UpdateInvoiceRequest (ADR-193) — the bill as it should
  * now read. Paid bills: every saved line must come back as it was but for its consultant and
- * department. No payment and no discount are taken here. */
+ * department — except a fully paid bill's lab tests (ADR-224), whose difference is settled by
+ * `settlementMethod`. No discount is taken here. */
 export interface UpdateInvoiceRequest {
   patientId: string;
   visitId: string;
   patientName: string;
   patientUhid: string;
   items: UpdateInvoiceLineItemRequest[];
+  /** ADR-224: how the difference is settled when a paid bill's lab tests change — added tests
+   * are paid and removed ones refunded by this method, dated the edit. Cash when left out. */
+  settlementMethod?: PaymentMethod | null;
+  /** The UPI reference, card slip or transfer number for `settlementMethod`. */
+  settlementReference?: string | null;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceEditStatusResponse (ADR-193). */
@@ -106,8 +112,12 @@ export interface InvoiceEditStatusResponse {
   /** The only thing stopping the edit is a completed scan on the bill (ADR-212): keep the Edit
    * button and show `reason` in a popup. */
   lockedByCompletedScan?: boolean;
-  /** Something on the bill is paid: only consultants and the patient can change. */
+  /** Something on the bill is paid: only consultants and the patient can change — except as
+   * `paidLabTestsEditable` says. */
   amountsLocked: boolean;
+  /** ADR-224: the whole bill is paid, so its lab tests can still be changed, added and removed,
+   * the difference collected or refunded on the spot. Missing from an older API: false. */
+  paidLabTestsEditable?: boolean;
   /** Lines whose sample the lab has collected: they can't be changed or removed, and the bill
    * can't move to another patient. Their consultant can still change. */
   labStartedLineIds: string[];

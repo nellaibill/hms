@@ -28,6 +28,9 @@ public class InvoiceServiceEditTests
     private readonly ILabOrderService _labOrderService = Substitute.For<ILabOrderService>();
     private readonly IConsultantService _consultantService = Substitute.For<IConsultantService>();
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
+    private readonly IPaymentRepository _payments = Substitute.For<IPaymentRepository>();
+    private readonly IDiagnosticServiceService _diagnosticServices = Substitute.For<IDiagnosticServiceService>();
+    private readonly List<Payment> _recordedPayments = [];
     private readonly FakeClock _clock = new();
     private readonly InvoiceService _sut;
 
@@ -39,7 +42,7 @@ public class InvoiceServiceEditTests
     {
         _sut = new InvoiceService(
             _repository,
-            Substitute.For<IPaymentRepository>(),
+            _payments,
             Substitute.For<IInvoiceDiscountRequestRepository>(),
             _revertRequestRepository,
             Substitute.For<IInvoiceNumberGenerator>(),
@@ -47,7 +50,7 @@ public class InvoiceServiceEditTests
             _patientVisitService,
             _labOrderService,
             Substitute.For<IDiagnosticTestService>(),
-            Substitute.For<IDiagnosticServiceService>(),
+            _diagnosticServices,
             Substitute.For<IDiagnosticPackageService>(),
             _consultantService,
             Substitute.For<IDepartmentService>(),
@@ -60,6 +63,7 @@ public class InvoiceServiceEditTests
         GivenVisit(_patientId, _visitId);
         _labOrderService.GetStartedInvoiceLinesAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Guid>());
         _labOrderService.SyncFromInvoiceAsync(Arg.Any<CreateLabOrderFromInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Result.Success());
+        _payments.When(p => p.AddAsync(Arg.Any<Payment>(), Arg.Any<CancellationToken>())).Do(call => _recordedPayments.Add(call.Arg<Payment>()));
     }
 
     private void GivenVisit(Guid patientId, Guid visitId, VisitType visitType = VisitType.OP)
@@ -75,8 +79,26 @@ public class InvoiceServiceEditTests
     private static InvoiceLineItemSpec Injection(decimal price = 150m) =>
         new(BillingType.Injection, null, "dr-karthikeyan", null, null, 1, price, 0m, false, null);
 
-    private static InvoiceLineItemSpec LabTest(Guid serviceId) =>
-        new(BillingType.Laboratory, null, "dr-karthikeyan", serviceId.ToString(), null, 1, 300m, 0m, false, null);
+    private static InvoiceLineItemSpec LabTest(Guid serviceId, decimal price = 300m) =>
+        new(BillingType.Laboratory, null, "dr-karthikeyan", serviceId.ToString(), null, 1, price, 0m, false, null);
+
+    /// <summary>A lab test in Masters, so the Activity Log can name it.</summary>
+    private Guid GivenLabTestInMasters(string name)
+    {
+        var id = Guid.NewGuid();
+        _diagnosticServices.GetByIdAsync(id, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = id, Name = name }));
+        return id;
+    }
+
+    private static UpdateInvoiceLineItemRequest NewLabRow(Guid serviceId, decimal price) => new()
+    {
+        BillingType = BillingType.Laboratory,
+        ConsultantId = "dr-karthikeyan",
+        ServiceId = serviceId.ToString(),
+        Quantity = 1,
+        UnitPrice = price,
+    };
 
     /// <summary>A bill made just now for Kavin Murugesan's OP visit.</summary>
     private Invoice GivenBill(bool paid = false, params InvoiceLineItemSpec[] lines)
@@ -567,5 +589,153 @@ public class InvoiceServiceEditTests
         public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow;
 
         public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    // ── ADR-224: a paid bill's lab tests ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_SwapsALabTestRefundingTheOldOneAndCollectingTheNewOne()
+    {
+        var hiv = GivenLabTestInMasters("HIV - ELISA");
+        var hbsag = GivenLabTestInMasters("HBsAg");
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(hiv, 300m));
+        var hivLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        var request = AsSaved(invoice);
+        request = request with
+        {
+            Items = [.. request.Items.Select(row => row.Id == hivLine.Id ? row with { ServiceId = hbsag.ToString(), UnitPrice = 200m } : row)],
+            SettlementMethod = PaymentMethod.Upi,
+            SettlementReference = "UPI-4471",
+        };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(700m);
+        result.Value.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        labLine.ServiceId.Should().Be(hbsag.ToString());
+        labLine.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        invoice.FindLineIncludingRemoved(hivLine.Id)!.IsDeleted.Should().BeTrue("the old test stays on record, soft-deleted");
+        _recordedPayments.Select(p => (p.InvoiceLineItemId, p.Amount, p.Method, p.ReferenceNumber)).Should().BeEquivalentTo(
+        [
+            (labLine.Id, 200m, PaymentMethod.Upi, "UPI-4471"),
+            (hivLine.Id, -300m, PaymentMethod.Upi, "UPI-4471"),
+        ]);
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r =>
+                r.Description.Contains("added lab test HBsAg (₹200.00 collected)")
+                && r.Description.Contains("removed lab test HIV - ELISA (₹300.00 refunded)")
+                && r.Description.Contains("₹100.00 refunded by Upi")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_AddsALabTestPaidInCashByDefault()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid(), 300m));
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items, NewLabRow(Guid.NewGuid(), 150m)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(950m);
+        result.Value.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.Amount == 150m && p.Method == PaymentMethod.Cash);
+        await _activityLog.Received(1).LogAsync(Arg.Is<ActivityLogRequest>(r => r.Description.Contains("₹150.00 collected by Cash")), Arg.Any<CancellationToken>());
+        await _labOrderService.Received(1).SyncFromInvoiceAsync(
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 2),
+            Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_RemovesALabTestWithARefund()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid(), 300m), LabTest(Guid.NewGuid(), 100m));
+        var removedLine = invoice.Items.Last();
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(row => row.Id != removedLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(800m);
+        invoice.Items.Should().HaveCount(2);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.InvoiceLineItemId == removedLine.Id && p.Amount == -100m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_RefusesChangingALabTestWhoseSampleIsCollected()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([labLine.Id]);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Select(row => row.Id == labLine.Id ? row with { ServiceId = Guid.NewGuid().ToString() } : row)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.LabAlreadyStarted);
+        _recordedPayments.Should().BeEmpty();
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_StillRefusesAddingALineThatIsNotALabTest()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items, new UpdateInvoiceLineItemRequest { BillingType = BillingType.File, Quantity = 1, UnitPrice = 50m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+        _recordedPayments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPartPaidBill_KeepsItsLabTestsLocked()
+    {
+        var invoice = GivenBill(paid: false, Consultation(), LabTest(Guid.NewGuid()));
+        invoice.MarkItemPaid(invoice.Items.First().Id, null);
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(row => row.Id != labLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAFullyPaidBill_SaysItsLabTestsCanChange()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.AmountsLocked.Should().BeTrue();
+        result.Value.PaidLabTestsEditable.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetCollectionsAsync_KeepsThePaymentAndTheRefundOfALabTestTakenOffABill()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid(), 300m));
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        var paid = Payment.Create(invoice.Id, labLine.Id, 300m, PaymentMethod.Cash, null, null);
+        var refund = Payment.Create(invoice.Id, labLine.Id, -300m, PaymentMethod.Cash, null, null);
+        invoice.RemoveRefundedLine(labLine.Id, null);
+        _repository.GetPaymentsTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns([(paid, invoice), (refund, invoice)]);
+
+        var result = await _sut.GetCollectionsAsync(
+            new CollectionListQuery { From = _clock.UtcNow.AddDays(-1), To = _clock.UtcNow.AddDays(1) },
+            scopedConsultantId: null,
+            CancellationToken.None);
+
+        result.Value!.Select(p => p.Amount).Should().BeEquivalentTo([300m, -300m]);
     }
 }

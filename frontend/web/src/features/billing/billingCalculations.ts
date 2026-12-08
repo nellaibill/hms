@@ -22,7 +22,9 @@ import type {
 import type { BillingItem, BillingType, PaymentStatus } from './types';
 
 export function formatCurrency(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  // A refund (ADR-224) reads "-₹300", not "₹-300".
+  const rounded = Math.round(amount);
+  return `${rounded < 0 ? '-' : ''}₹${Math.abs(rounded).toLocaleString('en-IN')}`;
 }
 
 /** "INV-2026-255" → "255" for report tables and printouts (ADR-127). The number comes from one

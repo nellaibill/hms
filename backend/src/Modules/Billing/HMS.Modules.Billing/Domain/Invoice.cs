@@ -60,9 +60,13 @@ internal class Invoice : Entity
 
     private readonly List<InvoiceLineItem> _items = [];
 
-    /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193)
+    /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193) or <see cref="RemoveRefundedLine"/> (ADR-224)
     /// — a removed line stays in the backing list, soft-deleted, until it is saved.</summary>
     public IReadOnlyCollection<InvoiceLineItem> Items => _items.Where(i => !i.IsDeleted).ToList().AsReadOnly();
+
+    /// <summary>A line of this bill by id, removed ones included — a payment or refund taken on a
+    /// lab test later removed from a paid bill (ADR-224) still belongs to its line.</summary>
+    public InvoiceLineItem? FindLineIncludingRemoved(Guid lineId) => _items.FirstOrDefault(i => i.Id == lineId);
 
     public bool IsVoided { get; private set; }
     public DateTime? VoidedAt { get; private set; }
@@ -211,8 +215,9 @@ internal class Invoice : Entity
         MarkUpdated(updatedBy);
     }
 
-    /// <summary>ADR-193: a line added when the bill is edited. Only while nothing on the bill is
-    /// paid — the caller (InvoiceService) checks that.</summary>
+    /// <summary>ADR-193: a line added when the bill is edited — while nothing on the bill is
+    /// paid, or a lab test added to a paid bill, which the caller then marks paid with a payment
+    /// dated the edit (ADR-224). The caller (InvoiceService) checks which.</summary>
     public InvoiceLineItem AddLine(InvoiceLineItemSpec spec, Guid? createdBy)
     {
         EnsureEditable();
@@ -248,12 +253,24 @@ internal class Invoice : Entity
     /// the caller adds new lines before removing old ones.
     /// </summary>
     public void RemoveLine(Guid lineId, Guid? deletedBy)
+        => RemoveLineCore(lineId, refunded: false, deletedBy);
+
+    /// <summary>
+    /// ADR-224: takes a paid lab test off a paid bill when it is edited. The caller
+    /// (InvoiceService) has recorded the refund — a Payment of minus the line's total, dated the
+    /// edit — so the day the bill was paid keeps its collection and the edit's day shows the
+    /// money going back. Soft-deleted like <see cref="RemoveLine"/>.
+    /// </summary>
+    public void RemoveRefundedLine(Guid lineId, Guid? deletedBy)
+        => RemoveLineCore(lineId, refunded: true, deletedBy);
+
+    private void RemoveLineCore(Guid lineId, bool refunded, Guid? deletedBy)
     {
         EnsureEditable();
         var line = ActiveLine(lineId);
-        if (line.PaymentStatus == Contracts.PaymentStatus.Paid)
+        if (!refunded && line.PaymentStatus == Contracts.PaymentStatus.Paid)
         {
-            throw new InvalidOperationException("A paid line can't be removed from a bill.");
+            throw new InvalidOperationException("A paid line can't be removed from a bill without a refund.");
         }
         if (Items.Count == 1)
         {
