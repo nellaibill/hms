@@ -188,7 +188,8 @@ export default function InvoiceCreatePage() {
   const billingDefaultValues = useMemo<BillingFormValues>(() => {
     const withInvestigations = (values: BillingFormValues): BillingFormValues => ({
       ...values,
-      laboratory: investigationRows.laboratory.length > 0 ? investigationRows.laboratory : values.laboratory,
+      // Under Laboratory Billing's empty top row, where tests are picked (ADR-230).
+      laboratory: investigationRows.laboratory.length > 0 ? [{ ...emptyLaboratoryRow }, ...investigationRows.laboratory] : values.laboratory,
       radiology: investigationRows.radiology.length > 0 ? investigationRows.radiology : values.radiology,
     });
     if (consultationAlreadyBilledForVisit || !billingVisit || billingVisit.consultations.length === 0) {

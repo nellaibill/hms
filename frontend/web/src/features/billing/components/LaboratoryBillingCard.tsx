@@ -1,6 +1,6 @@
 import type { DiagnosticPackage } from '@hms/shared';
 import { FlaskConical, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -30,14 +30,13 @@ interface LaboratoryBillingCardProps {
 }
 
 /**
- * ADR-220: the other lab tests (rows with a test picked) whose consultant differs from the first
- * test's — the ones "Apply this consultant to all lab tests" would change. Empty when the first
- * test has no consultant yet. The empty row at the end isn't a test, so it's never counted.
+ * ADR-220/230: the lab tests (rows with a test picked) whose consultant differs from the top row's
+ * consultant — the ones "Apply this consultant to all lab tests" would change. Empty while the top
+ * row has no consultant.
  */
-function testsToAlign(rows: BillingFormValues['laboratory'] | undefined): number[] {
-  const first = rows?.[0];
-  if (!rows || !first?.itemId || !first.consultantId) return [];
-  return rows.flatMap((row, index) => (index > 0 && row.itemId && row.consultantId !== first.consultantId ? [index] : []));
+function testsToAlign(rows: BillingFormValues['laboratory'] | undefined, entryConsultantId: string): number[] {
+  if (!rows || !entryConsultantId) return [];
+  return rows.flatMap((row, index) => (index > 0 && row.itemId && row.consultantId !== entryConsultantId ? [index] : []));
 }
 
 /**
@@ -55,7 +54,11 @@ function testsToAlign(rows: BillingFormValues['laboratory'] | undefined): number
  */
 export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultConsultantId, onConsultantSelected }: LaboratoryBillingCardProps) {
   const { control, getValues, setValue } = useFormContext<BillingFormValues>();
-  const { fields, append, remove } = useFieldArray({ control, name: 'laboratory' });
+  const { fields, append, insert, remove } = useFieldArray({ control, name: 'laboratory' });
+  // ADR-230: the top row is where every test is picked. Its consultant is kept here, not in the
+  // form, so the top row itself stays an empty row (left off the bill, as before) while it
+  // remembers the doctor for the next test.
+  const [entryConsultantId, setEntryConsultantId] = useState('');
   const rows = useWatch({ control, name: 'laboratory' });
   const { services, isLoading: isLoadingServices } = useDiagnosticServices('Laboratory');
   const packagesQuery = useDiagnosticPackagesQuery({ isActive: true, pageSize: 200, sort: 'name' });
@@ -80,17 +83,20 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
 
-  // ADR-220: a lab bill is nearly always for one doctor, so the first test's Consultant has a
-  // link that puts its consultant on every lab test, instead of picking it again on each row.
+  // ADR-230: a test picked in the top row is added just under it with the top row's consultant
+  // (the newest first, older ones moving down), and the top row stays empty for the next test.
+  const addPickedTest = (picked: { itemType: 'service' | 'package'; itemId: string }) => {
+    insert(1, { ...emptyLaboratoryRow, itemType: picked.itemType, itemId: picked.itemId, consultantId: entryConsultantId }, { shouldFocus: false });
+  };
+
+  // ADR-220: a lab bill is nearly always for one doctor, so the top row's Consultant has a link
+  // that puts its consultant on every lab test, instead of picking it again on each row.
   const labTestCount = (rows ?? []).filter((row) => row.itemId).length;
   const applyFirstConsultantToAll =
-    testsToAlign(rows).length > 0
+    testsToAlign(rows, entryConsultantId).length > 0
       ? () => {
-          const current = getValues('laboratory');
-          const consultantId = current[0]?.consultantId;
-          if (!consultantId) return;
-          for (const index of testsToAlign(current)) {
-            setValue(`laboratory.${index}.consultantId`, consultantId, { shouldValidate: true });
+          for (const index of testsToAlign(getValues('laboratory'), entryConsultantId)) {
+            setValue(`laboratory.${index}.consultantId`, entryConsultantId, { shouldValidate: true });
           }
         }
       : undefined;
@@ -123,15 +129,11 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
           services={services}
           packages={packages}
           consultants={consultants}
-          // The empty row at the end is only there to pick the next test into, so it has no X.
-          showRemove={fields.length > 1 && !(index === fields.length - 1 && !rows?.[index]?.itemId)}
+          // The top row is where tests are picked (ADR-230), and an empty row at the end is only
+          // there to pick a test into, so neither has an X.
+          showRemove={index > 0 && fields.length > 1 && !(index === fields.length - 1 && !rows?.[index]?.itemId)}
           onRemove={() => remove(index)}
-          // Picking a test or package in the last row adds an empty row under it, so the next
-          // test can be picked without pressing "Add another laboratory test" first. An empty
-          // row is left off the bill and skipped by validation (isLaboratoryEntryActive).
-          onItemPicked={() => {
-            if (index === fields.length - 1) append({ ...emptyLaboratoryRow }, { shouldFocus: false });
-          }}
+          entry={index === 0 ? { consultantId: entryConsultantId, onConsultantChange: setEntryConsultantId, onTestPicked: addPickedTest } : undefined}
           isLast={index === fields.length - 1}
           isLoadingItems={isLoadingItems}
           defaultConsultantId={defaultConsultantId}
@@ -152,14 +154,19 @@ interface LaboratoryBillingRowProps {
   consultants: ServiceConsultant[];
   showRemove: boolean;
   onRemove: () => void;
-  /** Called after a test or package is picked in this row. */
-  onItemPicked: () => void;
+  /** Set on the top row only (ADR-230): a test picked there is handed to onTestPicked and added as
+   * a row of its own below, and its Consultant is the card's kept consultant, not a form field. */
+  entry?: {
+    consultantId: string;
+    onConsultantChange: (consultantId: string) => void;
+    onTestPicked: (picked: { itemType: 'service' | 'package'; itemId: string }) => void;
+  };
   isLast: boolean;
   isLoadingItems: boolean;
   defaultConsultantId?: string;
   onConsultantSelected?: (consultantId: string) => void;
-  /** ADR-220: set on the first test only, while another test has a different (or no)
-   * consultant — shows the "Apply this consultant to all lab tests" link under its Consultant. */
+  /** ADR-220/230: set on the top row only, while a test has a different (or no) consultant —
+   * shows the "Apply this consultant to all lab tests" link under its Consultant. */
   onApplyConsultantToAll?: () => void;
   labTestCount: number;
 }
@@ -172,7 +179,7 @@ function LaboratoryBillingRow({
   consultants,
   showRemove,
   onRemove,
-  onItemPicked,
+  entry,
   isLast,
   isLoadingItems,
   defaultConsultantId,
@@ -234,9 +241,12 @@ function LaboratoryBillingRow({
                 onValueChange={(value) => {
                   const parsed = parseLabOptionValue(value);
                   if (!parsed) return;
+                  if (entry) {
+                    entry.onTestPicked(parsed);
+                    return;
+                  }
                   setValue(`${basePath}.itemType`, parsed.itemType);
                   field.onChange(parsed.itemId);
-                  onItemPicked();
                 }}
                 options={itemOptions}
                 placeholder={isLoadingItems ? 'Loading items…' : 'Select a test or package'}
@@ -258,9 +268,10 @@ function LaboratoryBillingRow({
             control={control}
             render={({ field }) => (
               <Select
-                value={field.value || undefined}
+                value={(entry ? entry.consultantId : field.value) || undefined}
                 onValueChange={(value) => {
-                  field.onChange(value);
+                  if (entry) entry.onConsultantChange(value);
+                  else field.onChange(value);
                   onConsultantSelected?.(value);
                 }}
               >
