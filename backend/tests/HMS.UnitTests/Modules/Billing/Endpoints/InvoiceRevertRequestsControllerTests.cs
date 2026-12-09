@@ -82,10 +82,56 @@ public class InvoiceRevertRequestsControllerTests
         result.Should().BeOfType<OkObjectResult>();
     }
 
-    private Guid SetCaller(string loginType, string username = "user1")
+    // ADR-228: an Admin (the "admin" login type, or a role named "Admin", which signs in as
+    // "staff") or a Super Admin cancels a bill from any day, without approval.
+    [Theory]
+    [InlineData("superAdmin", "Super Admin", true)]
+    [InlineData("admin", "Hospital Administrator", true)]
+    [InlineData("staff", "Admin", true)]
+    [InlineData("receptionist", "Receptionist", false)]
+    [InlineData("staff", "OP Staff", false)]
+    public async Task Create_TellsTheServiceWhetherTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool expected)
+    {
+        var userId = SetCaller(loginType, "user1", roleName);
+        var validator = Substitute.For<IValidator<CreateInvoiceRevertRequest>>();
+        validator.ValidateAsync(Arg.Any<CreateInvoiceRevertRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
+        var sut = new InvoiceRevertRequestsController(_service, validator, Substitute.For<IValidator<ApproveInvoiceRevertRequest>>(), Substitute.For<IValidator<RejectInvoiceRevertRequest>>())
+        {
+            ControllerContext = _sut.ControllerContext,
+        };
+        _service.CreateAsync(Arg.Any<Guid>(), Arg.Any<CreateInvoiceRevertRequest>(), Arg.Any<Guid?>(), Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceRevertRequestResponse>.Success(new InvoiceRevertRequestResponse()));
+        var invoiceId = Guid.NewGuid();
+
+        await sut.Create(invoiceId, new CreateInvoiceRevertRequest { Reason = "Wrong consultant billed" }, CancellationToken.None);
+        _service.GetForInvoiceAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse()));
+        await sut.GetForInvoice(invoiceId, CancellationToken.None);
+
+        await _service.Received(1).CreateAsync(invoiceId, Arg.Any<CreateInvoiceRevertRequest>(), userId, "user1", expected, Arg.Any<CancellationToken>());
+        await _service.Received(1).GetForInvoiceAsync(invoiceId, expected, Arg.Any<CancellationToken>());
+    }
+
+    // Approving someone else's request stays Super Admin only, even for a role named "Admin".
+    [Fact]
+    public async Task Approve_IsStillForbiddenForARoleNamedAdmin()
+    {
+        SetCaller("staff", roleName: "Admin");
+
+        var result = await _sut.Approve(Guid.NewGuid(), new ApproveInvoiceRevertRequest(), CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+    }
+
+    private Guid SetCaller(string loginType, string username = "user1", string? roleName = null)
     {
         var userId = Guid.NewGuid();
         var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType) };
+        if (roleName is not null)
+        {
+            claims.Add(new Claim("RoleName", roleName));
+        }
+
         _sut.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")) },

@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-228: An Admin and a Super Admin can edit and cancel a bill from any day
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+A bill from yesterday (an injection bill on the invoice page) showed Edit Bill for the Super Admin (ADR-223) but no Cancel: cancellation could only be asked for on the bill's own day (ADR-106), and then waited for a Super Admin's approval. The user asked for the Super Admin and the Admin to both have the flexibility to edit and cancel bills. At LHS the administrator role is named "Admin". That name matches none of the sign-in login types (ADR-213 maps only "Hospital Administrator" to `admin`), so those users sign in as `staff`, and no admin check reached them.
+
+**Decision**
+- **Who.** Billing treats a caller as an Admin when their login type is `admin` (role "Hospital Administrator") or their role is named "Admin" (the `RoleName` claim, trimmed, any case). Together with a Super Admin sign-in, `BillingClaims.IsAdminOrSuperAdmin()`. This is a Billing-only rule: sign-in still gives the "Admin" role the `staff` login type, so Documents, the OPD lists and X-ray review are unchanged for it.
+- **Edit.** An Admin edits like a Super Admin (ADR-223): a bill from any day, with a paid bill's amounts still locked. Every other rule stays (discount, cancellation waiting, pharmacy/IP lines, voided).
+- **Cancel.** An Admin or a Super Admin can cancel an OP or Emergency bill from any day, and their cancellation applies at once, whatever Settings → Billing Approvals says. It is recorded as a cancellation request approved by them, with the note "Cancelled directly by an Admin / Super Admin — no approval needed." The Activity Log line says "directly (Admin / Super Admin)" and, for an older bill, "(bill of dd/MM/yyyy)". Everyone else keeps today's bills only, with approval as set.
+- **Completed scan.** The ADR-212 lock now lets an Admin through as well as a Super Admin.
+- **Unchanged.** Approving or rejecting someone else's cancellation request stays Super Admin only. An Admin's discount still needs approval (ADR-109). A bill with a discount waiting can't be cancelled until it is decided.
+- **Web.** No new screen. The revert status response gains `cancelsWithoutApproval`. For an Admin or Super Admin the invoice page shows **Cancel Bill** (not "Request Cancellation") on any eligible bill, and the dialog says the bill is cancelled straight away.
+
+**Consequences**
+- Cancelling an older paid bill takes its payments out of that day's Collection Summary and reports (a cancelled bill drops all its payments, as before). It is listed in Cancelled Bills on the day it was cancelled.
+- Edit Bill and Cancel still need the `finance-billing.create` permission, like everyone else's. LHS's "Admin" role had only `finance-billing.view` (9 Dec backup), so a Super Admin must tick Billing → Create for that role in Settings → Roles & Permissions. The Admin user then signs out and in again, because permissions are read at sign-in. The role name is already in every token, so with the permission in place nothing else is needed.
+- API and web change together; no migration. Rebuild @hms/shared.
+
 ### ADR-227: A Platform Super Admin can restore a hospital's database from a backup file
 **Date:** 2026-12-09
 **Status:** Accepted

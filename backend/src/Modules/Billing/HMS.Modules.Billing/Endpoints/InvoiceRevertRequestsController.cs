@@ -13,7 +13,8 @@ namespace HMS.Modules.Billing.Endpoints;
 /// <summary>
 /// OP bill revert requests (ADR-106). Anyone who can make bills ("finance-billing.create" — the
 /// front desk's Receptionist role has create but not edit) raises a request with a reason; only a
-/// Super Admin can approve or reject it, and approving reverts the bill.
+/// Super Admin can approve or reject it, and approving reverts the bill. An Admin or a Super Admin
+/// raising one cancels the bill at once, whatever its day (ADR-228).
 /// "Super Admin" is the caller's login type — the login page only lets a user sign in as
 /// superAdmin when their role is the Super Admin role (HMS.Modules.Identity's LoginTypes), the
 /// same claim OpdConsultationsController's list gates read.
@@ -55,12 +56,14 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetForInvoice(Guid invoiceId, CancellationToken cancellationToken)
     {
-        var result = await _service.GetForInvoiceAsync(invoiceId, IsSuperAdmin, cancellationToken);
+        var result = await _service.GetForInvoiceAsync(invoiceId, User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
-    /// <summary>Asks a Super Admin to revert an OP bill — a reason is required.</summary>
-    /// <response code="201">The revert request was raised and is waiting for approval.</response>
+    /// <summary>Asks a Super Admin to revert an OP bill — a reason is required. An Admin's or a
+    /// Super Admin's own request cancels the bill straight away (ADR-228).</summary>
+    /// <response code="201">The revert request was raised and is waiting for approval, or was
+    /// approved at once.</response>
     /// <response code="400">No reason given, or the bill isn't an OP bill that can be reverted.</response>
     /// <response code="404">No invoice was found for the given id.</response>
     /// <response code="409">A cancellation request for this bill is already pending.</response>
@@ -78,7 +81,7 @@ public class InvoiceRevertRequestsController : ControllerBase
         var validation = await _createValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
-        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, IsSuperAdmin, cancellationToken);
+        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, Envelope(result.Value))
             : MapFailure(result.ErrorCode!, result.Error!);

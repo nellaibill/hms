@@ -16,7 +16,7 @@ export function ScanCompletedDialog({ open, message, onClose }: { open: boolean;
             <ScanLine className="h-5 w-5 text-primary" />
             Scan already completed
           </DialogTitle>
-          <DialogDescription>{message ?? 'The patient has already completed the scan. Only a Super Admin can change this bill now.'}</DialogDescription>
+          <DialogDescription>{message ?? 'The patient has already completed the scan. Only an Admin or a Super Admin can change this bill now.'}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button onClick={onClose}>OK</Button>
