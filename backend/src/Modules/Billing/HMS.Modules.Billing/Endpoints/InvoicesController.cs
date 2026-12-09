@@ -46,11 +46,14 @@ public class InvoicesController : ControllerBase
     /// discount request (ADR-109): applied straight away when the caller is signed in as a
     /// Super Admin, otherwise saved for a Super Admin to decide — the bill is then saved
     /// unpaid, so it must come without Payments.</summary>
+    /// <response code="409">A consultant's consultation is already on a live bill for this visit,
+    /// or twice on this one (ADR-229).</response>
     [Authorize]
     [RequirePermission("finance-billing.create")]
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<InvoiceResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateInvoiceRequest request, CancellationToken cancellationToken)
     {
         if (request is null) return BadRequest(BuildRequestRequiredError());
@@ -361,6 +364,7 @@ public class InvoicesController : ControllerBase
             BillingErrorCodes.DiscountApprovalPending => StatusCodes.Status409Conflict,
             BillingErrorCodes.NothingToPay => StatusCodes.Status409Conflict,
             BillingErrorCodes.RevertPending => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ConsultationAlreadyBilled => StatusCodes.Status409Conflict,
             BillingErrorCodes.EditNotAllowed => StatusCodes.Status409Conflict,
             BillingErrorCodes.PaidAmountsLocked => StatusCodes.Status409Conflict,
             BillingErrorCodes.LabAlreadyStarted => StatusCodes.Status409Conflict,

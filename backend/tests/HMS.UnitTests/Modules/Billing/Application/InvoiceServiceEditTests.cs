@@ -64,6 +64,7 @@ public class InvoiceServiceEditTests
         _labOrderService.GetStartedInvoiceLinesAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Guid>());
         _labOrderService.SyncFromInvoiceAsync(Arg.Any<CreateLabOrderFromInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Result.Success());
         _payments.When(p => p.AddAsync(Arg.Any<Payment>(), Arg.Any<CancellationToken>())).Do(call => _recordedPayments.Add(call.Arg<Payment>()));
+        _repository.GetByPatientIdAsync(default, default).ReturnsForAnyArgs(Array.Empty<Invoice>());
     }
 
     private void GivenVisit(Guid patientId, Guid visitId, VisitType visitType = VisitType.OP)
@@ -245,6 +246,66 @@ public class InvoiceServiceEditTests
 
         result.IsSuccess.Should().BeTrue();
         await _patientVisitService.DidNotReceiveWithAnyArgs().MoveConsultationAsync(default, default, default, default, default, default, default);
+    }
+
+    /// <summary>Another live bill on <paramref name="visitId"/> with
+    /// <paramref name="consultantId"/>'s consultation (ADR-229).</summary>
+    private void GivenOtherConsultationBill(Guid visitId, Guid consultantId)
+    {
+        var other = Invoice.Create("INV-2026-56", _patientId, visitId, "Kavin Murugesan", "41012",
+            [new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), consultantId.ToString(), null, null, 1, 500m, 0m, false, null)],
+            createdBy: null, VisitType.OP);
+        _repository.GetByPatientIdAsync(_patientId, Arg.Any<CancellationToken>()).Returns([other]);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangingTheConsultantToOneAlreadyBilledOnTheVisit_RefusesTheEdit()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var drRamalakshmi = Guid.NewGuid();
+        _consultantService.GetByIdAsync(drRamalakshmi, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = drRamalakshmi, Name = "Dr. Ramalakshmi" }));
+        GivenOtherConsultationBill(_visitId, drRamalakshmi);
+        var invoice = GivenBill(paid: true, new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), drKarthikeyan.ToString(), null, null, 1, 500m, 0m, false, null));
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = drRamalakshmi.ToString() }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        result.Error.Should().Contain("Dr. Ramalakshmi").And.Contain("INV-2026-56");
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_MovingTheBillToAVisitWithTheDoctorBilled_RefusesTheEdit()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var otherVisitId = Guid.NewGuid();
+        GivenVisit(_patientId, otherVisitId);
+        GivenOtherConsultationBill(otherVisitId, drKarthikeyan);
+        var invoice = GivenBill(lines: new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), drKarthikeyan.ToString(), null, null, 1, 500m, 0m, false, null));
+
+        var result = await _sut.UpdateAsync(invoice.Id, AsSaved(invoice) with { VisitId = otherVisitId }, _receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+    }
+
+    // A visit billed twice before ADR-229 (INV-2026-582/583): its bills can still be edited, as
+    // long as the edit brings no consultant the visit already has billed.
+    [Fact]
+    public async Task UpdateAsync_OnABillDoubledBeforeTheRule_StillSavesAnEditThatKeepsTheConsultant()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        GivenOtherConsultationBill(_visitId, drKarthikeyan);
+        var invoice = GivenBill(lines: new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), drKarthikeyan.ToString(), null, null, 1, 500m, 0m, false, null));
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { UnitPrice = 600m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
     }
 
     [Fact]
@@ -714,16 +775,51 @@ public class InvoiceServiceEditTests
     }
 
     [Fact]
-    public async Task UpdateAsync_OnAPaidBill_StillRefusesAddingALineThatIsNotALabTest()
+    public async Task UpdateAsync_OnAPaidBill_StillRefusesAddingALineThatIsNotALabTestOrAFile()
     {
         var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
         var request = AsSaved(invoice);
-        request = request with { Items = [.. request.Items, new UpdateInvoiceLineItemRequest { BillingType = BillingType.File, Quantity = 1, UnitPrice = 50m }] };
+        request = request with { Items = [.. request.Items, new UpdateInvoiceLineItemRequest { BillingType = BillingType.Procedure, ServiceId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 50m }] };
 
         var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.PaidAmountsLocked);
+        result.Error.Should().Contain("lab tests and file charges");
         _recordedPayments.Should().BeEmpty();
+    }
+
+    // ADR-229: the File forgotten on a paid consultation bill (INV-2026-582/583) is added to that
+    // bill and collected on the spot, instead of billing the consultation again.
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_AddsAFileCollectingItsCharge()
+    {
+        var invoice = GivenBill(paid: true, Consultation());
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items, new UpdateInvoiceLineItemRequest { BillingType = BillingType.File, ServiceId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 100m }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(600m);
+        result.Value.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.Amount == 100m && p.Method == PaymentMethod.Cash);
+        await _activityLog.Received(1).LogAsync(Arg.Is<ActivityLogRequest>(r => r.Description.Contains("added file") && r.Description.Contains("₹100.00 collected")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_RemovesAFileWithARefund()
+    {
+        var invoice = GivenBill(paid: true, Consultation(),
+            new InvoiceLineItemSpec(BillingType.File, null, null, Guid.NewGuid().ToString(), null, 1, 100m, 0m, false, null));
+        var fileLine = invoice.Items.Single(i => i.BillingType == BillingType.File);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(row => row.Id != fileLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(500m);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.InvoiceLineItemId == fileLine.Id && p.Amount == -100m);
     }
 
     [Fact]

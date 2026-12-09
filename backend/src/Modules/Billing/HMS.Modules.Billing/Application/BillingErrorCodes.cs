@@ -14,6 +14,7 @@ internal static class BillingErrorCodes
     public const string PaymentAmountMismatch = "BILLING.PAYMENT_AMOUNT_MISMATCH";
     public const string ConsultationChargeMismatch = "BILLING.CONSULTATION_CHARGE_MISMATCH";
     public const string ConsultationTypeNotOffered = "BILLING.CONSULTATION_TYPE_NOT_OFFERED";
+    public const string ConsultationAlreadyBilled = "BILLING.CONSULTATION_ALREADY_BILLED";
     public const string BedsideNotOffered = "BILLING.BEDSIDE_NOT_OFFERED";
     public const string BedsideAmountTooLow = "BILLING.BEDSIDE_AMOUNT_TOO_LOW";
     public const string DoctorChargeRequired = "BILLING.DOCTOR_CHARGE_REQUIRED";

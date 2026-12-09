@@ -185,7 +185,8 @@ public record InvoiceEditStatusResponse
     public bool AmountsLocked { get; init; }
 
     /// <summary>ADR-224: the whole bill is paid, so its lab tests can still be changed, added and
-    /// removed, the difference collected or refunded on the spot.</summary>
+    /// removed, the difference collected or refunded on the spot — and its File charges added and
+    /// removed the same way (ADR-229).</summary>
     public bool PaidLabTestsEditable { get; init; }
 
     /// <summary>Lines whose tests the lab has started on (a sample collected or later): they

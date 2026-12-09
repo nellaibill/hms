@@ -195,6 +195,20 @@ internal partial class InvoiceService
                 "The lab has already collected a sample for this bill, so it can't be moved to another patient. Cancel it and bill the right patient instead.");
         }
 
+        // ADR-229: an edit can't put a consultant's consultation on a visit that already has it
+        // billed — a consultant changed, a consultation added, or the bill moved to another visit.
+        // Only the consultants the edit brings to the visit are checked, so a bill doubled before
+        // this rule can still be edited.
+        var alreadyOnVisit = !patientChanged && !visitChanged
+            ? invoice.Items.Where(i => i.BillingType == BillingType.Consultation).Select(BilledConsultant).OfType<Guid>().ToHashSet()
+            : [];
+        var broughtToVisit = ConsultationConsultants(request.Items).Where(id => !alreadyOnVisit.Contains(id)).ToHashSet();
+        var once = await EnsureConsultationsNotBilledAsync(request.PatientId, request.VisitId, request.Items, invoice.Id, broughtToVisit, cancellationToken);
+        if (!once.IsSuccess)
+        {
+            return Result<InvoiceResponse>.Failure(once.ErrorCode!, once.Error!);
+        }
+
         var before = invoice.ToResponse();
         var hadLabLines = invoice.Items.Any(RaisesLabOrder);
         var consultantsBefore = invoice.Items
@@ -312,6 +326,10 @@ internal partial class InvoiceService
     /// refunded and the new one paid. A test the lab has started on can't change. A part-paid bill
     /// keeps the older rule, so nothing unpaid is ever refunded.
     /// </para>
+    /// <para>
+    /// ADR-229: a File charge settles the same way, so a File forgotten on a paid bill is added to
+    /// it rather than billed again with the consultation.
+    /// </para>
     /// </summary>
     private async Task<Result> ApplyPaidBillEditAsync(
         Invoice invoice,
@@ -324,7 +342,7 @@ internal partial class InvoiceService
     {
         var labTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid;
         var lockedMessage = labTestsEditable
-            ? "This bill is paid, so only its lab tests, the consultants and the patient can be changed. To change anything else, cancel the bill and bill again."
+            ? "This bill is paid, so only its lab tests and file charges, the consultants and the patient can be changed. To change anything else, cancel the bill and bill again."
             : "This bill is paid, so only the consultant and the patient can be changed. To change what was billed, cancel the bill and bill again.";
 
         var refunded = new List<InvoiceLineItem>();
@@ -343,7 +361,7 @@ internal partial class InvoiceService
                 continue;
             }
 
-            if (!labTestsEditable || line.BillingType != BillingType.Laboratory)
+            if (!labTestsEditable || !SettlesOnPaidBill(line.BillingType))
             {
                 return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
             }
@@ -364,7 +382,7 @@ internal partial class InvoiceService
 
         foreach (var row in request.Items.Where(i => i.Id is null))
         {
-            if (!labTestsEditable || row.BillingType != BillingType.Laboratory)
+            if (!labTestsEditable || !SettlesOnPaidBill(row.BillingType))
             {
                 return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
             }
@@ -430,7 +448,7 @@ internal partial class InvoiceService
             }
 
             collectedTotal += line.Total;
-            changes.Add($"added lab test {await LabLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} collected)");
+            changes.Add($"added {await PaidLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} collected)");
         }
 
         foreach (var line in refunded)
@@ -441,7 +459,7 @@ internal partial class InvoiceService
             }
 
             refundedTotal += line.Total;
-            changes.Add($"removed lab test {await LabLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} refunded)");
+            changes.Add($"removed {await PaidLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} refunded)");
             invoice.RemoveRefundedLine(line.Id, actorId);
         }
 
@@ -454,6 +472,30 @@ internal partial class InvoiceService
         });
 
         return Result.Success();
+    }
+
+    /// <summary>The lines a fully paid bill can change, the difference settled on the spot: lab
+    /// tests (ADR-224) and File charges (ADR-229).</summary>
+    private static bool SettlesOnPaidBill(BillingType billingType) => billingType is BillingType.Laboratory or BillingType.File;
+
+    /// <summary>"lab test CBC" / "file General Blue File", for the Activity Log. Best-effort, like
+    /// LabLineNameAsync: a failed Masters lookup names the file by its id.</summary>
+    private async Task<string> PaidLineNameAsync(InvoiceLineItem line, CancellationToken cancellationToken)
+    {
+        if (line.BillingType != BillingType.File)
+        {
+            return $"lab test {await LabLineNameAsync(line, cancellationToken)}";
+        }
+
+        try
+        {
+            return $"file {await ResolveServiceNameAsync(line.ServiceId, cancellationToken) ?? "charge"}";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Masters: could not name file line '{LineId}' for the Activity Log.", line.Id);
+            return $"file {line.ServiceId ?? "charge"}";
+        }
     }
 
     /// <summary>A lab line's test or package name, for the Activity Log. Best-effort: a failed

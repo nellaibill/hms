@@ -15,6 +15,32 @@ export function visitBillingStatus(invoices: Billing[], visitId: string): VisitB
   return unpaid.some((invoice) => invoice.discountStatus === 'Pending') ? 'OnHold' : 'Pending';
 }
 
+/** A consultant whose consultation is already on a live bill for the visit (ADR-229). */
+export interface BilledConsultation {
+  consultantId: string;
+  invoiceNumber: string;
+}
+
+/**
+ * ADR-229: which of `consultantIds` already have their consultation on a live bill (not
+ * cancelled or voided — paid or not) for `visitId`, each once, with the first bill that has it.
+ * A consultant's consultation is billed once per visit, so these can't be billed again. A paid
+ * line's consultantId is cleared, so billedConsultantId is read first.
+ */
+export function consultationsAlreadyBilled(invoices: Billing[], visitId: string, consultantIds: readonly string[]): BilledConsultation[] {
+  const found = new Map<string, string>();
+  const visitInvoices = invoices.filter((invoice) => !invoice.isVoided && invoice.visitId === visitId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const invoice of visitInvoices) {
+    for (const item of invoice.items) {
+      const consultantId = item.billedConsultantId ?? item.consultantId;
+      if (item.billingType === 'Consultation' && consultantId && consultantIds.includes(consultantId) && !found.has(consultantId)) {
+        found.set(consultantId, invoice.invoiceNumber ?? invoice.id);
+      }
+    }
+  }
+  return [...found].map(([consultantId, invoiceNumber]) => ({ consultantId, invoiceNumber }));
+}
+
 /** The local calendar day a visit was recorded on (YYYY-MM-DD), to compare with today's. */
 export function visitDay(visit: Pick<PatientVisit, 'createdAt'>): string {
   return toLocalDateInputValue(new Date(visit.createdAt));

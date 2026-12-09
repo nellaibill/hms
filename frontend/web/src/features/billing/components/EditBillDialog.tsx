@@ -18,6 +18,7 @@ import { resolveRecordLabel } from '@/features/masters';
 import { consultantsApi, consultationTypesApi } from '@/services/apiClient';
 import { describeBillingItem, formatCurrency } from '../billingCalculations';
 import { issuedTokensText } from '../billTokens';
+import { useDiagnosticTestServices } from '../hooks/useDiagnosticTestServices';
 import { useInvoiceEditStatusQuery, useUpdateInvoiceMutation } from '../hooks/useInvoiceEdit';
 import { labItemOptions, labItemPrice, parseLabOptionValue, toLabOptionValue } from '../labItemOptions';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type Billing, type BillingItem, type PaymentMethod } from '../types';
@@ -26,9 +27,9 @@ import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 /** A bill line as the dialog holds it while it's being edited. */
 interface EditableLine {
-  /** The saved line's id, or a made-up key for a lab test added in this edit. */
+  /** The saved line's id, or a made-up key for a lab test or file added in this edit. */
   key: string;
-  /** The saved line; null for a lab test added in this edit (ADR-224). */
+  /** The saved line; null for a lab test (ADR-224) or a file (ADR-229) added in this edit. */
   item: BillingItem | null;
   billingType: BillingItem['billingType'];
   /** The test or package billed — a lab line can take another (ADR-224). */
@@ -58,6 +59,10 @@ const hasQuantity = (line: EditableLine) => line.billingType !== 'Consultation';
 /** A saved lab line now billing another test or package (ADR-224). */
 const testChanged = (line: EditableLine) =>
   line.item !== null && (line.serviceId !== (line.item.serviceId ?? null) || line.packageId !== (line.item.packageId ?? null));
+
+/** Lines a fully paid bill can still add or remove, the difference settled on the spot: lab
+ * tests (ADR-224) and File charges (ADR-229), as InvoiceService.SettlesOnPaidBill. */
+const settlesOnPaidBill = (line: EditableLine) => line.billingType === 'Laboratory' || line.billingType === 'File';
 
 const lineAmount = (line: EditableLine) => Math.max(line.unitPrice * line.quantity - (line.item?.discount ?? 0), 0);
 
@@ -133,7 +138,9 @@ interface EditBillDialogProps {
  * billed, from the Price List, so an edit is never a way round discount approval. A paid bill's
  * amounts are locked — except its lab tests on a fully paid bill (ADR-224): a test can be
  * swapped for another, added or removed, and the difference is collected or refunded on the
- * spot, by the method picked here. A Laboratory/Radiology line whose sample is collected can't be
+ * spot, by the method picked here. A File charge can be added or removed the same way (ADR-229),
+ * so a File forgotten on a paid consultation bill goes on that bill — not on a second bill that
+ * bills the consultation again. A Laboratory/Radiology line whose sample is collected can't be
  * changed or removed, and keeps the bill on its patient.
  */
 export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDialogProps) {
@@ -148,6 +155,11 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const labPackagesQuery = useDiagnosticPackagesQuery({ isActive: true, pageSize: 200, sort: 'name' });
   const labPackages = useMemo(() => labPackagesQuery.data?.items ?? [], [labPackagesQuery.data]);
   const labOptions = useMemo(() => labItemOptions(labServices, labPackages), [labServices, labPackages]);
+  const { services: fileServices } = useDiagnosticTestServices('File');
+  const fileOptions = useMemo(
+    () => fileServices.map((service) => ({ value: service.id, label: `${service.name} — ${formatCurrency(service.price)}`, keywords: service.name })),
+    [fileServices],
+  );
   const [addedCount, setAddedCount] = useState(0);
   const [settlementMethod, setSettlementMethod] = useState<PaymentMethod>('Cash');
   const [settlementReference, setSettlementReference] = useState('');
@@ -192,7 +204,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const keptLines = lines.filter((line) => !line.removed);
   const netAmount = keptLines.reduce((sum, line) => sum + lineAmount(line), 0);
   const patientChanged = patient.id !== billing.patientId;
-  const testsChanged = lines.some((line) => line.item === null || testChanged(line) || (line.removed && line.billingType === 'Laboratory'));
+  const testsChanged = lines.some((line) => line.item === null || testChanged(line) || (line.removed && settlesOnPaidBill(line)));
   const changed =
     patientChanged ||
     visitId !== billing.visitId ||
@@ -207,8 +219,9 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
     );
   const missingConsultant = keptLines.some((line) => hasConsultant(line) && !line.consultantId);
   const missingTest = keptLines.some((line) => line.billingType === 'Laboratory' && !line.serviceId && !line.packageId);
+  const missingFile = keptLines.some((line) => line.billingType === 'File' && line.item === null && !line.serviceId);
   const badQuantity = keptLines.some((line) => !Number.isInteger(line.quantity) || line.quantity < 1);
-  // ADR-224: a paid bill whose lab tests change settles the difference now.
+  // ADR-224/229: a paid bill whose lab tests or files change settles the difference now.
   const settles = amountsLocked && testsChanged;
   const difference = netAmount - billing.netAmount;
 
@@ -219,6 +232,11 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   /** A lab line whose test can be swapped or removed now (ADR-224). */
   function testEditable(line: EditableLine) {
     return labTestsEditable && line.billingType === 'Laboratory' && !(line.item && labStarted.has(line.item.id));
+  }
+
+  /** A File line that can be removed now, or was added in this edit (ADR-229). */
+  function fileEditable(line: EditableLine) {
+    return labTestsEditable && line.billingType === 'File';
   }
 
   function handleTestPicked(line: EditableLine, value: string) {
@@ -243,6 +261,19 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
       { key: `new-${addedCount}`, item: null, billingType: 'Laboratory', serviceId: null, packageId: null, departmentId: '', consultantId, quantity: 1, unitPrice: 0, removed: false },
     ]);
     setAddedCount((count) => count + 1);
+  }
+
+  /** ADR-229: a File forgotten on the bill, at its Price List charge, under no consultant. */
+  function addFile() {
+    setLines((previous) => [
+      ...previous,
+      { key: `new-${addedCount}`, item: null, billingType: 'File', serviceId: null, packageId: null, departmentId: '', consultantId: '', quantity: 1, unitPrice: 0, removed: false },
+    ]);
+    setAddedCount((count) => count + 1);
+  }
+
+  function handleFilePicked(line: EditableLine, serviceId: string) {
+    updateLine(line.key, { serviceId, unitPrice: fileServices.find((service) => service.id === serviceId)?.price ?? 0 });
   }
 
   function consultantOptionsFor(line: EditableLine) {
@@ -314,9 +345,9 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
           <DialogTitle id="edit-bill-title">Edit {invoiceLabel}</DialogTitle>
           <DialogDescription>
             {!amountsLocked
-              ? 'Change the consultants or quantities, change, add or remove lab tests, remove lines, or move the bill to another patient. Prices come from the Price List. The bill number stays the same.'
+              ? 'Change the consultants or quantities, change, add or remove lab tests, add files, remove lines, or move the bill to another patient. Prices come from the Price List. The bill number stays the same.'
               : labTestsEditable
-                ? 'This bill is paid. You can change, add or remove its lab tests — the difference is collected or refunded now — change the consultants, or move it to another patient. To change anything else, cancel the bill and bill again.'
+                ? 'This bill is paid. You can change, add or remove its lab tests, add or remove a file — the difference is collected or refunded now — change the consultants, or move it to another patient. To change anything else, cancel the bill and bill again.'
                 : 'This bill is paid, so its amounts are locked — you can change the consultants and move it to another patient. To change what was billed, cancel the bill and bill again.'}
           </DialogDescription>
         </DialogHeader>
@@ -420,7 +451,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                     const started = item !== null && labStarted.has(item.id);
                     const lineLocked = amountsLocked || started;
                     const editableTest = testEditable(line);
-                    const canRemove = item === null || ((!lineLocked || editableTest) && (line.removed || keptLines.length > 1));
+                    const canRemove = item === null || ((!lineLocked || editableTest || fileEditable(line)) && (line.removed || keptLines.length > 1));
                     const typeLabel = line.billingType;
                     return (
                       <tr key={line.key} className={line.removed ? 'opacity-50' : undefined}>
@@ -443,6 +474,20 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                                 </span>
                               )}
                               {item === null && <span className="text-xs text-muted-foreground">Added</span>}
+                            </div>
+                          ) : item === null && line.billingType === 'File' ? (
+                            <div className="flex min-w-[16rem] flex-col gap-1">
+                              <span className="text-xs font-medium text-foreground">File</span>
+                              <SearchableSelect
+                                id={`edit-bill-file-${line.key}`}
+                                ariaLabel="File type"
+                                value={line.serviceId ?? ''}
+                                onValueChange={(value) => handleFilePicked(line, value)}
+                                options={fileOptions}
+                                placeholder="Select a file"
+                                searchPlaceholder="Search files…"
+                              />
+                              <span className="text-xs text-muted-foreground">Added</span>
                             </div>
                           ) : (
                             <div className={line.removed ? 'line-through' : undefined}>
@@ -491,8 +536,8 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label="Remove the added lab test"
-                                title="Remove this test"
+                                aria-label={line.billingType === 'File' ? 'Remove the added file' : 'Remove the added lab test'}
+                                title={line.billingType === 'File' ? 'Remove this file' : 'Remove this test'}
                                 onClick={() => setLines((previous) => previous.filter((candidate) => candidate.key !== line.key))}
                               >
                                 <X className="h-4 w-4" />
@@ -527,10 +572,14 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
             </div>
 
             {labTestsEditable && (
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={addLabTest}>
                   <Plus className="h-4 w-4" />
                   Add lab test
+                </Button>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={addFile}>
+                  <Plus className="h-4 w-4" />
+                  Add file
                 </Button>
               </div>
             )}
@@ -548,7 +597,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                     ? `Collect ${formatCurrency(difference)} from the patient`
                     : difference < 0
                       ? `Refund ${formatCurrency(-difference)} to the patient`
-                      : 'Nothing to collect or refund — the new tests cost the same.'}
+                      : 'Nothing to collect or refund — the new total is the same.'}
                 </p>
                 {difference !== 0 && (
                   <div className="flex flex-wrap items-end gap-3">
@@ -586,6 +635,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
             )}
 
             {missingTest && <p className="text-sm text-destructive">Pick a test for every lab line.</p>}
+            {missingFile && <p className="text-sm text-destructive">Pick a file for every file added.</p>}
             {missingConsultant && <p className="text-sm text-destructive">Pick a consultant for every line.</p>}
             {badQuantity && <p className="text-sm text-destructive">Each quantity must be a whole number, 1 or more.</p>}
             {mutation.error && (
@@ -601,7 +651,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
             <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={!changed || missingConsultant || missingTest || badQuantity || mutation.isPending}>
+            <Button onClick={handleSave} disabled={!changed || missingConsultant || missingTest || missingFile || badQuantity || mutation.isPending}>
               {mutation.isPending ? 'Saving…' : 'Save Changes'}
             </Button>
           </DialogFooter>

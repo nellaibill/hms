@@ -186,7 +186,7 @@ test.describe('OPD Billing Entry — end to end', () => {
       await expect(page.getByRole('main').getByText(billableConsultant.consultant).first()).toBeVisible();
     });
 
-    await test.step('billing the same visit again does not pre-fill a second consultation, and warns before adding one', async () => {
+    await test.step('billing the same visit again does not pre-fill a second consultation, and refuses one added by hand', async () => {
       await billing.navigate();
       await billing.selectPatient(patient.uhid);
       await expect(page.getByRole('button', { name: 'Expand Consultation Billing' })).toBeVisible();
@@ -199,11 +199,13 @@ test.describe('OPD Billing Entry — end to end', () => {
 
       const before = invoiceCreates.length;
       await billing.collectPaymentButton.click();
-      const dialog = page.getByRole('dialog', { name: 'Consultation already billed for this visit' });
+      // ADR-229: a hard stop now, not a warning — there is no way to save it anyway.
+      const dialog = page.getByRole('dialog', { name: 'Consultation already billed' });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog.getByRole('button', { name: 'Continue and Save' })).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Go back' }).click();
       await expect(dialog).toBeHidden();
-      expect(invoiceCreates, 'Cancel must not save a second consultation').toHaveLength(before);
+      expect(invoiceCreates, 'a second consultation must never be saved').toHaveLength(before);
     });
   });
 });
