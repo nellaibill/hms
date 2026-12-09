@@ -32,6 +32,9 @@ export const API_ROUTES = {
   platformBackups: {
     base: '/api/platform/backups',
     download: (key: string) => `/api/platform/backups/${key}/download`,
+    restore: (tenantId: string) => `/api/platform/backups/${tenantId}/restore`,
+    previousCopies: '/api/platform/backups/previous-copies',
+    previousCopy: (name: string) => `/api/platform/backups/previous-copies/${encodeURIComponent(name)}`,
   },
   platformHospitals: {
     base: '/api/platform/hospitals',

@@ -37,6 +37,31 @@ _To be documented._
 
 ## Decisions
 
+### ADR-227: A Platform Super Admin can restore a hospital's database from a backup file
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+To test with the client's real data, a 9 Dec LHS backup (Settings → Backup, ADR-198) was restored into a dev machine by hand. A plain `pg_restore` fails there: the backup creates the `vector` extension (pgvector, used by `documents.document_chunks`), which is not a trusted extension, so the app's own Postgres user can't create it, and the postgres password is needed. What worked: copy a database that already has pgvector, empty it, restore into it with the backup's extension entries left out, then swap the database names and keep the old data as `hms_lhs_old_<date>`. The user asked for this on the Platform Admin page. They chose: available everywhere (dev, staging, the client server), upload a .dump file, and keep the replaced data as a copy that can be deleted.
+
+**Decision**
+- Platform Admin → Database Backups gets a **Restore** button on each hospital row (not Masters, which holds the hospital list itself). It takes a .dump file and needs the hospital code typed to confirm. It is for a Platform Super Admin only, like the rest of that page.
+- The server checks the upload is a pg_dump custom-format backup (`pg_restore -l`), then restores it into a new database, `<db>_restoring_<IST time>`. That database is made from `template1`, which has pgvector on every server that runs HMS (DocumentManagement.md's setup). The backup's entries for extensions the new database already has (and their comments) are left out of the `pg_restore -L` list. The restore runs as one transaction that stops at the first error, with `--no-owner --no-acl`, so every object belongs to the app's Postgres user whoever owned it where the backup was taken.
+- Only if that worked are the names swapped, both renames in one transaction: live → `<db>_old_<yyyyMMdd_HHmm IST>` (the pattern of the copies made by hand), new → live. The app's own connections to the live database are closed first (pool cleared, own sessions ended). If someone else stays connected (pgAdmin, psql), nothing is renamed and the screen says so. Any failure before the swap drops the new database, so the hospital's data is never half-replaced.
+- After the swap the database is migrated with the hospital's enabled features, as the Migrate button does, so an older backup gets this version's tables. A failed Migrate doesn't undo the restore. The result says so, and Migrate can be run again.
+- **Previous copies**, listed below the backups, shows every active hospital's `<db>_old_<yyyyMMdd_HHmm>` databases with size and time, each with Delete (type the name to confirm). Only a name of that shape for an active hospital's database can be deleted, never a live database or anything else on the server. A copy owned by another Postgres user is listed, but the app can't drop it, so the screen points to pgAdmin.
+- One restore runs at a time per server. The upload is written to the temp folder and deleted when the request ends.
+- pg_restore is found next to pg_dump (`Backups:PgRestoreExecutablePath` overrides).
+- The same dialog opens from **Restore from backup** in each hospital's ⋯ menu on the Platform dashboard.
+- Each hospital has a Features switch for it: **Settings → Backup → Restore from backup** (`settings.backup.restore`, a sub-feature as in ADR-145, so on unless switched off). With it off, neither the Backups page nor the dashboard menu offers Restore for that hospital, and the API refuses a restore (403, `BACKUPS.RESTORE_NOT_ENABLED`). A hospital whose data must never be replaced from the portal (the client's live server, once it is set up) can be locked this way. It is not a hospital page: the hospital's own Settings → Backup is unaffected, and switching Backup off switches Restore off with it.
+
+**Consequences**
+- API + web change, no Migrate. Existing installs need nothing new: pg_restore ships in the same Postgres bin folder as the pg_dump already configured.
+- Uploads are allowed up to 2 GB on this endpoint. Behind nginx (`scripts/deploy/windows/nginx-hms-reverse-proxy.conf`) the limit is nginx's `client_max_body_size 30m`, enough for today's ~10 MB hospital backups; raise it there when backups grow past that.
+- Uploaded files (logos, photos, documents) are not in a database backup; they come with the separate files zip.
+- Restoring a backup from another server into a hospital whose id is different leaves the stored file paths (`uploads/Tenant/<id>/…`) pointing at the other id. LHS's id is the same on the client and on the dev machine.
+- Sign-ins taken before the restore belong to the replaced data; anyone signed in should sign in again.
+
 ### ADR-226: OP Report prints the consultant cost on its own
 **Date:** 2026-12-08
 **Status:** Accepted
