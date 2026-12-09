@@ -1,5 +1,6 @@
 import type { TenantListItemResponse } from '@hms/shared';
 import {
+  ArchiveRestore,
   DatabaseZap,
   Loader2,
   MoreHorizontal,
@@ -13,6 +14,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -26,6 +28,9 @@ interface HospitalTableProps {
    * `dotnet ef database update` by hand against the tenant's connection string. */
   onMigrate: (hospital: TenantListItemResponse) => void;
   isMigratingId: string | undefined;
+  /** Opens "Restore from a backup" for this hospital (ADR-227) — the same dialog as the
+   * Database Backups page's Restore button. */
+  onRestore: (hospital: TenantListItemResponse) => void;
 }
 
 /** Avatar colours, picked by hospital code so each hospital keeps the same one. Full class
@@ -71,6 +76,7 @@ export function HospitalTable({
   isTogglingId,
   onMigrate,
   isMigratingId,
+  onRestore,
 }: HospitalTableProps) {
   return (
     <div className="overflow-x-auto">
@@ -154,8 +160,8 @@ export function HospitalTable({
                       )}
                       {isMigrating ? 'Migrating…' : 'Migrate'}
                     </Button>
-                    {/* Disabling blocks every sign-in for the hospital, so it sits behind a
-                        menu rather than next to the everyday actions. */}
+                    {/* Disabling blocks every sign-in for the hospital, and Restore replaces all
+                        its data, so both sit behind a menu rather than next to the everyday actions. */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -173,6 +179,11 @@ export function HospitalTable({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onRestore(hospital)}>
+                          <ArchiveRestore className="h-4 w-4" />
+                          Restore from backup
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         {isActive ? (
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"

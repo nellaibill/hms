@@ -17,6 +17,7 @@ import { PageBanner } from '@/components/PageBanner';
 import { Pagination } from '@/components/Pagination';
 import { PlatformTopBar } from '@/features/platformAuth/PlatformTopBar';
 import { PLATFORM_CONTAINER } from '@/features/platformAuth/platformLayout';
+import { RestoreBackupDialog } from '@/features/platformBackups/components/RestoreBackupDialog';
 import {
   HospitalListToolbar,
   HospitalTable,
@@ -110,6 +111,7 @@ export default function PlatformDashboardPage() {
   });
   const statusMutation = useUpdateHospitalStatusMutation();
   const migrateMutation = useMigrateHospitalMutation();
+  const [restoreTarget, setRestoreTarget] = useState<TenantListItemResponse | null>(null);
 
   const stats = statsQuery.data;
   const activeShare = stats && stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
@@ -261,6 +263,7 @@ export default function PlatformDashboardPage() {
                   isTogglingId={statusMutation.isPending ? statusMutation.variables?.id : undefined}
                   onMigrate={handleMigrate}
                   isMigratingId={migrateMutation.isPending ? migrateMutation.variables : undefined}
+                  onRestore={setRestoreTarget}
                 />
                 {hospitalsQuery.data.meta.totalPages > 1 && (
                   <div className="border-t border-border px-5 py-3">
@@ -271,6 +274,14 @@ export default function PlatformDashboardPage() {
             )}
         </Card>
       </main>
+
+      {restoreTarget && (
+        <RestoreBackupDialog
+          tenantId={restoreTarget.id}
+          hospitalCode={restoreTarget.hospitalCode}
+          onClose={() => setRestoreTarget(null)}
+        />
+      )}
     </div>
   );
 }
