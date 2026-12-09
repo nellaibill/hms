@@ -29,6 +29,12 @@ public static class BackupsModule
         services.AddSingleton<ITenantFilesArchive, TenantFilesArchive>();
         services.AddHostedService<DailyBackupSchedulerService>();
 
+        // Platform Admin → Restore (ADR-227). Scoped, because it uses the scoped
+        // ITenantDirectory and IPlatformDashboardService (Migrate after the restore).
+        services.AddSingleton<IPgRestoreRunner, PgRestoreRunner>();
+        services.AddSingleton<IPostgresDatabaseAdmin, PostgresDatabaseAdmin>();
+        services.AddScoped<IDatabaseRestoreService, DatabaseRestoreService>();
+
         return services;
     }
 }

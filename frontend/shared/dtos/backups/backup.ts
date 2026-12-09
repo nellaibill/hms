@@ -45,3 +45,30 @@ export interface TenantFilesSummaryResponse {
   totalSizeBytes: number;
   categories: TenantFileCategoryResponse[];
 }
+
+/** Mirrors HMS.Modules.Backups.Contracts.DatabaseRestoreResponse — Platform Admin → Restore
+ * (ADR-227). The backup is in place; `migrationSucceeded` says whether the restored database was
+ * then brought up to this version's tables. */
+export interface DatabaseRestoreResponse {
+  tenantId: string;
+  hospitalCode: string;
+  databaseName: string;
+  /** Where the replaced data is kept, e.g. "hms_lhs_old_20261209_1530". */
+  previousCopyName: string;
+  restoredAt: string;
+  migrationSucceeded: boolean;
+  migrationError: string | null;
+}
+
+/** Mirrors HMS.Modules.Backups.Contracts.PreviousDatabaseCopyResponse — one kept copy of a
+ * hospital's data that a restore replaced. */
+export interface PreviousDatabaseCopyResponse {
+  name: string;
+  tenantId: string;
+  hospitalCode: string;
+  sizeBytes: number;
+  /** ISO date-time (UTC) the copy was made. */
+  copiedAt: string;
+  /** False when another Postgres user owns it, so it can't be deleted from the app. */
+  canDelete: boolean;
+}

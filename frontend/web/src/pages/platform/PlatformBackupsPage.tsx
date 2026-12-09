@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Building2, DatabaseBackup, Download, Loader2, LogOut, ShieldCheck } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft, Building2, DatabaseBackup, Download, Loader2, LogOut, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { formatFileSize } from '@/features/documents/utils/format';
 import { usePlatformAuth } from '@/features/platformAuth/PlatformAuthContext';
+import { PreviousCopiesSection } from '@/features/platformBackups/components/PreviousCopiesSection';
+import { RestoreBackupDialog } from '@/features/platformBackups/components/RestoreBackupDialog';
+import { formatBackupTime } from '@/features/platformBackups/formatBackupTime';
 import { platformBackupsApi } from '@/services/apiClient';
 import { hospitalToday } from '@/lib/hospitalTime';
 
@@ -19,17 +23,10 @@ async function downloadBackup(key: string) {
   URL.revokeObjectURL(url);
 }
 
-/** "06 Dec 2026, 1:00 AM" in India time (installHospitalTimeDisplay, ADR-147) — ADR-198. */
-function formatBackupTime(iso: string) {
-  const date = new Date(iso);
-  const day = date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-  return `${day}, ${time}`;
-}
-
 export default function PlatformBackupsPage() {
   const { logout } = usePlatformAuth();
   const navigate = useNavigate();
+  const [restoreTarget, setRestoreTarget] = useState<{ tenantId: string; hospitalCode: string } | null>(null);
   const { data, isPending, isError } = useQuery({
     queryKey: ['platform', 'backups'],
     queryFn: () => platformBackupsApi.getAll(),
@@ -67,6 +64,7 @@ export default function PlatformBackupsPage() {
           </div>
           <p className="text-sm text-muted-foreground">
             Masters plus every active hospital's latest automated daily backup (1:00 AM IST). Older backups are retained on the server for a limited window but not browsable here — only the most recent one per database is available to download.
+            Restore replaces a hospital's data with a backup file; the data it replaces is kept under Previous copies.
           </p>
         </div>
 
@@ -109,17 +107,32 @@ export default function PlatformBackupsPage() {
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{backup.sizeBytes !== null ? formatFileSize(backup.sizeBytes) : '—'}</td>
                     <td className="px-4 py-2.5 text-right">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="gap-1.5"
-                        disabled={!backup.isAvailable}
-                        onClick={() => downloadBackup(backup.key)}
-                      >
-                        <Download className="h-4 w-4" />
-                        Download
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          disabled={!backup.isAvailable}
+                          onClick={() => downloadBackup(backup.key)}
+                        >
+                          <Download className="h-4 w-4" />
+                          Download
+                        </Button>
+                        {/* Masters holds the hospital list itself, so only hospitals restore here (ADR-227). */}
+                        {backup.key !== 'masters' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5"
+                            onClick={() => setRestoreTarget({ tenantId: backup.key, hospitalCode: backup.label })}
+                          >
+                            <ArchiveRestore className="h-4 w-4" />
+                            Restore
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -127,7 +140,13 @@ export default function PlatformBackupsPage() {
             </table>
           </div>
         )}
+
+        <PreviousCopiesSection />
       </main>
+
+      {restoreTarget && (
+        <RestoreBackupDialog tenantId={restoreTarget.tenantId} hospitalCode={restoreTarget.hospitalCode} onClose={() => setRestoreTarget(null)} />
+      )}
     </div>
   );
 }
