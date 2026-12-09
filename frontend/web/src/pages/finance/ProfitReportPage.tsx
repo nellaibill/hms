@@ -20,6 +20,8 @@ import {
   opSubReportFilters,
   OP_REPORT_PROFIT_LABELS,
   OP_SUB_REPORTS,
+  groupRowsByBill,
+  LabBillGroupTable,
   Pagination,
   paginate,
   ProfitExportButtons,
@@ -113,8 +115,14 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const headGroups = useMemo(() => (groupByHead ? groupProfitRowsByHead(filteredRows) : undefined), [groupByHead, filteredRows]);
   const orderedRows = useMemo(() => (headGroups ? headGroups.flatMap((group) => group.rows) : filteredRows), [headGroups, filteredRows]);
 
+  // ADR-231: the Lab OP Report lists bills, not tests: one row per bill, its tests opened under it.
+  const groupByBill = subReportKey === 'laboratory';
+  const billGroups = useMemo(() => (groupByBill ? groupRowsByBill(orderedRows) : []), [groupByBill, orderedRows]);
+
   const pagedRows = paginate(orderedRows, page, ROWS_PER_PAGE);
-  const isLastPage = pagedRows.meta.page >= pagedRows.meta.totalPages;
+  const pagedBills = paginate(billGroups, page, ROWS_PER_PAGE);
+  const pageMeta = groupByBill ? pagedBills.meta : pagedRows.meta;
+  const isLastPage = pageMeta.page >= pageMeta.totalPages;
 
   // A head's chip in the totals bar goes to the page its first line is on.
   const tableTopRef = useRef<HTMLDivElement>(null);
@@ -206,7 +214,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
               <h2 className="text-sm font-semibold text-foreground">
                 Billed Services{' '}
                 <span className="font-normal text-muted-foreground">
-                  ({filteredRows.length} line items, {headGroups ? 'head by head, latest first in each' : 'latest first'})
+                  ({groupByBill && `${billGroups.length} bills, `}
+                  {filteredRows.length} line items, {headGroups ? 'head by head, latest first in each' : 'latest first'})
                 </span>
               </h2>
               <p className="text-xs text-muted-foreground">{[formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ')}</p>
@@ -220,17 +229,26 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
               <p className="text-sm text-muted-foreground">No billed services match the current filters.</p>
             ) : (
               <>
-                <ProfitTable
-                  rows={pagedRows.items}
-                  labels={labels}
-                  hidden={hidden}
-                  showCostSplit={subReport.showCostSplit}
-                  showToken={subReport.showToken}
-                  discountLast
-                  headGroups={headGroups}
-                  grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
-                />
-                <Pagination meta={pagedRows.meta} onPageChange={setPage} />
+                {groupByBill ? (
+                  <LabBillGroupTable
+                    bills={pagedBills.items}
+                    labels={labels}
+                    hidden={hidden}
+                    grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
+                  />
+                ) : (
+                  <ProfitTable
+                    rows={pagedRows.items}
+                    labels={labels}
+                    hidden={hidden}
+                    showCostSplit={subReport.showCostSplit}
+                    showToken={subReport.showToken}
+                    discountLast
+                    headGroups={headGroups}
+                    grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
+                  />
+                )}
+                <Pagination meta={pageMeta} onPageChange={setPage} />
                 <ProfitTotalsBar
                   totals={totals}
                   lineCount={filteredRows.length}
