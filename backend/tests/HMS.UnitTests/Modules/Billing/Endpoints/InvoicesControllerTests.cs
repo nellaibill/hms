@@ -60,7 +60,53 @@ public class InvoicesControllerTests
         var result = await _sut.Create(request, CancellationToken.None);
 
         result.Should().BeOfType<CreatedAtActionResult>();
-        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false), Arg.Any<CancellationToken>());
+        // An Admin is flagged as one (ADR-228, edits any day's bill) — their discount still waits.
+        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false, IsAdmin: loginType == "admin"), Arg.Any<CancellationToken>());
+    }
+
+    // ADR-228: an Admin — the "admin" login type, or a role named "Admin" (which signs in as
+    // "staff") — and a Super Admin get Edit Bill on any day's bill; everyone else today's only.
+    [Theory]
+    [InlineData("superAdmin", "Super Admin", true)]
+    [InlineData("admin", "Hospital Administrator", true)]
+    [InlineData("staff", "Admin", true)]
+    [InlineData("staff", " admin ", true)]
+    [InlineData("receptionist", "Receptionist", false)]
+    [InlineData("staff", "OP Staff", false)]
+    [InlineData("doctor", "Doctor / Consultant", false)]
+    public async Task GetEditStatus_TellsTheServiceWhetherTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool expected)
+    {
+        SetCaller(loginType, roleName: roleName);
+        _service.GetEditStatusAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse()));
+        var invoiceId = Guid.NewGuid();
+
+        await _sut.GetEditStatus(invoiceId, CancellationToken.None);
+
+        await _service.Received(1).GetEditStatusAsync(invoiceId, expected, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("superAdmin", "Super Admin", true, false)]
+    [InlineData("staff", "Admin", false, true)]
+    [InlineData("admin", "Hospital Administrator", false, true)]
+    [InlineData("receptionist", "Receptionist", false, false)]
+    public async Task Update_PassesAnAdminAsOneWhoEditsAnyDaysBill(string loginType, string roleName, bool isSuperAdmin, bool isAdmin)
+    {
+        var userId = SetCaller(loginType, "user1", roleName: roleName);
+        _service.UpdateAsync(Arg.Any<Guid>(), Arg.Any<UpdateInvoiceRequest>(), Arg.Any<BillingActor>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceResponse>.Success(new InvoiceResponse { Id = Guid.NewGuid() }));
+        var validator = Substitute.For<IValidator<UpdateInvoiceRequest>>();
+        validator.ValidateAsync(Arg.Any<UpdateInvoiceRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
+        var payValidator = Substitute.For<IValidator<PayInvoiceRequest>>();
+        var sut = new InvoicesController(_service, _createValidator, validator, Substitute.For<IValidator<VoidInvoiceRequest>>(), payValidator) { ControllerContext = _sut.ControllerContext };
+        var request = new UpdateInvoiceRequest();
+
+        await sut.Update(Guid.NewGuid(), request, CancellationToken.None);
+
+        var expected = new BillingActor(userId, "user1", isSuperAdmin, IsAdmin: isAdmin);
+        expected.IsAdminOrSuperAdmin.Should().Be(isSuperAdmin || isAdmin);
+        await _service.Received(1).UpdateAsync(Arg.Any<Guid>(), request, expected, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -122,10 +168,15 @@ public class InvoicesControllerTests
             Arg.Any<CancellationToken>());
     }
 
-    private Guid SetCaller(string loginType, string username = "user1", bool includingDiscountApprove = false)
+    private Guid SetCaller(string loginType, string username = "user1", bool includingDiscountApprove = false, string? roleName = null)
     {
         var userId = Guid.NewGuid();
         var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType) };
+        if (roleName is not null)
+        {
+            claims.Add(new Claim("RoleName", roleName));
+        }
+
         if (includingDiscountApprove)
         {
             claims.Add(new Claim("Permission", "finance-billing.discount-approve"));

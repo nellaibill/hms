@@ -325,10 +325,41 @@ public class InvoiceServiceEditTests
         var invoice = GivenBill(paid: true);
         _clock.UtcNow = _clock.UtcNow.AddDays(3);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: true, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: true, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeTrue(result.Value.Reason);
         result.Value.AmountsLocked.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnOlderPaidBill_LetsAnAdminChangeTheConsultant()
+    {
+        // ADR-228: an Admin edits any day's bill like a Super Admin, amounts still locked once paid.
+        var invoice = GivenBill(paid: true);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }] };
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, IsAdmin: true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        invoice.Items.Single().BilledConsultantId.Should().Be("dr-ramalakshmi");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnOlderBill_StillStopsSomeoneWhoIsNeitherAdminNorSuperAdmin()
+    {
+        var invoice = GivenBill(paid: true);
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }] };
+        var receptionist = new BillingActor(Guid.NewGuid(), "reception1", IsSuperAdmin: false);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, receptionist, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+        result.Error.Should().Contain("Only today's bills");
     }
 
     [Fact]
@@ -337,7 +368,7 @@ public class InvoiceServiceEditTests
         var invoice = GivenBill(paid: true);
         _clock.UtcNow = _clock.UtcNow.AddDays(3);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeFalse();
         result.Value.Reason.Should().Contain("Only today's bills");
@@ -490,7 +521,7 @@ public class InvoiceServiceEditTests
     {
         var invoice = GivenBill(paid: true);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeTrue();
         result.Value.AmountsLocked.Should().BeTrue();
@@ -513,11 +544,11 @@ public class InvoiceServiceEditTests
     {
         var invoice = GivenBillWithCompletedScan();
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeFalse();
         result.Value.LockedByCompletedScan.Should().BeTrue();
-        result.Value.Reason.Should().Contain("already completed the scan").And.Contain("Only a Super Admin can edit it");
+        result.Value.Reason.Should().Contain("already completed the scan").And.Contain("Only an Admin or a Super Admin can edit it");
     }
 
     [Fact]
@@ -525,7 +556,7 @@ public class InvoiceServiceEditTests
     {
         var invoice = GivenBillWithCompletedScan();
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: true, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: true, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeTrue();
         result.Value.LockedByCompletedScan.Should().BeFalse();
@@ -537,7 +568,7 @@ public class InvoiceServiceEditTests
         var invoice = GivenBillWithCompletedScan();
         _clock.UtcNow = _clock.UtcNow.AddDays(1);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeFalse();
         result.Value.LockedByCompletedScan.Should().BeFalse("the existing rules come first and keep their behaviour");
@@ -578,7 +609,7 @@ public class InvoiceServiceEditTests
         var invoice = GivenBill();
         invoice.Void("Billed twice", null);
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.CanEdit.Should().BeFalse();
         result.Value.Reason.Should().Contain("voided");
@@ -714,7 +745,7 @@ public class InvoiceServiceEditTests
     {
         var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
 
-        var result = await _sut.GetEditStatusAsync(invoice.Id, isSuperAdmin: false, CancellationToken.None);
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
 
         result.Value!.AmountsLocked.Should().BeTrue();
         result.Value.PaidLabTestsEditable.Should().BeTrue();

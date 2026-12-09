@@ -64,9 +64,10 @@ public interface IInvoiceService
     /// the bill's lab order follows it.</summary>
     Task<Result<InvoiceResponse>> UpdateAsync(Guid id, UpdateInvoiceRequest request, BillingActor actor, CancellationToken cancellationToken);
 
-    /// <summary>Whether the bill can be edited now, and how far (ADR-193). A completed scan on
-    /// the bill stops everyone but a Super Admin (ADR-212).</summary>
-    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isSuperAdmin, CancellationToken cancellationToken);
+    /// <summary>Whether the bill can be edited now, and how far (ADR-193). An Admin or a Super
+    /// Admin can edit any day's bill (ADR-223, ADR-228), and a completed scan on the bill stops
+    /// everyone but them (ADR-212).</summary>
+    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isAdminOrSuperAdmin, CancellationToken cancellationToken);
 
     /// <summary>The Procedures List — every BillingType.Procedure invoice line item, paged/
     /// filtered, with PaymentStatus doubling as this line's status column (there's no

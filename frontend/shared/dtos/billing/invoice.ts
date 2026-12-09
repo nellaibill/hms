@@ -399,6 +399,9 @@ export interface InvoiceRevertStatusResponse {
   /** The only thing stopping a request is a completed scan on the bill (ADR-212): keep the
    * Cancel button and show `ineligibleReason` in a popup. */
   lockedByCompletedScan?: boolean;
+  /** The caller is an Admin or a Super Admin (ADR-228): their cancellation applies at once, with
+   * no approval asked for, whatever Settings → Billing Approvals says. */
+  cancelsWithoutApproval?: boolean;
   /** Newest first. */
   requests: InvoiceRevertRequestResponse[];
 }

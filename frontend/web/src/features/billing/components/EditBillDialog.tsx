@@ -612,9 +612,9 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 }
 
 /** "Edit Bill" on a saved bill (ADR-193) — shown only when the server says it can be edited now
- * (a bill made today — any day for a Super Admin sign-in, ADR-223 — not cancelled, no discount or
- * cancellation waiting) and the user can make
- * bills, the same "finance-billing.create" the server checks. When the only thing in the way is
+ * (a bill made today — any day for an Admin or a Super Admin sign-in, ADR-223/ADR-228 — not
+ * cancelled, no discount or cancellation waiting) and the user can make bills, the same
+ * "finance-billing.create" the server checks. When the only thing in the way is
  * a completed scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdited?: (updated: Billing) => void }) {
   const { hasPermission } = useAuth();

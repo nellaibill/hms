@@ -313,7 +313,7 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetEditStatus(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _service.GetEditStatusAsync(id, User.IsSuperAdmin(), cancellationToken);
+        var result = await _service.GetEditStatusAsync(id, User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 

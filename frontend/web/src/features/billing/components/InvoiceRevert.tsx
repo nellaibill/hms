@@ -23,8 +23,9 @@ function formatDateTime(value: string | null | undefined) {
 /** "Request Cancellation" on an OP bill (ADR-106) — shown only when the server says this bill can be
  * reverted (an OP bill made today, not voided, no request already pending) and the user can make
  * bills — the same "finance-billing.create" the server checks, which the Receptionist role has.
- * While Settings → Billing Approvals switches revert approval off (ADR-136) it reads "Revert
- * Bill" and the bill is reverted straight away. When the only thing in the way is a completed
+ * While Settings → Billing Approvals switches revert approval off (ADR-136), or the user is an
+ * Admin or a Super Admin (ADR-228, who can also cancel a bill from any day), it reads "Cancel
+ * Bill" and the bill is cancelled straight away. When the only thing in the way is a completed
  * scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function RequestRevertButton({ billing }: { billing: Billing }) {
   const { hasPermission } = useAuth();
@@ -34,13 +35,14 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
   const [isOpen, setIsOpen] = useState(false);
   const [scanNoticeOpen, setScanNoticeOpen] = useState(false);
   const { revertsNeedApproval } = useBillingApprovalRules();
+  const needsApproval = revertsNeedApproval && !status?.cancelsWithoutApproval;
 
   if (hasPermission('finance-billing.create') && status?.lockedByCompletedScan) {
     return (
       <>
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
           <RotateCcw className="h-4 w-4" />
-          {revertsNeedApproval ? 'Request Cancellation' : 'Cancel Bill'}
+          {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
         </Button>
         <ScanCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
       </>
@@ -80,14 +82,14 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
         }}
       >
         <RotateCcw className="h-4 w-4" />
-        {revertsNeedApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
       </Button>
       {isOpen && (
         <RequestRevertDialog
           invoiceLabel={`Invoice ${billing.invoiceNumber ?? billing.id}`}
           netAmount={billing.netAmount}
           paidAmount={paidAmount}
-          needsApproval={revertsNeedApproval}
+          needsApproval={needsApproval}
           isSaving={mutation.isPending}
           error={mutation.error}
           onConfirm={handleConfirm}

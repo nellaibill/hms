@@ -71,6 +71,10 @@ public record InvoiceRevertStatusResponse
     /// instead.</summary>
     public bool LockedByCompletedScan { get; init; }
 
+    /// <summary>The caller is an Admin or a Super Admin (ADR-228): their cancellation applies at
+    /// once, with no approval asked for, whatever Settings → Billing Approvals says.</summary>
+    public bool CancelsWithoutApproval { get; init; }
+
     /// <summary>Every revert request raised on this invoice, newest first.</summary>
     public IReadOnlyList<InvoiceRevertRequestResponse> Requests { get; init; } = [];
 }

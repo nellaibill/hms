@@ -34,8 +34,15 @@ public enum InvoiceDiscountType
 /// a Super Admin's own discount needs no approval, anyone else's waits for one.
 /// <paramref name="ConsultantId"/> is set only for a consultant's own login (a linked consultant
 /// and a Consultant role — ClaimsPrincipalExtensions.GetScopedConsultantId): it lets them decide
-/// the discount parts on their own fees (ADR-111).</summary>
-public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null);
+/// the discount parts on their own fees (ADR-111). <paramref name="IsAdmin"/> is the hospital's
+/// administrator (not a Super Admin): with a Super Admin they can edit any day's bill (ADR-228),
+/// but discounts still treat them like any other user.</summary>
+public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null, bool IsAdmin = false)
+{
+    /// <summary>ADR-228: an Admin or a Super Admin — edits a bill from any day, whatever a
+    /// completed scan says.</summary>
+    public bool IsAdminOrSuperAdmin => IsSuperAdmin || IsAdmin;
+}
 
 /// <summary>One bill line's share of a discount request.</summary>
 public record InvoiceDiscountLineRequest
