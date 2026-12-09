@@ -53,6 +53,24 @@ The Lab OP Report listed one row per test, so a bill with five tests took five r
 **Consequences**
 - Web only; no API or database change.
 
+### ADR-230: Laboratory Billing picks every test in its top row
+**Date:** 2026-12-09
+**Status:** Accepted (replaces #500's empty row at the end; moves ADR-220's link)
+
+**Context**
+Picking a test in Laboratory Billing added an empty row under it, so each next test was picked one row lower, further down the page, and its consultant picked again. The user asked for the picking row to stay at the top, with the tests already picked moving down, and for the doctor chosen there to stay.
+
+**Decision**
+- The top row is always the empty row where tests are picked. Picking a test or package there adds it as a row just below, with the top row's consultant. The newest test comes first and older ones move down. The top row empties again and keeps its consultant, so the next test is picked in the same place for the same doctor.
+- The top row's consultant is kept by the card, not in the form, so the top row stays an empty row that is left off the bill and skipped by validation, as the empty row was before.
+- ADR-220's "Apply this consultant to all lab tests" link is under the top row's Consultant, and puts that consultant on every test.
+- Everything else is unchanged: a test row below can be changed or removed, a test with no consultant still gets the last one picked, and "Add another laboratory test" still adds a row at the end.
+- When the doctor's ordered tests are pre-added (OPD-01), they sit under the empty top row.
+
+**Consequences**
+- Laboratory lines are saved newest-first, in the order the screen shows them.
+- Web only; no API or database change.
+
 ### ADR-229: A consultant's consultation is billed once per visit
 **Date:** 2026-12-09
 **Status:** Accepted (replaces ADR-068's warning with a hard stop)
