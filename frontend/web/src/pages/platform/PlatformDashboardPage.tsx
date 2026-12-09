@@ -8,7 +8,8 @@ import {
   Plus,
   XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -27,6 +28,7 @@ import {
   useUpdateHospitalStatusMutation,
 } from '@/features/platformHospitals';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { platformBackupsApi } from '@/services/apiClient';
 import { cn } from '@/lib/utils';
 
 /** Colour role of a stat card — its left accent, icon tile and progress bar. */
@@ -112,6 +114,17 @@ export default function PlatformDashboardPage() {
   const statusMutation = useUpdateHospitalStatusMutation();
   const migrateMutation = useMigrateHospitalMutation();
   const [restoreTarget, setRestoreTarget] = useState<TenantListItemResponse | null>(null);
+  // Which hospitals have their "Restore from backup" Features switch on (ADR-227). The backups
+  // list is Platform Super Admin only, so for anyone else this stays empty and no row offers Restore.
+  const backupsQuery = useQuery({
+    queryKey: ['platform', 'backups'],
+    queryFn: () => platformBackupsApi.getAll(),
+    retry: false,
+  });
+  const restorableIds = useMemo(
+    () => new Set((backupsQuery.data ?? []).filter((backup) => backup.restoreEnabled).map((backup) => backup.key)),
+    [backupsQuery.data],
+  );
 
   const stats = statsQuery.data;
   const activeShare = stats && stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
@@ -264,6 +277,7 @@ export default function PlatformDashboardPage() {
                   onMigrate={handleMigrate}
                   isMigratingId={migrateMutation.isPending ? migrateMutation.variables : undefined}
                   onRestore={setRestoreTarget}
+                  restorableIds={restorableIds}
                 />
                 {hospitalsQuery.data.meta.totalPages > 1 && (
                   <div className="border-t border-border px-5 py-3">

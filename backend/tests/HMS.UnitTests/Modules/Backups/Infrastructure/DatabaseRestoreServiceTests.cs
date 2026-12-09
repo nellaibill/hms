@@ -17,7 +17,7 @@ namespace HMS.UnitTests.Modules.Backups.Infrastructure;
 public class DatabaseRestoreServiceTests
 {
     private static readonly Guid TenantId = Guid.NewGuid();
-    private static readonly TenantInfo Lhs = new(TenantId, "lhs", "hms_lhs", "Host=localhost;Database=hms_lhs;Username=hms;Password=hms", true, [], []);
+    private static readonly TenantInfo Lhs = new(TenantId, "lhs", "hms_lhs", "Host=localhost;Database=hms_lhs;Username=hms;Password=hms", true, [], [DatabaseRestoreFeature.Key]);
 
     // 3:30:12 PM in India.
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 10, 0, 12, TimeSpan.Zero);
@@ -73,6 +73,25 @@ public class DatabaseRestoreServiceTests
         result.ErrorCode.Should().Be(DatabaseRestoreErrorCodes.ConfirmationMismatch);
         await _pgRestore.DidNotReceiveWithAnyArgs().ListAsync(default!, default);
         await _databaseAdmin.DidNotReceiveWithAnyArgs().CreateAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Restore_SwitchedOffInTheHospitalsFeatures_IsRefused_WithoutTouchingAnyDatabase()
+    {
+        var withoutRestore = Lhs with { EnabledFeatures = ["settings", "settings.backup"] };
+        _tenantDirectory.FindByIdAsync(TenantId, Arg.Any<CancellationToken>()).Returns(withoutRestore);
+
+        var result = await _sut.RestoreAsync(TenantId, BackupFile, "lhs", CancellationToken.None);
+
+        result.ErrorCode.Should().Be(DatabaseRestoreErrorCodes.RestoreNotEnabled);
+        await _pgRestore.DidNotReceiveWithAnyArgs().ListAsync(default!, default);
+        await _databaseAdmin.DidNotReceiveWithAnyArgs().CreateAsync(default!, default);
+    }
+
+    [Fact]
+    public void RestoreSwitch_IsASubFeatureOfBackup_SoTheFeaturesPageListsIt()
+    {
+        FeatureCatalog.SubFeatures.Should().ContainEquivalentOf(new SubFeature(DatabaseRestoreFeature.Key, "settings.backup"));
     }
 
     [Fact]

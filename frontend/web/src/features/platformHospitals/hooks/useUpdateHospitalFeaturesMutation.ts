@@ -13,6 +13,8 @@ export function useUpdateHospitalFeaturesMutation() {
       queryClient.setQueryData(['platformHospitalFeatures', variables.id], data);
       queryClient.invalidateQueries({ queryKey: ['platformHospitalFeatures', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['platformHospitals'] });
+      // Restore shows only where the hospital's "Restore from backup" switch is on (ADR-227).
+      queryClient.invalidateQueries({ queryKey: ['platform', 'backups'] });
     },
   });
 }

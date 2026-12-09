@@ -246,6 +246,10 @@ public static class FeatureCatalog
         new("settings.branding.typography", "settings.branding"),
         new("settings.branding.print", "settings.branding"),
 
+        // Backup — Platform Admin's Restore from backup for this hospital (ADR-227). Not a
+        // hospital page: it decides whether the Platform Portal offers Restore for it.
+        new("settings.backup.restore", "settings.backup"),
+
         // Patients — Bulk Patient Import (upload, review, import, and Import History).
         new("patients.bulk-import", "patients"),
 

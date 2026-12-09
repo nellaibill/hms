@@ -8,6 +8,9 @@ export interface BackupSummaryResponse {
   lastBackupAt: string | null;
   sizeBytes: number | null;
   isAvailable: boolean;
+  /** Whether the Platform Portal offers Restore for this row — a hospital whose "Restore from
+   * backup" Features switch is on (ADR-227). Always false for masters and the hospital's own page. */
+  restoreEnabled: boolean;
 }
 
 /** "daily" — the 1:00 AM run; "manual" — a Super Admin's "Back up now" (ADR-198). */

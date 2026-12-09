@@ -31,6 +31,8 @@ interface HospitalTableProps {
   /** Opens "Restore from a backup" for this hospital (ADR-227) — the same dialog as the
    * Database Backups page's Restore button. */
   onRestore: (hospital: TenantListItemResponse) => void;
+  /** Hospitals whose "Restore from backup" Features switch is on; the menu offers Restore only for these. */
+  restorableIds: ReadonlySet<string>;
 }
 
 /** Avatar colours, picked by hospital code so each hospital keeps the same one. Full class
@@ -77,6 +79,7 @@ export function HospitalTable({
   onMigrate,
   isMigratingId,
   onRestore,
+  restorableIds,
 }: HospitalTableProps) {
   return (
     <div className="overflow-x-auto">
@@ -179,11 +182,15 @@ export function HospitalTable({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => onRestore(hospital)}>
-                          <ArchiveRestore className="h-4 w-4" />
-                          Restore from backup
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
+                        {restorableIds.has(hospital.id) && (
+                          <>
+                            <DropdownMenuItem onClick={() => onRestore(hospital)}>
+                              <ArchiveRestore className="h-4 w-4" />
+                              Restore from backup
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>
+                        )}
                         {isActive ? (
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"

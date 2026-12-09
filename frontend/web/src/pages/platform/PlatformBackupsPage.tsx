@@ -119,8 +119,9 @@ export default function PlatformBackupsPage() {
                           <Download className="h-4 w-4" />
                           Download
                         </Button>
-                        {/* Masters holds the hospital list itself, so only hospitals restore here (ADR-227). */}
-                        {backup.key !== 'masters' && (
+                        {/* Only a hospital whose "Restore from backup" Features switch is on; never
+                            Masters, which holds the hospital list itself (ADR-227). */}
+                        {backup.restoreEnabled && (
                           <Button
                             type="button"
                             size="sm"

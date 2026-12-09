@@ -52,6 +52,8 @@ To test with the client's real data, a 9 Dec LHS backup (Settings → Backup, AD
 - **Previous copies**, listed below the backups, shows every active hospital's `<db>_old_<yyyyMMdd_HHmm>` databases with size and time, each with Delete (type the name to confirm). Only a name of that shape for an active hospital's database can be deleted, never a live database or anything else on the server. A copy owned by another Postgres user is listed, but the app can't drop it, so the screen points to pgAdmin.
 - One restore runs at a time per server. The upload is written to the temp folder and deleted when the request ends.
 - pg_restore is found next to pg_dump (`Backups:PgRestoreExecutablePath` overrides).
+- The same dialog opens from **Restore from backup** in each hospital's ⋯ menu on the Platform dashboard.
+- Each hospital has a Features switch for it: **Settings → Backup → Restore from backup** (`settings.backup.restore`, a sub-feature as in ADR-145, so on unless switched off). With it off, neither the Backups page nor the dashboard menu offers Restore for that hospital, and the API refuses a restore (403, `BACKUPS.RESTORE_NOT_ENABLED`). A hospital whose data must never be replaced from the portal (the client's live server, once it is set up) can be locked this way. It is not a hospital page: the hospital's own Settings → Backup is unaffected, and switching Backup off switches Restore off with it.
 
 **Consequences**
 - API + web change, no Migrate. Existing installs need nothing new: pg_restore ships in the same Postgres bin folder as the pg_dump already configured.

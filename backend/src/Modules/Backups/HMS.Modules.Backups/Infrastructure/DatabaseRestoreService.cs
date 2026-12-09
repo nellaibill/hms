@@ -58,6 +58,13 @@ internal sealed class DatabaseRestoreService : IDatabaseRestoreService
             return Result<DatabaseRestoreResponse>.Failure(DatabaseRestoreErrorCodes.HospitalNotFound, "No hospital was found for the given id.");
         }
 
+        if (!tenant.EnabledFeatures.Contains(DatabaseRestoreFeature.Key))
+        {
+            return Result<DatabaseRestoreResponse>.Failure(
+                DatabaseRestoreErrorCodes.RestoreNotEnabled,
+                $"Restore from backup is switched off for {tenant.HospitalCode}. Turn it on in the hospital's Features, under Settings → Backup.");
+        }
+
         if (!string.Equals(confirmHospitalCode.Trim(), tenant.HospitalCode, StringComparison.OrdinalIgnoreCase))
         {
             return Result<DatabaseRestoreResponse>.Failure(

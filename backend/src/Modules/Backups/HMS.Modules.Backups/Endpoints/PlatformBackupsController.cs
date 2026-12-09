@@ -50,13 +50,13 @@ public class PlatformBackupsController : ControllerBase
     {
         var results = new List<BackupSummaryResponse>
         {
-            await ToResponseAsync(MastersKey, "Masters", cancellationToken),
+            await ToResponseAsync(MastersKey, "Masters", restoreEnabled: false, cancellationToken),
         };
 
         var tenants = await _tenantDirectory.GetAllActiveTenantsAsync(cancellationToken);
         foreach (var tenant in tenants)
         {
-            results.Add(await ToResponseAsync(tenant.Id.ToString(), tenant.HospitalCode, cancellationToken));
+            results.Add(await ToResponseAsync(tenant.Id.ToString(), tenant.HospitalCode, tenant.EnabledFeatures.Contains(DatabaseRestoreFeature.Key), cancellationToken));
         }
 
         return Ok(new ApiResponse<IReadOnlyList<BackupSummaryResponse>> { Data = results });
@@ -88,6 +88,7 @@ public class PlatformBackupsController : ControllerBase
     /// <param name="confirmHospitalCode">Must be the hospital's code (server-enforced "type to confirm").</param>
     /// <response code="200">Restored; the response names the previous copy and the migration result.</response>
     /// <response code="400">No file, wrong confirmation, not a backup file, or the restore failed (data unchanged).</response>
+    /// <response code="403">Restore from backup is switched off in the hospital's Features.</response>
     /// <response code="404">No hospital was found for the given id.</response>
     /// <response code="409">Another restore is running, or someone else is connected to the database.</response>
     [HttpPost("{tenantId:guid}/restore")]
@@ -167,6 +168,7 @@ public class PlatformBackupsController : ControllerBase
         DatabaseRestoreErrorCodes.RestoreInProgress or DatabaseRestoreErrorCodes.DatabaseInUse or DatabaseRestoreErrorCodes.CopyNotOwned
             => Conflict(Error(errorCode, message)),
         DatabaseRestoreErrorCodes.PgRestoreMissing => StatusCode(StatusCodes.Status500InternalServerError, Error(errorCode, message)),
+        DatabaseRestoreErrorCodes.RestoreNotEnabled => StatusCode(StatusCodes.Status403Forbidden, Error(errorCode, message)),
         _ => BadRequest(Error(errorCode, message)),
     };
 
@@ -178,7 +180,7 @@ public class PlatformBackupsController : ControllerBase
         Timestamp = DateTime.UtcNow,
     };
 
-    private async Task<BackupSummaryResponse> ToResponseAsync(string key, string label, CancellationToken cancellationToken)
+    private async Task<BackupSummaryResponse> ToResponseAsync(string key, string label, bool restoreEnabled, CancellationToken cancellationToken)
     {
         var latest = await _storage.GetLatestAsync(key, cancellationToken);
         return new BackupSummaryResponse
@@ -189,6 +191,7 @@ public class PlatformBackupsController : ControllerBase
             LastBackupAt = latest?.TakenAt,
             SizeBytes = latest?.SizeBytes,
             IsAvailable = latest is not null,
+            RestoreEnabled = restoreEnabled,
         };
     }
 
