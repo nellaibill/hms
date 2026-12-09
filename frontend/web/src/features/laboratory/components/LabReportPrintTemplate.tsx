@@ -4,7 +4,7 @@ import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { resolvePrintPageSetup } from '@/features/branding/printPageSetup';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { hasResults, isLabResultItem } from '../resultEntryMode';
-import { flagFor, matchResultTemplates, parseRangeText } from '../resultTemplates';
+import { flagFor, matchResultTemplates, parseRangeText, tidyResult } from '../resultTemplates';
 import type { LabOrder, LabResultParameter } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
@@ -66,14 +66,18 @@ const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'nu
 /** ADR-218: how an out-of-range result is marked in place of a Flag column: printed bold, with
  * ↑ after a high one and ↓ after a low one. Null for a normal or unflagged result. Critical and
  * Abnormal don't say which way, so the arrow comes from the printed range when it is a plain one
- * ("1.8 - 2.4", "Up to 5"); otherwise the result is bold with no arrow. */
+ * ("1.8 - 2.4", "Up to 5"); otherwise the result is bold with no arrow.
+ * A result saved with spaces in its number ("6 . 8") was read as text, so it was saved with no
+ * flag at all: its flag is worked out here from the printed range instead. */
 function outOfRangeArrow(parameter: LabResultParameter): string | null {
   const { flag } = parameter;
-  if (!flag || flag === 'Normal') return null;
-  let direction: string | null = flag;
+  const savedWithSpaces = tidyResult(parameter.resultValue) !== parameter.resultValue.trim();
+  if (flag === 'Normal' || (!flag && !savedWithSpaces)) return null;
+  let direction: string | null = flag ?? null;
   if (flag !== 'High' && flag !== 'Low') {
     const range = parseRangeText(parameter.referenceRange);
     direction = range ? flagFor(parameter.resultValue, range) : null;
+    if (!flag && direction !== 'High' && direction !== 'Low') return null;
   }
   if (direction === 'High') return '↑';
   if (direction === 'Low') return '↓';
@@ -82,12 +86,14 @@ function outOfRangeArrow(parameter: LabResultParameter): string | null {
 
 /** ADR-221: every section's table shares these column widths (a fixed table layout), so Result,
  * Unit and Reference Range start at the same place down the whole report and the table uses the
- * page's full width, instead of each section sizing its columns to its own values. */
+ * page's full width, instead of each section sizing its columns to its own values. Reference
+ * Range is right-aligned, so its values end at the right edge instead of leaving empty space
+ * there; Result is wide enough for "No crystals seen" on one line. */
 const REPORT_COLUMNS = [
-  { key: 'parameter', width: '34%' },
-  { key: 'result', width: '18%' },
+  { key: 'parameter', width: '32%' },
+  { key: 'result', width: '24%' },
   { key: 'unit', width: '14%' },
-  { key: 'range', width: '34%' },
+  { key: 'range', width: '30%' },
 ] as const;
 
 /** The patient and order details as two label : value columns, like the lab's own reports. */
@@ -206,7 +212,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                     <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Result</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Unit</th>
-                    <th className="py-1.5 text-left font-semibold">Reference Range</th>
+                    <th className="py-1.5 text-right font-semibold">Reference Range</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -216,11 +222,11 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                       <tr key={parameter.id} className="border-b border-gray-300">
                         <td className="break-words py-1.5 pr-2">{parameter.parameterName}</td>
                         <td className={arrow === null ? 'break-words py-1.5 pr-2' : 'break-words py-1.5 pr-2 font-bold'}>
-                          {parameter.resultValue}
+                          {tidyResult(parameter.resultValue)}
                           {arrow && <span className="ml-1">{arrow}</span>}
                         </td>
                         <td className="break-words py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                        <td className="break-words py-1.5 text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                        <td className="break-words py-1.5 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
                       </tr>
                     );
                   })}

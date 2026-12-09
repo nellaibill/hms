@@ -22,9 +22,21 @@ export function parseRangeText(text: string | null | undefined): ResolvedRange |
   return null;
 }
 
-/** A typed result as a number, or null when it isn't one ("Nil", "", "12a"). */
+/** A typed result, trimmed, with any spaces around a number's decimal point taken out, also inside
+ * text ("5 . 7 (POSITIVE)" → "5.7 (POSITIVE)"): the lab types "113 . 0" and "1. 39", which then
+ * read as text, not a number, so they got no H / L and printed spread out. Anything else ("Nil",
+ * "2 – 4", "2 min 40 sec") is only trimmed. */
+export function tidyResult(value: string): string {
+  return value
+    .trim()
+    .replace(/(\d)\s*\.\s*(\d)/g, '$1.$2')
+    .replace(/^-\s+(?=\d)/, '-');
+}
+
+/** A typed result as a number, or null when it isn't one ("Nil", "", "12a"). "113 . 0" is 113.0
+ * (see tidyResult). */
 export function parseResult(value: string): number | null {
-  const trimmed = value.trim();
+  const trimmed = tidyResult(value);
   if (!/^-?\d+(\.\d+)?$|^-?\.\d+$/.test(trimmed)) return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;

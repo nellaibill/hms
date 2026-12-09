@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { generateClientId } from '@/lib/id';
-import { flagFor, parseRangeText } from '../resultTemplates';
+import { flagFor, parseRangeText, tidyResult } from '../resultTemplates';
 import { LAB_RESULT_FLAGS, type LabOrderItem, type LabResultFlag, type ResultParameterRequest } from '../types';
 
 /** Result-entry-only flow: no flag picked, but the range is a plain "low - high", "Up to 5" or
@@ -114,7 +114,8 @@ export function ResultEntryForm({
       )
       .map((row) => ({
         parameterName: row.parameterName.trim() || (alwaysEditable ? (defaultParameterName ?? '') : ''),
-        resultValue: row.resultValue.trim(),
+        // "113 . 0" is saved as "113.0" (tidyResult), so it reads as a number and gets its flag.
+        resultValue: tidyResult(row.resultValue),
         unit: row.unit?.trim() || null,
         referenceRange: row.referenceRange?.trim() || null,
         flag: row.flag ?? (alwaysEditable ? autoFlag(row.resultValue, row.referenceRange) : null),

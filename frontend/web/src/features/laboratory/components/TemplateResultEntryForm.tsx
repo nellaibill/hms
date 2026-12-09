@@ -12,6 +12,7 @@ import {
   parseResult,
   RANGES_BY_SEX_AND_AGE,
   resolveRange,
+  tidyResult,
   type PatientRangeContext,
   type ReferenceRangeLookup,
   type ResultRowSpec,
@@ -152,7 +153,8 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, on
         .filter((row) => row.item.id === item.id && row.editable && values[row.spec.key].trim() !== '')
         .map((row) => {
           const { unit, range } = rangeOf(row.spec);
-          const value = values[row.spec.key].trim();
+          // "113 . 0" is saved as "113.0" (tidyResult).
+          const value = tidyResult(values[row.spec.key]);
           return {
             parameterName: row.spec.label,
             resultValue: value,
