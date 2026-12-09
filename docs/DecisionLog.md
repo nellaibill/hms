@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-231: The Lab OP Report lists bills, with each bill's tests in an accordion
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+The Lab OP Report listed one row per test, so a bill with five tests took five rows, each repeating the date, invoice, patient and consultant. The user found it hard to read and asked for one row per bill.
+
+**Decision**
+- On screen, the Lab OP Report has one row per bill: date, invoice, the patient with the bill's number of tests in brackets ("Shamiya (3 tests)"), the consultant, the total quantity, and the bill's total Charge, Hospital Cost and Discount.
+- The Service column is left out of the bill row. Clicking the row opens the bill's tests under it, each with its service, consultant, quantity, charge, hospital cost and discount; clicking again closes them.
+- Bills are listed latest first and paged 10 bills a page. The heading counts the bills as well as the line items.
+- Only the Lab sub-report's on-screen table changes. Its filters, summary cards, totals bar, print and export are unchanged, and so are the other sub-reports.
+
+**Consequences**
+- Web only; no API or database change.
+
 ### ADR-229: A consultant's consultation is billed once per visit
 **Date:** 2026-12-09
 **Status:** Accepted (replaces ADR-068's warning with a hard stop)

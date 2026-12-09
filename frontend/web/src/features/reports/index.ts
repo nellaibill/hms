@@ -12,6 +12,8 @@ export * from './components/ProfitReportPrint';
 export * from './components/ProfitSummaryCards';
 export * from './components/ReportFilterBar';
 export * from './components/ProfitTable';
+export * from './components/LabBillGroupTable';
+export * from './labBillGroups';
 export * from './components/ProfitTotalsBar';
 export * from './components/ReportDateRangeFilter';
 export * from './accountsCategories';
