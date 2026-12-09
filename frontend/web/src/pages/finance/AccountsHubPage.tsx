@@ -13,13 +13,14 @@ import { accountsPath, ACCOUNTS_CATEGORIES, useAccountsReportVisibility, visible
  * doesn't have is left out. OP's card carries the approvals waiting in its queues.
  */
 export default function AccountsHubPage() {
-  const { hasFeature } = useAuth();
+  const { hasFeature, user } = useAuth();
   const { isVisible } = useAccountsReportVisibility();
   const canViewProfit = useCanViewProfit();
-  // A category with every tab switched off in Reports Visibility (ADR-151), or only profit
-  // reports for someone who isn't the Super Admin (ADR-157), has nothing to open.
+  // A category with every tab switched off in Reports Visibility (ADR-151) or for this role
+  // (ADR-233), or only profit reports for someone who isn't the Super Admin (ADR-157), has
+  // nothing to open.
   const categories = ACCOUNTS_CATEGORIES.filter(
-    (category) => (!category.feature || hasFeature(category.feature)) && visibleAccountsTabs(category, isVisible, canViewProfit).length > 0,
+    (category) => (!category.feature || hasFeature(category.feature)) && visibleAccountsTabs(category, isVisible, canViewProfit, user?.hiddenMenus).length > 0,
   );
   const { data: pendingRevertCount = 0 } = usePendingRevertCountQuery();
   const { data: pendingDiscountCount = 0 } = usePendingDiscountCountQuery();

@@ -195,19 +195,38 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
   },
 ];
 
-/** Whether a tab shows: its Reports Visibility switch, if it has one, is on (ADR-120/151), and a
- * tab that shows profit is offered to the Super Admin only (ADR-157). */
+/** ADR-233: how a role's "Accounts and reports" switch for one tab is kept among the role's hidden
+ * menus (ADR-128), e.g. "/finance/accounts/op#collectionSummary". The tab's id rather than its
+ * URL, so the landing tab (path '') isn't mistaken for the whole category. */
+export function accountsTabMenuKey(categoryKey: AccountsCategoryKey, tabId: AccountsTabId): string {
+  return `${ACCOUNTS_HUB_PATH}/${categoryKey}#${tabId}`;
+}
+
+/** Whether a tab shows: its Reports Visibility switch, if it has one, is on (ADR-120/151), a
+ * tab that shows profit is offered to the Super Admin only (ADR-157), and the user's role hasn't
+ * turned it off (ADR-233). */
 export function isAccountsTabShown(
   tab: Pick<AccountsTab, 'report' | 'showsProfit'>,
   isVisible: (report: AccountsReport) => boolean,
   canViewProfit: boolean,
+  hiddenForRole = false,
 ): boolean {
-  return (!tab.report || isVisible(tab.report)) && (!tab.showsProfit || canViewProfit);
+  return !hiddenForRole && (!tab.report || isVisible(tab.report)) && (!tab.showsProfit || canViewProfit);
+}
+
+/** Whether the role turned this tab off in its "Accounts and reports" switches (ADR-233). */
+export function isAccountsTabHiddenForRole(category: Pick<AccountsCategoryConfig, 'key'>, tab: Pick<AccountsTab, 'id'>, hiddenMenus: readonly string[]): boolean {
+  return hiddenMenus.includes(accountsTabMenuKey(category.key, tab.id));
 }
 
 /** A category's tabs the signed-in user is offered (see isAccountsTabShown). */
-export function visibleAccountsTabs(category: AccountsCategoryConfig, isVisible: (report: AccountsReport) => boolean, canViewProfit: boolean): AccountsTab[] {
-  return category.tabs.filter((tab) => isAccountsTabShown(tab, isVisible, canViewProfit));
+export function visibleAccountsTabs(
+  category: AccountsCategoryConfig,
+  isVisible: (report: AccountsReport) => boolean,
+  canViewProfit: boolean,
+  hiddenMenus: readonly string[] = [],
+): AccountsTab[] {
+  return category.tabs.filter((tab) => isAccountsTabShown(tab, isVisible, canViewProfit, isAccountsTabHiddenForRole(category, tab, hiddenMenus)));
 }
 
 export function getAccountsCategory(key: AccountsCategoryKey): AccountsCategoryConfig {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { formatCurrency } from '../billingCalculations';
 import { useBillingApprovalRules } from '../hooks/useBillingSettings';
 import {
@@ -36,8 +37,10 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
   const [scanNoticeOpen, setScanNoticeOpen] = useState(false);
   const { revertsNeedApproval } = useBillingApprovalRules();
   const needsApproval = revertsNeedApproval && !status?.cancelsWithoutApproval;
+  // ADR-232: Cancel Bill is its own switch on the Roles page (today's or any day's bills).
+  const canCancel = hasPermission('finance-billing.create') && (hasPermission(BILLING_PERMISSIONS.cancel) || hasPermission(BILLING_PERMISSIONS.cancelAnyDay));
 
-  if (hasPermission('finance-billing.create') && status?.lockedByCompletedScan) {
+  if (canCancel && status?.lockedByCompletedScan) {
     return (
       <>
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
@@ -49,7 +52,7 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
     );
   }
 
-  if (!hasPermission('finance-billing.create') || !status?.canRequest) return null;
+  if (!canCancel || !status?.canRequest) return null;
 
   const paidAmount = billing.items.filter((item) => item.paymentStatus === 'Paid').reduce((sum, item) => sum + item.total, 0);
 
@@ -100,16 +103,18 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
   );
 }
 
-/** Approve/Reject buttons for a Pending revert request — rendered only for a Super Admin. Shared
+/** Approve/Reject buttons for a Pending revert request — rendered only for a Super Admin, or a
+ * role allowed to approve cancellations (ADR-232). Shared
  * by the invoice page's banner and the Cancellation Requests list. */
 export function RevertDecisionButtons({ request }: { request: InvoiceRevertRequestResponse }) {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const { toast } = useToast();
   const approve = useApproveRevertRequestMutation();
   const reject = useRejectRevertRequestMutation();
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
 
-  if (user?.role !== 'superAdmin' || request.status !== 'Pending') return null;
+  // ADR-232: a Super Admin, or a role with "Approve cancellation requests".
+  if (!hasPermission(BILLING_PERMISSIONS.approveCancellations) || request.status !== 'Pending') return null;
 
   const mutation = decision === 'reject' ? reject : approve;
 

@@ -400,7 +400,7 @@ public class InvoiceServiceEditTests
         _clock.UtcNow = _clock.UtcNow.AddDays(3);
         var request = AsSaved(invoice);
         request = request with { Items = [request.Items[0] with { ConsultantId = "dr-ramalakshmi" }] };
-        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, IsAdmin: true);
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, EditsAnyDay: true);
 
         var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
 

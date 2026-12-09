@@ -123,13 +123,81 @@ public class InvoiceRevertRequestsControllerTests
         result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
     }
 
-    private Guid SetCaller(string loginType, string username = "user1", string? roleName = null)
+    // ADR-232: "Approve cancellation requests" is a Roles page switch; a Super Admin always has it.
+    [Fact]
+    public async Task Approve_AllowsARoleWithApproveCancellations()
+    {
+        var userId = SetCaller("staff", "manager1", "Accounts Manager", permissions: ["finance-billing.cancel-approve"]);
+        var id = Guid.NewGuid();
+
+        var result = await _sut.Approve(id, null, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+        await _service.Received(1).ApproveAsync(id, Arg.Any<ApproveInvoiceRevertRequest>(), userId, "manager1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_IsForbiddenForARoleWithoutCancelBill()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-consultation"]);
+        var validator = Substitute.For<IValidator<CreateInvoiceRevertRequest>>();
+        validator.ValidateAsync(Arg.Any<CreateInvoiceRevertRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
+        var sut = new InvoiceRevertRequestsController(_service, validator, Substitute.For<IValidator<ApproveInvoiceRevertRequest>>(), Substitute.For<IValidator<RejectInvoiceRevertRequest>>())
+        {
+            ControllerContext = _sut.ControllerContext,
+        };
+
+        var result = await sut.Create(Guid.NewGuid(), new CreateInvoiceRevertRequest { Reason = "Wrong consultant billed" }, CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        await _service.DidNotReceive().CreateAsync(Arg.Any<Guid>(), Arg.Any<CreateInvoiceRevertRequest>(), Arg.Any<Guid?>(), Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetForInvoice_HidesCancelBillFromARoleWithoutIt()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-consultation"]);
+        _service.GetForInvoiceAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse { CanRequest = true }));
+
+        var result = await _sut.GetForInvoice(Guid.NewGuid(), CancellationToken.None);
+
+        var status = result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<InvoiceRevertStatusResponse>>().Which.Data!;
+        status.CanRequest.Should().BeFalse();
+        status.IneligibleReason.Should().Contain("Cancel Bill");
+    }
+
+    [Theory]
+    [InlineData(new[] { "finance-billing.bill-cancel" }, false)]
+    [InlineData(new[] { "finance-billing.bill-cancel-any-day" }, true)]
+    public async Task GetForInvoice_TellsTheServiceWhetherTheRoleCancelsAnyDaysBill(string[] permissions, bool expected)
+    {
+        SetCaller("staff", roleName: "Admin", permissions: permissions);
+        _service.GetForInvoiceAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse { CanRequest = true }));
+        var invoiceId = Guid.NewGuid();
+
+        await _sut.GetForInvoice(invoiceId, CancellationToken.None);
+
+        await _service.Received(1).GetForInvoiceAsync(invoiceId, expected, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>A caller who can bill (finance-billing.create). Without <paramref name="permissions"/>
+    /// the token is one from before ADR-232; with them it is a current one holding exactly those
+    /// Billing keys.</summary>
+    private Guid SetCaller(string loginType, string username = "user1", string? roleName = null, string[]? permissions = null)
     {
         var userId = Guid.NewGuid();
-        var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType) };
+        var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType), new("Permission", "finance-billing.create") };
         if (roleName is not null)
         {
             claims.Add(new Claim("RoleName", roleName));
+        }
+
+        if (permissions is not null)
+        {
+            claims.Add(new Claim(PermissionClaims.VersionClaimType, PermissionClaims.CurrentVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            claims.AddRange(permissions.Select(key => new Claim("Permission", key)));
         }
 
         _sut.ControllerContext = new ControllerContext

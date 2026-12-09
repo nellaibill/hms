@@ -722,6 +722,138 @@ namespace HMS.Database.Migrations.Identity.Migrations
                             Key = "laboratory.edit",
                             Label = "Edit",
                             Module = "laboratory"
+                        },
+                        new
+                        {
+                            Id = new Guid("4190a817-c216-4ad8-a548-723a319b184f"),
+                            Action = "bill-consultation",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-consultation",
+                            Label = "Bill Consultation",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("b1be24c6-b8e5-46de-ba98-a02e1cbb41bd"),
+                            Action = "bill-file",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-file",
+                            Label = "Bill File",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("ca46b44e-db3d-4a6f-8248-8094d0a8a5c6"),
+                            Action = "bill-radiology",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-radiology",
+                            Label = "Bill Radiology",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("1527d3dd-7f12-4c5c-b9b7-c5e8cb3f1f57"),
+                            Action = "bill-laboratory",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-laboratory",
+                            Label = "Bill Laboratory",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("673041f7-d372-4cf2-845a-b06b18c152ed"),
+                            Action = "bill-procedure",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-procedure",
+                            Label = "Bill Procedure",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("00ca7126-0eb7-4e72-bbd7-01d315260095"),
+                            Action = "bill-injection",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-injection",
+                            Label = "Bill Injection",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("b9007fa0-1671-4591-a209-c4690737570f"),
+                            Action = "bill-edit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-edit",
+                            Label = "Edit Today's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("6ab25382-6998-4b91-a8bb-36827a28e797"),
+                            Action = "bill-edit-any-day",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-edit-any-day",
+                            Label = "Edit Any Day's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("5264331c-9c4a-4a93-bbf8-a1cdccb58756"),
+                            Action = "bill-cancel",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-cancel",
+                            Label = "Cancel Today's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("32e3aab8-96c0-42ef-a7f5-ea285d67daec"),
+                            Action = "bill-cancel-any-day",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-cancel-any-day",
+                            Label = "Cancel Any Day's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("013d04c8-4672-4615-b7b6-bdde4892fb38"),
+                            Action = "cancel-approve",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.cancel-approve",
+                            Label = "Approve Cancellations",
+                            Module = "finance-billing"
                         });
                 });
 

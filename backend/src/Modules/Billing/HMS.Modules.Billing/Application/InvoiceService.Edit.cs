@@ -127,7 +127,7 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        if ((await GetEditBlockReasonAsync(invoice, actor.IsAdminOrSuperAdmin, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.IsAdminOrSuperAdmin)) is { } blocked)
+        if ((await GetEditBlockReasonAsync(invoice, actor.CanEditAnyDay, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.CanEditAnyDay)) is { } blocked)
         {
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, blocked);
         }

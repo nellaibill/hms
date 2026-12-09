@@ -6,8 +6,7 @@ import type {
   UpdateRoleRequest as UpdateRoleRequestDto,
 } from '@hms/shared';
 import { rolesApi } from '@/services/apiClient';
-import { buildEmptyPermissions, moduleActions, ROLE_MODULES } from './modules';
-import type { ModulePermissions, Role, RoleFormValues, RoleListQuery } from './types';
+import type { Role, RoleFormValues, RoleListQuery } from './types';
 
 export interface PagedRoles {
   items: Role[];
@@ -15,55 +14,29 @@ export interface PagedRoles {
 }
 
 /**
- * Real, database-backed repository (HMS.Modules.Identity).
- *
- * The backend only returns granted permission keys (e.g. "patient-management.view"), not
- * the full module x action grid the UI works with — fromDto() reconstructs the dense
- * matrix by combining those keys with the same ROLE_MODULES/moduleActions list the
- * matrix UI already renders from.
+ * Real, database-backed repository (HMS.Modules.Identity). A role's permissions travel as its
+ * granted keys (e.g. "patient-management.view") and stay that way here (ADR-234): the Roles
+ * page switches keys on and off in that list, so a key it doesn't show is sent back as it came.
  */
 
 function fromDto(dto: RoleResponseDto): Role {
-  const granted = new Set(dto.permissionKeys);
-  const permissions: Record<string, ModulePermissions> = buildEmptyPermissions();
-
-  for (const module of ROLE_MODULES) {
-    for (const action of moduleActions(module)) {
-      permissions[module.id][action] = granted.has(`${module.id}.${action}`);
-    }
-  }
-
   return {
     id: dto.id,
     name: dto.name,
     description: dto.description ?? '',
     status: dto.isActive ? 'Active' : 'Inactive',
-    permissions,
+    permissionKeys: [...new Set(dto.permissionKeys)],
     hiddenMenus: dto.hiddenMenus ?? [],
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt ?? dto.createdAt,
   };
 }
 
-function toPermissionKeys(permissions: Record<string, ModulePermissions>): string[] {
-  const keys: string[] = [];
-  for (const module of ROLE_MODULES) {
-    const modulePerms = permissions[module.id];
-    if (!modulePerms) continue;
-    for (const action of moduleActions(module)) {
-      if (modulePerms[action]) {
-        keys.push(`${module.id}.${action}`);
-      }
-    }
-  }
-  return keys;
-}
-
 function toRequestBody(values: RoleFormValues): CreateRoleRequestDto | UpdateRoleRequestDto {
   return {
     name: values.name,
     description: values.description || null,
-    permissionKeys: toPermissionKeys(values.permissions),
+    permissionKeys: [...new Set(values.permissionKeys)],
     hiddenMenus: values.hiddenMenus,
   };
 }

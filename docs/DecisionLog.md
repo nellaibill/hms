@@ -37,6 +37,64 @@ _To be documented._
 
 ## Decisions
 
+### ADR-234: The Roles page lists every permission, in sections, across the full page width
+**Date:** 2026-12-09
+**Status:** Accepted (replaces the 12-module matrix and the Menus card on the role form)
+
+**Context**
+The Roles page showed a View/Create/Edit/Delete grid for 12 modules and a Menus card, in a narrow column centred in the page. Permissions without a row in that grid, such as the pharmacy cost view, discharge summary rights, discount approval and patient import, were not shown and were dropped when a role was saved. The user asked for a much more detailed page that fills the screen.
+
+**Decision**
+- The role form uses the full page width. Role details sit on one row. Under them, a list of sections on the left (Patient Management, Billing, Accounts and Reports, Clinical Care, Diagnostics and Lab, Pharmacy, Other Modules, Menus) shows how many switches are on in each. The selected section's switches are on the right, with Turn all on and Turn all off.
+- One catalogue in the web app (`permissionCatalog.ts`) lists every permission key the seed has, 64 today. Each key is shown in exactly one section as a switch, a module row, or an Off / Today's bills / Any day choice.
+- Keys the page does not know are kept on save, so a newer key is never dropped by an older page.
+- Step 2, splitting Patient Management into its functions, is a separate change.
+
+**Consequences**
+- Web only. Saving a role sends the same `permissionKeys` and `hiddenMenus` as before.
+
+### ADR-233: Each role can turn Accounts tabs off
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-128 and ADR-151)
+
+**Context**
+Accounts tabs such as Collection Summary and Cancelled Bills could only be hidden for the whole hospital, in Reports Visibility. The user asked to switch them per role, the same way menus are.
+
+**Decision**
+- A role's hidden Accounts tabs are stored in its hidden menus (ADR-128) as `/finance/accounts/{category}#{tab}`, so the API and its validation do not change.
+- The Roles page lists every category's tabs under Accounts and Reports. Tabs that show profit are marked "Super Admin only" and cannot be switched, because profit stays with the Super Admin sign-in (ADR-157). A tab that Reports Visibility turns off for the hospital is noted as such.
+- Every Accounts tab route is now guarded. A turned-off tab is left out of the tab bar, and its URL goes to the category's first tab that shows.
+
+**Consequences**
+- Web only. Existing roles hide no tabs, so nothing changes until a Super Admin turns one off.
+- A role change shows after the user signs in again.
+
+### ADR-232: Billing permissions per service, with Edit Bill and Cancel Bill for today or any day
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-223 and ADR-228)
+
+**Context**
+Billing was one module: anyone who could create a bill could bill every service, and Edit and Cancel Bill went by the sign-in role. Admin and Super Admin could change any day's bill, others only today's. The user asked for separate switches for each billing type (Consultation, File, Radiology, Laboratory, Procedure, Injection, and more later), and for Edit and Cancel Bill to be set per role: receptionists today only, admins any day.
+
+**Decision**
+- 11 new `finance-billing` permissions:
+  - `bill-consultation`, `bill-file`, `bill-radiology`, `bill-laboratory`, `bill-procedure` and `bill-injection`;
+  - `bill-edit` and `bill-edit-any-day`;
+  - `bill-cancel` and `bill-cancel-any-day`;
+  - `cancel-approve`, to approve or reject cancellation requests, which was Super Admin only.
+- The API refuses a new bill, or a line added on Edit Bill, for a service the role may not bill (403 `BILLING.NOT_PERMITTED`). Edit Bill and Cancel Bill are refused without their permission. "Any day" replaces the Admin role check.
+- The billing screen shows only the cards for services the role may bill.
+- The Super Admin keeps every right.
+- On Migrate, roles keep today's access:
+  - every role with `finance-billing.create` gets the six service keys, `bill-edit` and `bill-cancel`;
+  - roles named Admin or Hospital Administrator also get the two any-day keys.
+- Sign-ins never expire (ADR-131), so tokens now carry `PermissionsVersion = 2`. A token from before this change, without it, is treated as before in the API and in the browser: billing create covers every service and today's edit and cancel, and the Admin role covers any day.
+
+**Consequences**
+- Identity Migrate on every hospital after deploy.
+- Role changes show after the user signs in again. Sessions from before the update keep working as they did.
+- New billing types need a new key, plus an entry in `BillingPermissions.ForBillingType` and in the web catalogue.
+
 ### ADR-231: The Lab OP Report lists bills, with each bill's tests in an accordion
 **Date:** 2026-12-09
 **Status:** Accepted

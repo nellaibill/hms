@@ -61,7 +61,7 @@ public class InvoicesControllerTests
 
         result.Should().BeOfType<CreatedAtActionResult>();
         // An Admin is flagged as one (ADR-228, edits any day's bill) — their discount still waits.
-        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false, IsAdmin: loginType == "admin"), Arg.Any<CancellationToken>());
+        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false, EditsAnyDay: loginType == "admin"), Arg.Any<CancellationToken>());
     }
 
     // ADR-228: an Admin — the "admin" login type, or a role named "Admin" (which signs in as
@@ -104,8 +104,8 @@ public class InvoicesControllerTests
 
         await sut.Update(Guid.NewGuid(), request, CancellationToken.None);
 
-        var expected = new BillingActor(userId, "user1", isSuperAdmin, IsAdmin: isAdmin);
-        expected.IsAdminOrSuperAdmin.Should().Be(isSuperAdmin || isAdmin);
+        var expected = new BillingActor(userId, "user1", isSuperAdmin, EditsAnyDay: isAdmin);
+        expected.CanEditAnyDay.Should().Be(isSuperAdmin || isAdmin);
         await _service.Received(1).UpdateAsync(Arg.Any<Guid>(), request, expected, Arg.Any<CancellationToken>());
     }
 
@@ -168,13 +168,134 @@ public class InvoicesControllerTests
             Arg.Any<CancellationToken>());
     }
 
-    private Guid SetCaller(string loginType, string username = "user1", bool includingDiscountApprove = false, string? roleName = null)
+    // ADR-232: Roles → Billing says which services a role may bill.
+    [Fact]
+    public async Task Create_RefusesAServiceTheRoleMayNotBill()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-radiology"]);
+
+        var result = await _sut.Create(BuildRequest(discount: 0), CancellationToken.None);
+
+        var refused = result.Should().BeOfType<ObjectResult>().Subject;
+        refused.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        refused.Value.Should().BeOfType<ApiErrorResponse>().Which.ErrorCode.Should().Be(BillingErrorCodes.NotPermitted);
+        await _service.DidNotReceive().CreateAsync(Arg.Any<CreateInvoiceRequest>(), Arg.Any<BillingActor>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_BillsAServiceTheRoleMayBill()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-consultation"]);
+
+        var result = await _sut.Create(BuildRequest(discount: 0), CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+    }
+
+    // A session signed in before ADR-232 has only finance-billing.create: it bills every service, as before.
+    [Fact]
+    public async Task Create_LetsASessionFromBeforeTheSplitBillEveryService()
+    {
+        SetCaller("receptionist");
+
+        var result = await _sut.Create(BuildRequest(discount: 0), CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+    }
+
+    [Fact]
+    public async Task Create_LetsASuperAdminBillEveryServiceWithoutTheKeys()
+    {
+        SetCaller("superAdmin", permissions: []);
+
+        var result = await _sut.Create(BuildRequest(discount: 0), CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+    }
+
+    [Fact]
+    public async Task GetEditStatus_HidesEditBillFromARoleWithoutIt()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-consultation"]);
+        _service.GetEditStatusAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse { CanEdit = true }));
+
+        var result = await _sut.GetEditStatus(Guid.NewGuid(), CancellationToken.None);
+
+        var status = result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<InvoiceEditStatusResponse>>().Which.Data!;
+        status.CanEdit.Should().BeFalse();
+        status.Reason.Should().Contain("Edit Bill");
+    }
+
+    // Since ADR-232 the switch decides any day's edit, not the role's name.
+    [Theory]
+    [InlineData("staff", "Admin", new[] { "finance-billing.bill-edit" }, false)]
+    [InlineData("receptionist", "Receptionist", new[] { "finance-billing.bill-edit-any-day" }, true)]
+    [InlineData("receptionist", "Receptionist", new[] { "finance-billing.bill-edit" }, false)]
+    public async Task GetEditStatus_TellsTheServiceWhetherTheRoleEditsAnyDaysBill(string loginType, string roleName, string[] permissions, bool expected)
+    {
+        SetCaller(loginType, roleName: roleName, permissions: permissions);
+        _service.GetEditStatusAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse { CanEdit = true }));
+        var invoiceId = Guid.NewGuid();
+
+        var result = await _sut.GetEditStatus(invoiceId, CancellationToken.None);
+
+        await _service.Received(1).GetEditStatusAsync(invoiceId, expected, Arg.Any<CancellationToken>());
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<InvoiceEditStatusResponse>>().Which.Data!.CanEdit.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Update_IsForbiddenForARoleWithoutEditBill()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-consultation"]);
+        var validator = Substitute.For<IValidator<UpdateInvoiceRequest>>();
+        validator.ValidateAsync(Arg.Any<UpdateInvoiceRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
+        var sut = new InvoicesController(_service, _createValidator, validator, Substitute.For<IValidator<VoidInvoiceRequest>>(), Substitute.For<IValidator<PayInvoiceRequest>>()) { ControllerContext = _sut.ControllerContext };
+
+        var result = await sut.Update(Guid.NewGuid(), new UpdateInvoiceRequest(), CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        await _service.DidNotReceive().UpdateAsync(Arg.Any<Guid>(), Arg.Any<UpdateInvoiceRequest>(), Arg.Any<BillingActor>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Update_RefusesALineAddedForAServiceTheRoleMayNotBill()
+    {
+        SetCaller("receptionist", permissions: ["finance-billing.bill-edit", "finance-billing.bill-consultation"]);
+        var validator = Substitute.For<IValidator<UpdateInvoiceRequest>>();
+        validator.ValidateAsync(Arg.Any<UpdateInvoiceRequest>(), Arg.Any<CancellationToken>()).Returns(new ValidationResult());
+        var sut = new InvoicesController(_service, _createValidator, validator, Substitute.For<IValidator<VoidInvoiceRequest>>(), Substitute.For<IValidator<PayInvoiceRequest>>()) { ControllerContext = _sut.ControllerContext };
+        var request = new UpdateInvoiceRequest
+        {
+            Items =
+            [
+                new UpdateInvoiceLineItemRequest { Id = Guid.NewGuid(), BillingType = BillingType.Laboratory, Quantity = 1, UnitPrice = 100 },
+                new UpdateInvoiceLineItemRequest { BillingType = BillingType.Laboratory, Quantity = 1, UnitPrice = 100 },
+            ],
+        };
+
+        var result = await sut.Update(Guid.NewGuid(), request, CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>A caller who can bill (finance-billing.create, which every billing action here
+    /// needs). Without <paramref name="permissions"/> the token is one from before ADR-232 (no
+    /// PermissionsVersion claim); with them it is a current one holding exactly those Billing keys.</summary>
+    private Guid SetCaller(string loginType, string username = "user1", bool includingDiscountApprove = false, string? roleName = null, string[]? permissions = null)
     {
         var userId = Guid.NewGuid();
-        var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType) };
+        var claims = new List<Claim> { new("UserId", userId.ToString()), new("Username", username), new("LoginType", loginType), new("Permission", "finance-billing.create") };
         if (roleName is not null)
         {
             claims.Add(new Claim("RoleName", roleName));
+        }
+
+        if (permissions is not null)
+        {
+            claims.Add(new Claim(PermissionClaims.VersionClaimType, PermissionClaims.CurrentVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            claims.AddRange(permissions.Select(key => new Claim("Permission", key)));
         }
 
         if (includingDiscountApprove)

@@ -1,4 +1,5 @@
 import { matchPath, NavLink, useLocation } from 'react-router-dom';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { usePendingDiscountCountQuery, usePendingRevertCountQuery } from '@/features/billing';
 import { cn } from '@/lib/utils';
@@ -19,7 +20,8 @@ export function AccountsNavTabs() {
   const { pathname } = useLocation();
   const { isVisible } = useAccountsReportVisibility();
   const canViewProfit = useCanViewProfit();
-  const tabs = visibleAccountsTabs(category, isVisible, canViewProfit);
+  const { user } = useAuth();
+  const tabs = visibleAccountsTabs(category, isVisible, canViewProfit, user?.hiddenMenus);
   const showsRevert = tabs.some((tab) => tab.pendingCount === 'revert');
   const showsDiscount = tabs.some((tab) => tab.pendingCount === 'discount');
   const { data: pendingRevertCount = 0 } = usePendingRevertCountQuery(showsRevert);

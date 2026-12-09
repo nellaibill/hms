@@ -40,6 +40,10 @@ export interface LoginUserResponse {
   /** Sidebar menus turned off for this user's role, by path (ADR-128) — a login-time snapshot.
    * Optional because a session saved before this field existed won't have it. */
   hiddenMenus?: string[];
+  /** ADR-232: the permission catalog version permissionKeys come from (PermissionClaims.
+   * CurrentVersion). Optional because a session saved before it existed won't have it — the
+   * app then reads its keys the old way, as the API does. */
+  permissionsVersion?: number;
   mustChangePassword: boolean;
 }
 

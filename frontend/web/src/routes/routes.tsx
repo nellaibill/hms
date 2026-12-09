@@ -495,9 +495,8 @@ const accountsCategoryRoutes: RouteObject[] = ACCOUNTS_CATEGORIES.map((category)
   const categoryRoute: RouteObject = {
     element: <AccountsCategoryRoute category={category.key} />,
     children: category.tabs.map((tab): RouteObject => {
-      const routes = accountsTabRoutes(category, tab);
-      if (tab.report || tab.showsProfit) return { element: <RequireAccountsReportRoute tab={tab} />, children: routes };
-      return routes.length === 1 ? routes[0] : { children: routes };
+      // Every tab has the guard since a role can turn any of them off (ADR-233).
+      return { element: <RequireAccountsReportRoute tab={tab} />, children: accountsTabRoutes(category, tab) };
     }),
   };
   return category.feature ? { element: <RequireFeatureRoute feature={category.feature} />, children: [categoryRoute] } : categoryRoute;

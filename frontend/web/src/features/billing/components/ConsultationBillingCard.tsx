@@ -22,6 +22,11 @@ interface ConsultationBillingCardProps {
   expanded: boolean;
   onToggle: () => void;
   hasError: boolean;
+  /** ADR-232: whether this role may bill consultations (Roles → Billing); without it the card
+   * holds File Charges only. */
+  showConsultation?: boolean;
+  /** ADR-232: whether this role may bill files; without it there's no "Add File Billing". */
+  showFile?: boolean;
 }
 
 /**
@@ -34,7 +39,7 @@ interface ConsultationBillingCardProps {
  * specialist can bill more than one consultation (previously a "demo affordance" row that
  * silently never reached the saved invoice).
  */
-export function ConsultationBillingCard({ expanded, onToggle, hasError }: ConsultationBillingCardProps) {
+export function ConsultationBillingCard({ expanded, onToggle, hasError, showConsultation = true, showFile = true }: ConsultationBillingCardProps) {
   const { control } = useFormContext<BillingFormValues>();
   const { fields, append, remove } = useFieldArray({ control, name: 'consultation' });
   const rows = useWatch({ control, name: 'consultation' });
@@ -47,8 +52,8 @@ export function ConsultationBillingCard({ expanded, onToggle, hasError }: Consul
   return (
     <CollapsibleCard
       id="billing-consultation"
-      title="Consultation Billing"
-      description="OP / IP consultation charge for this visit."
+      title={showConsultation ? 'Consultation Billing' : 'File Billing'}
+      description={showConsultation ? 'OP / IP consultation charge for this visit.' : 'File and document charges for this visit.'}
       icon={<Stethoscope className="h-5 w-5" />}
       expanded={expanded}
       onToggle={onToggle}
@@ -61,20 +66,21 @@ export function ConsultationBillingCard({ expanded, onToggle, hasError }: Consul
           </span>
         ) : undefined
       }
-      onAdd={() => append({ ...emptyConsultation })}
+      onAdd={showConsultation ? () => append({ ...emptyConsultation }) : undefined}
       addLabel="Add another Consultation"
     >
-      {fields.map((field, index) => (
-        <ConsultationBillingRow
-          key={field.id}
-          index={index}
-          showRemove={fields.length > 1}
-          onRemove={() => remove(index)}
-          isLast={index === fields.length - 1}
-        />
-      ))}
+      {showConsultation &&
+        fields.map((field, index) => (
+          <ConsultationBillingRow
+            key={field.id}
+            index={index}
+            showRemove={fields.length > 1}
+            onRemove={() => remove(index)}
+            isLast={index === fields.length - 1}
+          />
+        ))}
 
-      <ConsultationFileCharges fileFields={fileFields} />
+      {showFile && <ConsultationFileCharges fileFields={fileFields} />}
     </CollapsibleCard>
   );
 }

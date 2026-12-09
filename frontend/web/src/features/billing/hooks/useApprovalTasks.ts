@@ -1,6 +1,7 @@
 import type { InvoiceDiscountRequestListQuery, InvoiceRevertRequestListQuery } from '@hms/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { billingApi } from '@/services/apiClient';
 import { formatCurrency } from '../billingCalculations';
 import { discountRequestsQueryKey, myDiscountApprovalsQueryKey } from './useInvoiceDiscount';
@@ -45,13 +46,15 @@ function requestedBy(name: string | null | undefined, reason: string): string {
  * Keys sit under 'billings', so approving or rejecting anywhere refreshes the menu.
  */
 export function useApprovalTasks() {
-  const { user, scopedConsultantId } = useAuth();
+  const { user, scopedConsultantId, hasPermission } = useAuth();
   const isSuperAdmin = user?.role === 'superAdmin';
+  // ADR-232: cancellation requests go to a Super Admin and any role allowed to approve them.
+  const approvesCancellations = hasPermission(BILLING_PERMISSIONS.approveCancellations);
 
   const reverts = useQuery({
     queryKey: revertRequestsQueryKey(PENDING_REVERTS),
     queryFn: () => billingApi.getRevertRequests(PENDING_REVERTS),
-    enabled: isSuperAdmin,
+    enabled: approvesCancellations,
     refetchInterval: POLL_INTERVAL_MS,
     retry: false,
   });
@@ -72,7 +75,7 @@ export function useApprovalTasks() {
 
   const groups: ApprovalTaskGroup[] = [];
 
-  if (isSuperAdmin && reverts.data) {
+  if (approvesCancellations && reverts.data) {
     groups.push({
       key: 'reverts',
       label: 'Bill cancellation requests',

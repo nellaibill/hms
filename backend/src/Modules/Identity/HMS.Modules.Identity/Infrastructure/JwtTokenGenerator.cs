@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using HMS.Modules.Identity.Application.Abstractions;
+using HMS.Shared.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
@@ -81,6 +82,10 @@ internal sealed class JwtTokenGenerator : IJwtTokenGenerator
         // HMS.Shared.Infrastructure.PermissionAuthorizationHandler (HMS Security Hardening
         // Phase B) against [RequirePermission("...")] on protected actions.
         claims.AddRange(permissionKeys.Select(key => new Claim("Permission", key)));
+
+        // ADR-232: which permission catalog these keys come from. A token without it was issued
+        // before the billing permissions were split, and Billing reads it the old way.
+        claims.Add(new Claim(PermissionClaims.VersionClaimType, PermissionClaims.CurrentVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
         // One "Feature" claim per key — Tenant Feature/Module Management. UI/nav-gating
         // convenience only: FeatureAuthorizationHandler deliberately does NOT read this

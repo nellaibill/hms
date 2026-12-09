@@ -19,8 +19,9 @@ export function RoleInfoCard({ register, control, errors, readOnly }: RoleInfoCa
       <CardHeader>
         <CardTitle className="text-base">Role Information</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-4">
+      {/* One row across the page on wide screens (ADR-234): name, status, description. */}
+      <CardContent className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_12rem_minmax(0,2fr)]">
+        <div className="contents">
           <div className="flex min-w-[220px] flex-1 flex-col gap-1">
             <label htmlFor="roleName" className="text-sm font-medium leading-none text-foreground">
               Name <span className="text-destructive">*</span>
