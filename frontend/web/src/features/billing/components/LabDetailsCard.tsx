@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
-import { diagnosticPackageQueryKey, useDiagnosticServicesQuery } from '@/features/diagnostics';
+import { diagnosticPackageQueryKey, useAllDiagnosticServicesQuery } from '@/features/diagnostics';
 import { LabStatusBadge, useLabOrdersByPatientQuery, type LabOrderItem } from '@/features/laboratory';
 import { diagnosticPackagesApi } from '../../../services/apiClient';
 import type { Billing } from '../types';
@@ -30,6 +30,12 @@ function matchKey(packageId: string | undefined | null, serviceId: string | unde
   return `${packageId ?? 'none'}:${serviceId ?? 'none'}`;
 }
 
+/** A row's test name: the lab order's own (the name it was ordered under), else the Price List's,
+ * else a plain "Laboratory test" — never the service id. */
+function testNameOf(labItem: LabOrderItem | undefined, servicesById: Map<string, string>, serviceId: string | undefined | null): string {
+  return labItem?.testName || (serviceId ? servicesById.get(serviceId) : undefined) || 'Laboratory test';
+}
+
 /**
  * Invoice detail's "Lab Details" tab — one row per test actually ordered: a plain Laboratory
  * line (packageId null) is one row; a package line expands to one row per test the package
@@ -49,9 +55,10 @@ export function LabDetailsCard({ billing }: LabDetailsCardProps) {
   const labItems = billing.items.filter((item) => item.billingType === 'Laboratory');
   const packageIds = Array.from(new Set(labItems.filter((item) => item.packageId).map((item) => item.packageId as string)));
 
-  // All services (Laboratory + Radiology, no isActive filter) — a service referenced by an
-  // already-saved bill or package should still resolve to a name even if later deactivated.
-  const servicesQuery = useDiagnosticServicesQuery({ pageSize: 200, sort: 'name' });
+  // Every lab service, inactive ones too, fetched page by page: a test on a saved bill or package
+  // still needs its name after it is deactivated. (One `pageSize: 200` request used to come back
+  // with only the server's 100 per page, so most tests showed their id.)
+  const servicesQuery = useAllDiagnosticServicesQuery('Laboratory');
   const packageQueries = useQueries({
     queries: packageIds.map((packageId) => ({
       queryKey: diagnosticPackageQueryKey(packageId),
@@ -61,7 +68,7 @@ export function LabDetailsCard({ billing }: LabDetailsCardProps) {
   const labOrdersQuery = useLabOrdersByPatientQuery(billing.patientId);
 
   const isLoading = servicesQuery.isPending || packageQueries.some((query) => query.isPending) || labOrdersQuery.isPending;
-  const servicesById = new Map((servicesQuery.data?.items ?? []).map((service) => [service.id, service.name]));
+  const servicesById = new Map((servicesQuery.data ?? []).map((service) => [service.id, service.name]));
   const packagesById = new Map(
     packageQueries.filter((query) => query.data).map((query) => [query.data!.id, query.data!]),
   );
@@ -73,20 +80,18 @@ export function LabDetailsCard({ billing }: LabDetailsCardProps) {
     if (item.packageId) {
       const pkg = packagesById.get(item.packageId);
       if (!pkg) return [];
-      return pkg.items.map((packageItem) => ({
-        key: `${item.id}-${packageItem.id}`,
-        testName: servicesById.get(packageItem.serviceId) ?? packageItem.serviceId,
-        packageName: pkg.name,
-        labItem: labItemsByKey.get(matchKey(item.packageId, packageItem.serviceId)),
-      }));
+      return pkg.items.map((packageItem) => {
+        const labItem = labItemsByKey.get(matchKey(item.packageId, packageItem.serviceId));
+        return {
+          key: `${item.id}-${packageItem.id}`,
+          testName: testNameOf(labItem, servicesById, packageItem.serviceId),
+          packageName: pkg.name,
+          labItem,
+        };
+      });
     }
-    return [
-      {
-        key: item.id,
-        testName: item.serviceId ? (servicesById.get(item.serviceId) ?? item.serviceId) : 'Laboratory test',
-        labItem: item.serviceId ? labItemsByKey.get(matchKey(null, item.serviceId)) : undefined,
-      },
-    ];
+    const labItem = item.serviceId ? labItemsByKey.get(matchKey(null, item.serviceId)) : undefined;
+    return [{ key: item.id, testName: testNameOf(labItem, servicesById, item.serviceId), labItem }];
   });
 
   return (

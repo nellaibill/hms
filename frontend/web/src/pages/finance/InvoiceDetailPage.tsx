@@ -1,6 +1,6 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast-context';
 import {
@@ -29,6 +29,13 @@ export default function InvoiceDetailPage() {
   const recordPaymentMutation = useRecordPaymentMutation();
   const voidInvoiceMutation = useVoidInvoiceMutation();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  // A bill is opened from many places: OP Report, Collection Summary, the patient's bills, the lab
+  // order… Back returns to that page (a report keeps its filters, which it holds in sessionStorage).
+  // react-router keys the tab's first page 'default', so a bill opened from a typed or pasted link
+  // has nothing in the app to go back to: Back then goes to Accounts and Finance, as before.
+  const location = useLocation();
+  const cameFromAppPage = location.key !== 'default';
 
   function handleConfirmPayment(method: PaymentMethod) {
     if (!billing || !itemPendingPayment) return;
@@ -83,10 +90,14 @@ export default function InvoiceDetailPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-4 lg:px-8">
-        <Link to="/finance/accounts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={() => (cameFromAppPage ? navigate(-1) : navigate('/finance/accounts'))}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4" />
-          Back to Accounts and Finance
-        </Link>
+          {cameFromAppPage ? 'Back' : 'Back to Accounts and Finance'}
+        </button>
       </div>
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
