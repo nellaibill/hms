@@ -31,11 +31,14 @@ namespace HMS.Database.Migrations.Pharmacy.Migrations
                 WHERE patient_id IS NOT NULL AND customer_name <> initcap(customer_name);
                 """);
 
+            // A return has no patient_id of its own: it copies its sale's customer name, so a
+            // registered patient's return is one whose sale has a patient_id.
             migrationBuilder.Sql(
                 """
-                UPDATE pharmacy.pharmacy_sale_returns
-                SET customer_name = initcap(customer_name)
-                WHERE patient_id IS NOT NULL AND customer_name <> initcap(customer_name);
+                UPDATE pharmacy.pharmacy_sale_returns AS r
+                SET customer_name = initcap(r.customer_name)
+                FROM pharmacy.pharmacy_sales AS s
+                WHERE s.id = r.sale_id AND s.patient_id IS NOT NULL AND r.customer_name <> initcap(r.customer_name);
                 """);
         }
 
