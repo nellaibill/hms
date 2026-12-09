@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useLiveErrorRefresh } from '@/hooks/useLiveErrorRefresh';
 import { isConsultationEntryActive } from '../billingActivity';
-import { billingFormSchema, defaultBillingFormValues, type BillingFormValues } from '../billingValidation';
+import { billingFormSchema, defaultBillingFormValues, emptyConsultation, type BillingFormValues } from '../billingValidation';
 import type { BillingType } from '../types';
 import { BillingSummaryCard } from './BillingSummaryCard';
 import { ConsultationBillingCard } from './ConsultationBillingCard';
@@ -16,6 +16,10 @@ export interface BillingStepHandle {
   /** Validates every category (marking all as "attempted" so error dots appear) — call before letting the wizard proceed past Billing. */
   validate: () => Promise<boolean>;
   getValues: () => BillingFormValues;
+  /** Takes these consultants' consultation rows off the bill (ADR-229: their consultation is
+   * already billed on the visit), leaving one blank row when none is left, so the rest of the
+   * bill — a File, a lab test — can be saved without them. */
+  removeConsultations: (consultantIds: readonly string[]) => void;
 }
 
 interface BillingStepProps {
@@ -74,6 +78,7 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
     trigger,
     watch,
     getValues,
+    setValue,
     setError,
     clearErrors,
     formState: { errors, isDirty },
@@ -116,8 +121,12 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
         return valid;
       },
       getValues: () => getValues(),
+      removeConsultations: (consultantIds) => {
+        const kept = getValues('consultation').filter((row) => !consultantIds.includes(row.consultantId));
+        setValue('consultation', kept.length > 0 ? kept : [{ ...emptyConsultation }], { shouldDirty: true });
+      },
     }),
-    [trigger, getValues],
+    [trigger, getValues, setValue],
   );
 
   useEffect(() => {

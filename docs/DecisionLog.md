@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-229: A consultant's consultation is billed once per visit
+**Date:** 2026-12-09
+**Status:** Accepted (replaces ADR-068's warning with a hard stop)
+
+**Context**
+At LHS, INV-2026-582 billed Guna Malarvizhi's Obs & Gyn consultation with Dr. S. Meena (₹250). INV-2026-583 then billed the same consultation again, with a General Blue File (₹350). Both showed token R-19, because the token belongs to the visit's doctor line, not to the bill (ADR-199). The double charge was reproduced locally in two ways:
+- **Clicked through.** The billing page leaves a consultation already billed out of the form (ADR-068), but reception filled it in again to add the forgotten File. The "Consultation already billed for this visit" warning offered "Continue and Save" as its main button.
+- **Stale screen.** On a billing screen opened before another desk or tab billed the visit, the page didn't know about the first bill, so it gave no warning at all.
+
+The server had no check, so either way the second bill saved. There was also no way to add a File to a paid bill (Edit Bill allowed only lab tests, ADR-224), so billing the File again with the consultation looked like the only way.
+
+**Decision**
+- **Server rule.** A bill can't carry a consultation for a consultant whose consultation is already on a live bill (paid or not, not cancelled) for the same visit. Create refuses it with `BILLING.CONSULTATION_ALREADY_BILLED` (409), naming the doctor and the bill, for example: "Dr. S. Meena's consultation for this visit is already billed on INV-2026-582…". The same consultant twice on one bill is refused too. A different doctor on the same visit is billed as before. A cancelled bill frees the consultation to be billed again. IP bills and bills with no visit aren't checked.
+- **Counter bills.** A counter bill (OPD Billing Entry, ADR-204) that sends no visit, or an earlier day's visit, is checked against the visit it would go on. That is today's OP visit that already has one of its doctors (`PatientVisitService.FindCounterVisitAsync`). `EnsureCounterConsultationsAsync` now reuses that visit, adding any other doctors to it, instead of recording a second visit with a second token.
+- **Edit Bill.** Edit Bill refuses an edit that brings a consultant onto a visit where that consultant is already billed on another bill: a consultant changed, or the bill moved to another visit or patient. An edit that keeps the bill's own consultants still saves. That keeps bills doubled before this rule (582/583) editable.
+- **Billing page.** On Collect Payment the page reads the patient's bills again, then stops if a consultation on the form is already billed for the visit. The "Consultation already billed" dialog names each doctor and bill. It has **Go back** and **Remove the consultation**; the second takes those rows off the form, so the rest (a File, a lab test) can be billed on its own. There is no "Continue and Save".
+- **File on a paid bill.** Edit Bill can add a File to a fully paid bill, or remove one, with the charge collected or refunded on the spot like a lab test (ADR-224). The paid-amounts message now says "lab tests and file charges". Unpaid bills could already take new lines.
+
+**Consequences**
+- Bills already doubled stay as they are. For LHS: cancel INV-2026-583 (₹350 refunded), then add the General Blue File to INV-2026-582 with Edit Bill (₹100 collected).
+- If a consultation was billed under the wrong doctor, the fix is to correct that bill (Edit Bill / Cancel Bill), not to bill again.
+- API and web change together; no migration.
+
 ### ADR-228: An Admin and a Super Admin can edit and cancel a bill from any day
 **Date:** 2026-12-09
 **Status:** Accepted

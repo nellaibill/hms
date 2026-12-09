@@ -45,12 +45,20 @@ public interface IPatientVisitService
     /// it: nothing changes.</item>
     /// <item>A current visit without the doctor: the doctor's line is added to it.</item>
     /// <item>No visit (<paramref name="visitId"/> null), or an OP visit from an earlier day, even
-    /// one with the same doctor (a returning patient): a new OP visit is recorded for today with
-    /// every consultation, as Add Visit records one.</item>
+    /// one with the same doctor (a returning patient): today's OP visit that already has one of
+    /// these doctors takes the bill, with any other doctor added to it (ADR-229) — a billing
+    /// screen opened before that visit was added or billed. With no such visit, a new OP visit is
+    /// recorded for today with every consultation, as Add Visit records one.</item>
     /// <item>A visit that isn't OP (Emergency, IP…) is left as it is.</item>
     /// </list>
     /// Returns the visit the bill belongs on.</summary>
     Task<Result<Guid>> EnsureCounterConsultationsAsync(Guid patientId, Guid? visitId, IReadOnlyList<VisitConsultationRequest> consultations, Guid? actorId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-229: the visit EnsureCounterConsultationsAsync would put these counter
+    /// consultations on, when that visit already exists — null when it would record a new one.
+    /// Changes nothing, so Billing can refuse a consultation already billed on that visit before
+    /// anything is saved.</summary>
+    Task<Result<Guid?>> FindCounterVisitAsync(Guid patientId, Guid? visitId, IReadOnlyList<VisitConsultationRequest> consultations, CancellationToken cancellationToken);
 
     /// <summary>Moves a visit's consultation line from one consultant to another when the bill's
     /// consultant is corrected in Edit Bill (ADR-199), so the patient waits in the right doctor's

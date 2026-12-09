@@ -795,9 +795,40 @@ internal partial class InvoiceService : IInvoiceService
         // refused bill records nothing. Not for an IPD final bill, nor a non-OP visit.
         var billedVisitId = request.VisitId;
         var counterConsultations = CounterConsultations(request.Items);
-        if (counterConsultations.Count > 0
+        var isCounterBill = counterConsultations.Count > 0
             && visitType is null or VisitType.OP
-            && !request.Items.Any(i => i.BillingType == BillingType.InpatientCharge))
+            && !request.Items.Any(i => i.BillingType == BillingType.InpatientCharge);
+
+        // ADR-229: a consultant's consultation is billed once per visit. Checked on the visit the
+        // bill will be saved on — for a counter bill, the one EnsureCounterConsultationsAsync
+        // picks below — and before it records anything. An Emergency visit is checked as it is;
+        // IP bills aren't, since an admission can bill a consultant more than once.
+        if (isCounterBill || visitType is VisitType.Emergency)
+        {
+            Guid? checkedVisitId = request.VisitId;
+            if (isCounterBill)
+            {
+                var found = await _patientVisitService.FindCounterVisitAsync(
+                    request.PatientId,
+                    request.VisitId == request.PatientId ? null : request.VisitId,
+                    counterConsultations,
+                    cancellationToken);
+                if (!found.IsSuccess)
+                {
+                    return Result<InvoiceResponse>.Failure(found.ErrorCode!, found.Error!);
+                }
+
+                checkedVisitId = found.Value;
+            }
+
+            var once = await EnsureConsultationsNotBilledAsync(request.PatientId, checkedVisitId, request.Items, exceptInvoiceId: null, consultantsToCheck: null, cancellationToken);
+            if (!once.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(once.ErrorCode!, once.Error!);
+            }
+        }
+
+        if (isCounterBill)
         {
             var ensured = await _patientVisitService.EnsureCounterConsultationsAsync(
                 request.PatientId,

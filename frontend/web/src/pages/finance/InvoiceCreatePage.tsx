@@ -12,6 +12,7 @@ import {
   BillingStep,
   BillingVisitCard,
   chooseBillingVisit,
+  consultationsAlreadyBilled,
   InvoiceDetailCard,
   isConsultationEntryActive,
   LabDetailsCard,
@@ -38,12 +39,14 @@ import {
   type BillingFormValues,
   type BillingItem,
   type BillingStepHandle,
+  type BilledConsultation,
   type ConsultationBillingFormValues,
   type PaymentMethod,
 } from '../../features/billing';
 import { CONSULT_AFTER_BILLING_PARAM, OpdConsultAfterBillingBanner } from '../../features/opd';
 import { usePatientQuery, usePatientVisitsQuery, VerifyPatientDialog } from '../../features/patients';
 import { PatientNameLink } from '@/components/PatientNameLink';
+import { ConsultantName } from '@/components/ConsultantName';
 import { todayDateInputValue } from '@/lib/reportDateRange';
 
 /**
@@ -118,7 +121,7 @@ export default function InvoiceCreatePage() {
   // doctor's visit. The card always says which visit it is.
   const [searchParams] = useSearchParams();
   const { data: visits, isPending: visitsPending, isError: visitsFailed } = usePatientVisitsQuery(patient?.id);
-  const { data: patientInvoices, isPending: invoicesPending, isError: invoicesFailed } = usePatientInvoicesQuery(patient?.id);
+  const { data: patientInvoices, isPending: invoicesPending, isError: invoicesFailed, refetch: refetchInvoices } = usePatientInvoicesQuery(patient?.id);
   const requestedVisitId = searchParams.get('visitId');
   const [chosenVisitId, setChosenVisitId] = useState<string | null>(null);
   const today = todayDateInputValue();
@@ -286,19 +289,31 @@ export default function InvoiceCreatePage() {
     setPendingVisitId(null);
   }
 
-  // Save-time counterpart to the prefill guard above — that guard only stops a duplicate row
-  // from being auto-filled; it does nothing once reception clicks "Add another Consultation"
-  // and fills it in by hand, which would otherwise save a genuine second consultation charge
-  // for a visit that's already billed one with no check anywhere, client or server. This is a
-  // warning, not a hard block: billing more than one real consultant on the same visit together
-  // is the realistic common case (same reasoning the prefill guard's own comment gives), so
-  // outright refusing to save would break that legitimate path — this just makes the accidental
-  // case (re-adding a row out of habit after the prefill left it blank) take an explicit extra
-  // click instead of silently saving.
-  const [duplicateConsultationValues, setDuplicateConsultationValues] = useState<BillingFormValues | null>(null);
+  // ADR-229: a consultant's consultation is billed once per visit. Save stops when the bill
+  // carries a consultation whose doctor is already on a live bill for this visit — the prefill
+  // guard above only leaves such a row out, and reception filled it in again to add a forgotten
+  // File (INV-2026-582/583). ADR-068 only warned here and its "Continue and Save" was clicked
+  // through. The visit's bills are read again first, so a screen opened before another desk
+  // billed the visit stops too; the server refuses it either way
+  // (InvoiceService.EnsureConsultationsNotBilledAsync). A different doctor on the same visit is
+  // still billed as before.
+  const [alreadyBilled, setAlreadyBilled] = useState<BilledConsultation[] | null>(null);
+  // One save at a time: the bills are read again before saving, and a second click meanwhile
+  // must not start a second save.
+  const savingRef = useRef(false);
 
   async function handleSave() {
-    if (!patient || !billingRef.current) return;
+    if (!patient || !billingRef.current || savingRef.current) return;
+    savingRef.current = true;
+    try {
+      await validateAndSave();
+    } finally {
+      savingRef.current = false;
+    }
+  }
+
+  async function validateAndSave() {
+    if (!billingRef.current) return;
     setSaveError(null);
     setSaveErrorDetails([]);
 
@@ -313,10 +328,20 @@ export default function InvoiceCreatePage() {
     }
 
     const values = billingRef.current.getValues();
-    const addsAnotherConsultationCharge = consultationAlreadyBilledForVisit && (values.consultation ?? []).some(isConsultationEntryActive);
-    if (addsAnotherConsultationCharge) {
-      setDuplicateConsultationValues(values);
-      return;
+    const consultantIds = (values.consultation ?? [])
+      .filter(isConsultationEntryActive)
+      .map((entry) => entry.consultantId)
+      .filter(Boolean);
+    if (billingVisit && consultantIds.length > 0) {
+      // Keep billing this visit while its bills are read again — the default choice can move on
+      // once they show it paid, and that would start the form again.
+      setChosenVisitId(billingVisit.visitId);
+      const { data: freshInvoices } = await refetchInvoices();
+      const billed = consultationsAlreadyBilled(freshInvoices ?? patientInvoices ?? [], billingVisit.visitId, consultantIds);
+      if (billed.length > 0) {
+        setAlreadyBilled(billed);
+        return;
+      }
     }
 
     await saveInvoice(values);
@@ -382,14 +407,11 @@ export default function InvoiceCreatePage() {
     }
   }
 
-  function handleConfirmDuplicateConsultation() {
-    const values = duplicateConsultationValues;
-    setDuplicateConsultationValues(null);
-    if (values) void saveInvoice(values);
-  }
-
-  function handleCancelDuplicateConsultation() {
-    setDuplicateConsultationValues(null);
+  /** ADR-229: takes the already-billed consultations off this bill, so the rest of it — a File,
+   * a lab test — is billed on its own. Reception checks the new total and collects again. */
+  function handleRemoveBilledConsultations() {
+    if (alreadyBilled) billingRef.current?.removeConsultations(alreadyBilled.map((billed) => billed.consultantId));
+    setAlreadyBilled(null);
   }
 
   function handleConfirmPayment(method: PaymentMethod) {
@@ -627,22 +649,32 @@ export default function InvoiceCreatePage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={duplicateConsultationValues !== null} onOpenChange={(open) => !open && handleCancelDuplicateConsultation()}>
-        <DialogContent aria-labelledby="duplicate-consultation-title">
+      <Dialog open={alreadyBilled !== null} onOpenChange={(open) => !open && setAlreadyBilled(null)}>
+        <DialogContent aria-labelledby="consultation-billed-title">
           <DialogHeader>
-            <DialogTitle id="duplicate-consultation-title">Consultation already billed for this visit</DialogTitle>
-            <DialogDescription>
-              This visit already has a consultation charge on a saved invoice. Saving now will add another consultation
-              charge on top of it — only continue if a different or additional consultation genuinely needs billing.
+            <DialogTitle id="consultation-billed-title">Consultation already billed</DialogTitle>
+            <DialogDescription asChild>
+              <div className="flex flex-col gap-2">
+                {alreadyBilled?.map((billed) => (
+                  <p key={billed.consultantId}>
+                    <span className="font-semibold text-foreground">
+                      <ConsultantName consultantId={billed.consultantId} />
+                    </span>
+                    's consultation for this visit is already billed on <span className="font-semibold text-foreground">{billed.invoiceNumber}</span>.
+                  </p>
+                ))}
+                <p>
+                  A consultation can't be billed twice for the same visit. Remove it from this bill to bill the other charges (such as a File) on their own. To
+                  correct the consultation itself, use Edit Bill or Cancel Bill on the bill above.
+                </p>
+              </div>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={handleCancelDuplicateConsultation}>
-              Cancel
+            <Button variant="outline" onClick={() => setAlreadyBilled(null)}>
+              Go back
             </Button>
-            <Button onClick={handleConfirmDuplicateConsultation} disabled={createInvoiceMutation.isPending}>
-              {createInvoiceMutation.isPending ? 'Saving…' : 'Continue and Save'}
-            </Button>
+            <Button onClick={handleRemoveBilledConsultations}>Remove the consultation</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

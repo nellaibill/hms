@@ -400,6 +400,18 @@ internal class PatientVisitService : IPatientVisitService
         return new PagedResult<PatientVisitResponse>(mapped, query.Page, query.PageSize, totalCount);
     }
 
+    public async Task<Result<Guid?>> FindCounterVisitAsync(
+        Guid patientId,
+        Guid? visitId,
+        IReadOnlyList<VisitConsultationRequest> consultations,
+        CancellationToken cancellationToken)
+    {
+        var found = await ResolveCounterVisitAsync(patientId, visitId, consultations, cancellationToken);
+        return found.IsSuccess
+            ? Result<Guid?>.Success(found.Value?.Id)
+            : Result<Guid?>.Failure(found.ErrorCode!, found.Error!);
+    }
+
     public async Task<Result<Guid>> EnsureCounterConsultationsAsync(
         Guid patientId,
         Guid? visitId,
@@ -408,76 +420,66 @@ internal class PatientVisitService : IPatientVisitService
         CancellationToken cancellationToken)
     {
         var wanted = consultations.DistinctBy(c => c.ConsultantId).ToList();
-        if (visitId is { } id)
+        var found = await ResolveCounterVisitAsync(patientId, visitId, wanted, cancellationToken);
+        if (!found.IsSuccess)
         {
-            var existing = await _repository.GetByIdAsync(id, cancellationToken);
-            if (existing is null || existing.PatientId != patientId)
+            return Result<Guid>.Failure(found.ErrorCode!, found.Error!);
+        }
+
+        if (found.Value is { } existing)
+        {
+            var id = existing.Id;
+            var missing = existing.VisitType == VisitType.OP
+                ? wanted.Where(c => !HasLiveLineFor(existing, c.ConsultantId)).ToList()
+                : [];
+            if (missing.Count == 0)
+            {
+                return Result<Guid>.Success(id);
+            }
+
+            var check = await ValidateConsultationsAsync(missing, cancellationToken);
+            if (!check.IsSuccess)
+            {
+                return Result<Guid>.Failure(check.ErrorCode!, check.Error!);
+            }
+
+            // Today's visit: the doctor is seen from now. A visit booked for a later day: on
+            // that day, so the token joins that day's queue (ADR-199).
+            var today = HospitalTimeZone.Today;
+            var bookedAhead = existing.Consultations
+                .Where(c => c.Status != OpdConsultationStatus.Cancelled && HospitalTimeZone.DateAt(c.AppointmentTime) > today)
+                .Select(c => (DateTime?)c.AppointmentTime)
+                .Min();
+            var appointment = bookedAhead ?? DateTime.UtcNow;
+            var added = new List<Guid>();
+            var visit = await _repository.LockAndUpdateAsync(
+                id,
+                locked =>
+                {
+                    foreach (var line in missing.Where(line => !HasLiveLineFor(locked, line.ConsultantId)))
+                    {
+                        locked.AddConsultation(PatientVisitConsultation.Create(locked.Id, line.DepartmentId, line.ConsultantId, line.ConsultationTypeId, appointment), actorId);
+                        added.Add(line.ConsultantId);
+                    }
+
+                    return Task.CompletedTask;
+                },
+                cancellationToken);
+            if (visit is null)
             {
                 return Result<Guid>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{id}' was not found for this patient.");
             }
 
-            if (existing.VisitType != VisitType.OP)
+            if (added.Count > 0)
             {
-                return Result<Guid>.Success(id);
+                await LogCounterConsultationsAsync(visit, added, recorded: false, actorId, cancellationToken);
             }
 
-            // A current visit takes the bill; one from an earlier day doesn't, even with the same
-            // doctor on it (below): a returning patient's consultation is today's, with today's
-            // token, not the old visit's. Its doctors' appointment days say which it is; a visit
-            // with no doctor yet goes by the day it was recorded.
-            var today = HospitalTimeZone.Today;
-            var liveLines = existing.Consultations.Where(c => c.Status != OpdConsultationStatus.Cancelled).ToList();
-            var bookedAhead = liveLines.Where(c => HospitalTimeZone.DateAt(c.AppointmentTime) > today).Select(c => (DateTime?)c.AppointmentTime).Min();
-            var isCurrent = liveLines.Count > 0
-                ? liveLines.Any(c => HospitalTimeZone.DateAt(c.AppointmentTime) >= today)
-                : HospitalTimeZone.DateAt(existing.CreatedAt) == today;
-            if (isCurrent)
-            {
-                var missing = wanted.Where(c => !HasLiveLineFor(existing, c.ConsultantId)).ToList();
-                if (missing.Count == 0)
-                {
-                    return Result<Guid>.Success(id);
-                }
-
-                var check = await ValidateConsultationsAsync(missing, cancellationToken);
-                if (!check.IsSuccess)
-                {
-                    return Result<Guid>.Failure(check.ErrorCode!, check.Error!);
-                }
-
-                // Today's visit: the doctor is seen from now. A visit booked for a later day: on
-                // that day, so the token joins that day's queue (ADR-199).
-                var appointment = bookedAhead ?? DateTime.UtcNow;
-                var added = new List<Guid>();
-                var visit = await _repository.LockAndUpdateAsync(
-                    id,
-                    locked =>
-                    {
-                        foreach (var line in missing.Where(line => !HasLiveLineFor(locked, line.ConsultantId)))
-                        {
-                            locked.AddConsultation(PatientVisitConsultation.Create(locked.Id, line.DepartmentId, line.ConsultantId, line.ConsultationTypeId, appointment), actorId);
-                            added.Add(line.ConsultantId);
-                        }
-
-                        return Task.CompletedTask;
-                    },
-                    cancellationToken);
-                if (visit is null)
-                {
-                    return Result<Guid>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{id}' was not found for this patient.");
-                }
-
-                if (added.Count > 0)
-                {
-                    await LogCounterConsultationsAsync(visit, added, recorded: false, actorId, cancellationToken);
-                }
-
-                return Result<Guid>.Success(id);
-            }
+            return Result<Guid>.Success(id);
         }
 
-        // No visit, or an OP visit from an earlier day: the consultation is today's, so it gets
-        // today's visit, recorded as Add Visit records one.
+        // No visit that takes the bill: the consultation is today's, so it gets today's visit,
+        // recorded as Add Visit records one.
         var created = await CreateAsync(
             patientId,
             new CreatePatientVisitRequest { VisitType = VisitType.OP, Consultations = wanted.Select(c => c with { AppointmentTime = null }).ToList() },
@@ -495,6 +497,63 @@ internal class PatientVisitService : IPatientVisitService
         }
 
         return Result<Guid>.Success(created.Value.VisitId);
+    }
+
+    /// <summary>
+    /// The visit a counter bill's consultations go on (ADR-204), when it already exists — null
+    /// when a new visit has to be recorded for them. Changes nothing. Shared by
+    /// FindCounterVisitAsync and EnsureCounterConsultationsAsync, so Billing checks for an
+    /// already-billed consultation (ADR-229) on the very visit the bill is then saved on.
+    /// <list type="bullet">
+    /// <item>The visit asked for, when it isn't OP (left as it is) or is current.</item>
+    /// <item>Otherwise — no visit, or an earlier day's — today's OP visit that already has one
+    /// of these doctors (ADR-229): a billing screen opened before Add Visit, or before another
+    /// desk billed the visit, sends no visit or an old one, and the consultation still belongs
+    /// on today's visit with that doctor's token, not on a second visit with a second token.</item>
+    /// </list>
+    /// </summary>
+    private async Task<Result<PatientVisit?>> ResolveCounterVisitAsync(
+        Guid patientId,
+        Guid? visitId,
+        IReadOnlyList<VisitConsultationRequest> consultations,
+        CancellationToken cancellationToken)
+    {
+        var today = HospitalTimeZone.Today;
+        if (visitId is { } id)
+        {
+            var existing = await _repository.GetByIdAsync(id, cancellationToken);
+            if (existing is null || existing.PatientId != patientId)
+            {
+                return Result<PatientVisit?>.Failure(PatientErrorCodes.VisitNotFound, $"Visit '{id}' was not found for this patient.");
+            }
+
+            if (existing.VisitType != VisitType.OP || IsCurrentVisit(existing, today))
+            {
+                return Result<PatientVisit?>.Success(existing);
+            }
+        }
+
+        var doctors = consultations.Select(c => c.ConsultantId).ToHashSet();
+        var visits = await _repository.GetByPatientIdAsync(patientId, cancellationToken) ?? [];
+        var todays = visits.FirstOrDefault(visit =>
+            visit.VisitType == VisitType.OP
+            && visit.Consultations.Any(c =>
+                c.Status != OpdConsultationStatus.Cancelled
+                && doctors.Contains(c.ConsultantId)
+                && HospitalTimeZone.DateAt(c.AppointmentTime) == today));
+        return Result<PatientVisit?>.Success(todays);
+    }
+
+    /// <summary>A current visit takes a counter bill; one from an earlier day doesn't, even with
+    /// the same doctor on it: a returning patient's consultation is today's, with today's token,
+    /// not the old visit's. Its doctors' appointment days say which it is; a visit with no doctor
+    /// yet goes by the day it was recorded.</summary>
+    private static bool IsCurrentVisit(PatientVisit visit, DateOnly today)
+    {
+        var liveLines = visit.Consultations.Where(c => c.Status != OpdConsultationStatus.Cancelled).ToList();
+        return liveLines.Count > 0
+            ? liveLines.Any(c => HospitalTimeZone.DateAt(c.AppointmentTime) >= today)
+            : HospitalTimeZone.DateAt(visit.CreatedAt) == today;
     }
 
     private static bool HasLiveLineFor(PatientVisit visit, Guid consultantId)

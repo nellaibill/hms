@@ -63,6 +63,8 @@ public class PatientVisitServiceCounterConsultationTests
             .Returns(call => _visits.GetValueOrDefault(call.ArgAt<Guid>(0)));
         _repository.When(r => r.AddAsync(Arg.Any<PatientVisit>(), Arg.Any<CancellationToken>()))
             .Do(call => _visits[call.Arg<PatientVisit>().Id] = call.Arg<PatientVisit>());
+        _repository.GetByPatientIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => _visits.Values.Where(v => v.PatientId == call.ArgAt<Guid>(0)).OrderByDescending(v => v.CreatedAt).ToList());
         _repository.LockAndUpdateAsync(Arg.Any<Guid>(), Arg.Any<Func<PatientVisit, Task>>(), Arg.Any<CancellationToken>())
             .Returns(async call =>
             {
@@ -228,5 +230,63 @@ public class PatientVisitServiceCounterConsultationTests
         var result = await Ensure(visit.Id, Billed(DrKarthikeyan));
 
         result.ErrorCode.Should().Be(PatientErrorCodes.VisitNotFound);
+    }
+
+    // ADR-229: a billing screen opened before Add Visit (or before another desk billed the visit)
+    // sends no visit, or the patient's older one. The consultation still belongs on today's visit
+    // with that doctor — not on a second visit with a second token.
+    [Fact]
+    public async Task NoVisitSent_WhileTodaysVisitHasTheDoctor_UsesTodaysVisit()
+    {
+        var todays = GivenVisit(VisitType.OP, (DrKarthikeyan, DateTime.UtcNow.AddMinutes(-5)));
+
+        var result = await Ensure(null, Billed(DrKarthikeyan));
+
+        result.Value.Should().Be(todays.Id);
+        _visits.Should().ContainSingle();
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task AnEarlierDaysVisitSent_WhileTodaysVisitHasTheDoctor_UsesTodaysVisitAndAddsTheOtherDoctor()
+    {
+        var oldVisit = GivenVisit(VisitType.OP, (DrKarthikeyan, DateTime.UtcNow.AddDays(-7)));
+        var todays = GivenVisit(VisitType.OP, (DrKarthikeyan, DateTime.UtcNow.AddMinutes(-5)));
+
+        var result = await Ensure(oldVisit.Id, Billed(DrKarthikeyan), Billed(DrMadhavi));
+
+        result.Value.Should().Be(todays.Id);
+        todays.Consultations.Select(c => c.ConsultantId).Should().BeEquivalentTo([DrKarthikeyan, DrMadhavi]);
+        oldVisit.Consultations.Should().ContainSingle();
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task NoVisitSent_WhileTodaysVisitIsWithAnotherDoctor_RecordsANewVisit()
+    {
+        var todays = GivenVisit(VisitType.OP, (DrMadhavi, DateTime.UtcNow.AddMinutes(-5)));
+
+        var result = await Ensure(null, Billed(DrKarthikeyan));
+
+        result.Value.Should().NotBe(todays.Id);
+        _visits[result.Value].Consultations.Should().ContainSingle().Which.ConsultantId.Should().Be(DrKarthikeyan);
+    }
+
+    [Fact]
+    public async Task FindCounterVisit_NamesTheVisitEnsureWouldUse_AndChangesNothing()
+    {
+        var todays = GivenVisit(VisitType.OP, (DrKarthikeyan, DateTime.UtcNow.AddMinutes(-5)));
+
+        var onToday = await _sut.FindCounterVisitAsync(PatientId, null, [Billed(DrKarthikeyan), Billed(DrMadhavi)], CancellationToken.None);
+        var onNew = await _sut.FindCounterVisitAsync(PatientId, null, [Billed(DrMadhavi)], CancellationToken.None);
+        var onAsked = await _sut.FindCounterVisitAsync(PatientId, todays.Id, [Billed(DrMadhavi)], CancellationToken.None);
+
+        onToday.Value.Should().Be(todays.Id);
+        onNew.IsSuccess.Should().BeTrue();
+        onNew.Value.Should().BeNull("a new visit would be recorded");
+        onAsked.Value.Should().Be(todays.Id);
+        todays.Consultations.Should().ContainSingle();
+        await _repository.DidNotReceiveWithAnyArgs().LockAndUpdateAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 }

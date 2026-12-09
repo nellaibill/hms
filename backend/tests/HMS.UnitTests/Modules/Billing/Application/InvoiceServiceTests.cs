@@ -72,6 +72,11 @@ public class InvoiceServiceTests
         // ADR-204: by default the bill stays on the visit it was sent for (its doctors already on it).
         _patientVisitService.EnsureCounterConsultationsAsync(default, default, default!, default, default)
             .ReturnsForAnyArgs(ci => Result<Guid>.Success(ci.ArgAt<Guid?>(1) ?? ci.ArgAt<Guid>(0)));
+        // ADR-229: the same visit is the one checked for an already-billed consultation (null: a
+        // new visit would be recorded), and the patient has no earlier bills.
+        _patientVisitService.FindCounterVisitAsync(default, default, default!, default)
+            .ReturnsForAnyArgs(ci => Result<Guid?>.Success(ci.ArgAt<Guid?>(1)));
+        _repository.GetByPatientIdAsync(default, default).ReturnsForAnyArgs(Array.Empty<Invoice>());
     }
 
     private CreateInvoiceRequest ValidRequest() => new()
@@ -162,6 +167,136 @@ public class InvoiceServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.VisitId.Should().Be(_patientId);
         await _patientVisitService.DidNotReceiveWithAnyArgs().EnsureCounterConsultationsAsync(default, default, default!, default, default);
+    }
+
+    // ADR-229: Guna Malarvizhi's INV-2026-582 (consultation) and INV-2026-583 (the same
+    // consultation again, with the File forgotten the first time) — both paid, both token R-19.
+
+    /// <summary>A paid bill already saved for <paramref name="visitId"/> with
+    /// <paramref name="consultantId"/>'s consultation, and the File when asked.</summary>
+    private Invoice GivenPaidConsultationBill(string number, Guid visitId, Guid consultantId, bool voided = false)
+    {
+        var bill = Invoice.Create(number, _patientId, visitId, "Guna Malarvizhi", "P-2026-31481",
+            [new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), consultantId.ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null, VisitType.OP);
+        bill.MarkItemPaid(bill.Items.Single().Id, null);
+        if (voided)
+        {
+            bill.Revert("Billed by mistake", null);
+        }
+
+        return bill;
+    }
+
+    private void GivenConsultant(Guid consultantId, string name) =>
+        _consultantService.GetByIdAsync(consultantId, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = consultantId, Name = name }));
+
+    private void GivenPatientBills(params Invoice[] bills) =>
+        _repository.GetByPatientIdAsync(_patientId, Arg.Any<CancellationToken>()).Returns(bills);
+
+    [Fact]
+    public async Task CreateAsync_WhenTheVisitAlreadyHasTheDoctorsConsultationBilled_RefusesTheBill()
+    {
+        var meena = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, meena));
+        var request = CounterConsultation(_visitId, meena, Guid.NewGuid()) with
+        {
+            Items =
+            [
+                .. CounterConsultation(_visitId, meena, Guid.NewGuid()).Items,
+                new CreateInvoiceLineItemRequest { BillingType = BillingType.File, ServiceId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 100m },
+            ],
+        };
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        result.Error.Should().Contain("Dr. S. Meena").And.Contain("INV-2026-582");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+        await _patientVisitService.DidNotReceiveWithAnyArgs().EnsureCounterConsultationsAsync(default, default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheEarlierConsultationBillWasCancelled_BillsItAgain()
+    {
+        var meena = Guid.NewGuid();
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, meena, voided: true));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForAnotherDoctorOnTheSameVisit_BillsIt()
+    {
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, Guid.NewGuid()));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, Guid.NewGuid(), Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForTheSameDoctorOnAnEarlierVisit_BillsIt()
+    {
+        var meena = Guid.NewGuid();
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-102", Guid.NewGuid(), meena));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithTheSameDoctorTwiceOnOneBill_RefusesIt()
+    {
+        var meena = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        var line = CounterConsultation(_visitId, meena, Guid.NewGuid()).Items[0];
+
+        var result = await _sut.CreateAsync(ValidRequest() with { Items = [line, line] }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        result.Error.Should().Contain("twice");
+    }
+
+    // A billing screen opened before another desk billed the visit sends no visit (or an older
+    // one); the check is on the visit Patients would put the bill on — today's, with the doctor.
+    [Fact]
+    public async Task CreateAsync_FromAScreenThatSentNoVisit_ChecksTheVisitTheBillWouldGoOn()
+    {
+        var meena = Guid.NewGuid();
+        var todaysVisitId = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        _patientVisitService.FindCounterVisitAsync(_patientId, Arg.Is<Guid?>(v => v == null), Arg.Any<IReadOnlyList<VisitConsultationRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(Result<Guid?>.Success(todaysVisitId));
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-599", todaysVisitId, meena));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Contain("INV-2026-599");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_OnAnEmergencyVisitWithTheDoctorBilled_RefusesTheBill()
+    {
+        var doctor = Guid.NewGuid();
+        var emergencyVisitId = Guid.NewGuid();
+        _patientVisitService.GetByIdAsync(_patientId, emergencyVisitId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitId = emergencyVisitId, PatientId = _patientId, VisitType = VisitType.Emergency }));
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-590", emergencyVisitId, doctor));
+
+        var result = await _sut.CreateAsync(CounterConsultation(emergencyVisitId, doctor, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        await _patientVisitService.DidNotReceiveWithAnyArgs().FindCounterVisitAsync(default, default, default!, default);
     }
 
     [Fact]
