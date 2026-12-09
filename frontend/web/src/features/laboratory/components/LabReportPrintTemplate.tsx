@@ -86,12 +86,14 @@ function outOfRangeArrow(parameter: LabResultParameter): string | null {
 
 /** ADR-221: every section's table shares these column widths (a fixed table layout), so Result,
  * Unit and Reference Range start at the same place down the whole report and the table uses the
- * page's full width, instead of each section sizing its columns to its own values. */
+ * page's full width, instead of each section sizing its columns to its own values. Reference
+ * Range is right-aligned, so its values end at the right edge instead of leaving empty space
+ * there; Result is wide enough for "No crystals seen" on one line. */
 const REPORT_COLUMNS = [
-  { key: 'parameter', width: '34%' },
-  { key: 'result', width: '18%' },
+  { key: 'parameter', width: '32%' },
+  { key: 'result', width: '24%' },
   { key: 'unit', width: '14%' },
-  { key: 'range', width: '34%' },
+  { key: 'range', width: '30%' },
 ] as const;
 
 /** The patient and order details as two label : value columns, like the lab's own reports. */
@@ -210,7 +212,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                     <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Result</th>
                     <th className="py-1.5 pr-2 text-left font-semibold">Unit</th>
-                    <th className="py-1.5 text-left font-semibold">Reference Range</th>
+                    <th className="py-1.5 text-right font-semibold">Reference Range</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -224,7 +226,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                           {arrow && <span className="ml-1">{arrow}</span>}
                         </td>
                         <td className="break-words py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                        <td className="break-words py-1.5 text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                        <td className="break-words py-1.5 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
                       </tr>
                     );
                   })}

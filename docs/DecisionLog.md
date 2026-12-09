@@ -165,7 +165,8 @@ A UHID is stored as "P-2026-30982": "P", the year it was issued and a running nu
 Each section of the lab report (Haematology, Blood Sugar, Renal Function Test…) is its own table, and each sized its columns to its own values. Result, Unit and Reference Range started at a different place in every section, and the columns stopped well short of the right edge, leaving empty space. The lab asked for the columns to line up.
 
 **Decision**
-- Every section's table uses a fixed layout with the same column widths: Parameter 34%, Result 18%, Unit 14%, Reference Range 34% of the page width.
+- Every section's table uses a fixed layout with the same column widths: Parameter 32%, Result 24%, Unit 14%, Reference Range 30% of the page width.
+- Reference Range is right-aligned, heading and values, so the values end at the right edge. Left-aligned, short ranges ("80 - 120") left empty space on the right, which the lab pointed out on 9 Dec. Result is wide enough for "No crystals seen" on one line.
 - A long parameter name, unit or range wraps inside its column instead of widening it.
 
 **Consequences**
