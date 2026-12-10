@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-239: Radiology Billing lists the radiology doctors first
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Radiology Billing's Consultant box lists every active consultant in the hospital-wide order: the ten doctors with a Priority, then the rest by name. The radiology doctors (at LHS Dr. M. Fouzal Hithaya, Dr. S. Pearly Stephen and Dr. Vinolin Nivetha) came far down the list. The hospital asked for them as the first three, in Radiology only.
+
+**Decision**
+- In Radiology Billing only, consultants whose Department is a radiology department (its name contains "Radiolog", e.g. LHS's "Radiology & Sonology") come first, then everyone else.
+- Each group keeps the usual order (Priority, then name), so at LHS the three read Fouzal Hithaya, Pearly Stephen, Vinolin Nivetha.
+- It is decided by each doctor's Department in Masters → Consultants, not by names in the code. A radiologist added later goes to the top once their Department is set.
+- Every other Consultant box (Consultation, Laboratory, Procedure, Edit Bill, reports, registration) is unchanged, and so is the hospital-wide Priority order.
+
+**Consequences**
+- A radiology doctor with no Department stays in the usual order until it is set. At LHS, Dr. Vinolin Nivetha had none in the local copy.
+- No migration and no server change. The department list is the one the app already loads.
+
 ### ADR-238: Edit Bill can give a discount; a paid line's discount is refunded
 **Date:** 2026-12-10
 **Status:** Accepted (changes ADR-193: an edit could not add a discount)
