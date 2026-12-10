@@ -1,5 +1,6 @@
 import type { ActivityLogEntry, ActivityLogListQuery } from '@hms/shared';
 import { History, Loader2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,11 @@ import {
 } from '../../features/activityLog/activityLogUtils';
 import { useActivityLogsQuery } from '../../features/activityLog/hooks/useActivityLogQueries';
 import { RequirePermission } from '../../features/auth/RequirePermission';
+import { ACTIVITY_LOG_SWITCH } from '@/features/auth/superAdminSwitches';
+import { useAuth } from '@/features/auth/AuthContext';
 import { exportReportToCsv, exportReportToExcel, exportReportToPdf } from '../../features/reports/exportUtils';
 import { useUsersQuery } from '../../features/users';
-import { activityLogApi } from '../../services/apiClient';
+import { activityLogApi, usersApi } from '../../services/apiClient';
 import { hospitalToday } from '@/lib/hospitalTime';
 
 const PAGE_SIZE = 10;
@@ -54,11 +57,23 @@ export default function ActivityLogPage() {
   const { data, isPending, isError, error, refetch, isFetching } = useActivityLogsQuery(toQuery(applied, page, PAGE_SIZE));
 
   // Reuses the existing Users list purely to turn the API's opaque userId into a name (and to
-  // fill the User filter) — the activity API itself returns only the id.
-  const { data: usersData } = useUsersQuery({ page: 1, pageSize: 100 });
+  // fill the User filter) — the activity API itself returns only the id. A role that opens the
+  // Activity Log by its switch but can't open Users (ADR-236) gets the names from the staff
+  // directory instead (active staff only).
+  const { hasPermission } = useAuth();
+  const canListUsers = hasPermission('identity-administration.view');
+  const { data: usersData } = useUsersQuery({ page: 1, pageSize: 100 }, { enabled: canListUsers });
+  const { data: directory } = useQuery({
+    queryKey: ['staff-directory', ''],
+    queryFn: () => usersApi.getStaffDirectory(),
+    enabled: !canListUsers,
+  });
   const users = useMemo(
-    () => (usersData?.items ?? []).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim() || u.username })),
-    [usersData],
+    () =>
+      canListUsers
+        ? (usersData?.items ?? []).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim() || u.username }))
+        : (directory ?? []).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim() })),
+    [canListUsers, usersData, directory],
   );
   const userName = useCallback(
     (userId: string | null | undefined) => {
@@ -121,7 +136,7 @@ export default function ActivityLogPage() {
   }
 
   return (
-    <RequirePermission permission="identity-administration.view">
+    <RequirePermission permission={ACTIVITY_LOG_SWITCH}>
       <div className="flex flex-1 flex-col">
         <PageBanner icon={History} title="Activity Log" subtitle="Track user activity and changes across the hospital system." />
 

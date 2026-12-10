@@ -57,7 +57,7 @@ internal static class BillingClaims
         return permissionKey switch
         {
             BillingPermissions.EditAnyDay or BillingPermissions.CancelAnyDay => user.IsAdmin(),
-            BillingPermissions.ApproveCancellations => false,
+            BillingPermissions.ApproveCancellations or BillingPermissions.ApproveDiscounts => false,
             _ => user.HasPermission(BillingPermissions.Create),
         };
     }
@@ -90,7 +90,12 @@ internal static class BillingClaims
     /// (GetScopedConsultantId) — a Super Admin or receptionist linked to a consultant record
     /// doesn't decide that consultant's discounts as them.</summary>
     public static BillingActor GetBillingActor(this ClaimsPrincipal user)
-        => new(user.GetUserId(), user.GetUsername(), user.IsSuperAdmin(), user.GetScopedConsultantId(), !user.IsSuperAdmin() && user.CanEditBillsAnyDay());
+        => new(user.GetUserId(), user.GetUsername(), user.IsSuperAdmin(), user.GetScopedConsultantId(), !user.IsSuperAdmin() && user.CanEditBillsAnyDay(), !user.IsSuperAdmin() && user.CanApproveDiscounts());
+
+    /// <summary>ADR-236: decides discounts the way the Super Admin does (Roles → Billing → Approve
+    /// discounts): any part of a request, and the role's own discounts apply at once.</summary>
+    public static bool CanApproveDiscounts(this ClaimsPrincipal user)
+        => user.HasBillingPermission(BillingPermissions.ApproveDiscounts);
 }
 
 /// <summary>
@@ -105,6 +110,7 @@ internal static class BillingPermissions
     public const string Cancel = "finance-billing.bill-cancel";
     public const string CancelAnyDay = "finance-billing.bill-cancel-any-day";
     public const string ApproveCancellations = "finance-billing.cancel-approve";
+    public const string ApproveDiscounts = "finance-billing.discount-approve";
 
     /// <summary>The permission a counter line of this type needs, or null for a type the counter
     /// doesn't bill (pharmacy, inpatient charges — raised by their own modules).</summary>

@@ -37,6 +37,37 @@ _To be documented._
 
 ## Decisions
 
+### ADR-236: Super-Admin-only pages and profit become Roles page switches; Roles & Users stay the Super Admin's
+**Date:** 2026-12-10
+**Status:** Accepted (changes ADR-150, ADR-157 and ADR-148's Backup rule, and the ADR-109 discount rule)
+
+**Context**
+Profit (ADR-157), the Settings pages and the Activity Log (ADR-150) and Backup (ADR-148) opened only for the Super Admin's sign-in, so the Roles page showed profit tabs as "Super Admin only" with no way to give them to the Admin. The user wants the Super Admin to be able to give any of these to a role. The one thing no other role may do is create or change roles and their permissions.
+
+**Decision**
+1. Eight new permission keys, off for every role until a Super Admin switches one on:
+   - `finance-billing.view-profit` (See profit)
+   - `identity-administration.reference-data` (Hospital Reference Data)
+   - `identity-administration.branding` (Theme & Branding)
+   - `identity-administration.reports-visibility` (Reports Visibility)
+   - `identity-administration.patient-fields` (Patient Registration Fields)
+   - `identity-administration.billing-approvals` (Billing Approvals)
+   - `identity-administration.backup` (Backup)
+   - `identity-administration.activity-log` (Activity Log)
+2. Each check also lets the Super Admin's sign-in through. Sessions never expire (ADR-131), so a Super Admin session from before this change does not hold the new keys. On the server this is the new `[RequireSuperAdminOrPermission]` on the Activity Log and Backup endpoints, or `edit`/`create`/`delete` OR the switch key on the settings and reference data saves. On screen it is the Super Admin's effective keys.
+3. One See profit switch covers every profit place: the profit Accounts tabs, the dashboard's Today's Profit, and profit and margin on the Price List and pricing screens. Each profit tab also keeps its own show/hide switch, and the Roles page warns when a tab is on but the role lacks See profit.
+4. The Roles page has a new Settings section with the seven Settings and Activity Log switches, and See profit at the top of Accounts and Reports. A role with any Settings switch sees Settings in the sidebar, with only the cards for its switches. The "Receptionist can see" switches on Hospital Reference Data stay the Super Admin's.
+5. Roles & Permissions and Users stay the Super Admin's sign-in alone. Their saves (5 on roles, 7 on users) now also require the Super Admin policy on the server, so `identity-administration.*` no longer lets another role change roles or users. Reading them still follows `identity-administration.view`. The Other Modules row "Roles, Users and Settings" is now "Administration", as it no longer reaches those pages.
+6. Approve discounts (`finance-billing.discount-approve`, which the Roles page listed as "Issue IP No without an advance") now also lets a role decide bill discounts the way the Super Admin does. It approves or rejects the hospital's part, and its own discounts apply at once. The same key still issues an IP No without an advance.
+7. The Activity Log's User filter takes names from the staff directory (active staff only) when the role cannot open Users.
+
+**Consequences**
+- API, web and an Identity migration (`AddSuperAdminSwitchPermissions`, adds the 8 keys only). Run Identity Migrate on deploy. The Super Admin role gets the keys from its usual permission sync. No other role gets any of them, and nothing changes for any role until the Super Admin switches it on.
+- The Super Admin should sign in again to see the new switches ticked on the Roles page. Their pages work either way.
+- Employee and Consultant login creation (ADR-108) still needs `identity-administration.create`, which only the Super Admin holds today.
+- Giving Backup lets a role download every patient's record; the Roles page says so.
+- Checked locally on a copy of the LHS data: 102 API and screen checks for Admin with each switch off and on, a Super Admin session without the new keys, the Receptionist, and the Roles page.
+
 ### ADR-235: Fixes from the 10 Dec permission check of Admin, Receptionist, Lab Technician and OP Staff
 **Date:** 2026-12-10
 **Status:** Accepted

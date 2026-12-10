@@ -2,7 +2,9 @@ import { ApiError } from '@hms/shared';
 import { Loader2, Stethoscope } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
+import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 import { useCreateMasterMutation, useMasterQuery, useUpdateMasterMutation } from '@/features/masters';
 import { ProcedureForm } from '@/features/priceList/components/ProcedureForm';
 import { toProcedureFormValues, toProcedureRequest, type ProcedureFormValues } from '@/features/priceList/procedureForm';
@@ -24,6 +26,8 @@ export default function ProcedureFormPage({ mode }: ProcedureFormPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isEdit = mode === 'edit';
+  // ADR-236: the Hospital Reference Data switch adds and edits procedures too (the Masters API takes it).
+  const { hasPermission } = useAuth();
   const recordQuery = useMasterQuery('diagnosticTest', isEdit ? id : undefined);
   const createMutation = useCreateMasterMutation('diagnosticTest');
   const updateMutation = useUpdateMasterMutation('diagnosticTest');
@@ -59,7 +63,7 @@ export default function ProcedureFormPage({ mode }: ProcedureFormPageProps) {
   }
 
   return (
-    <RequirePermission permission={isEdit ? 'identity-administration.edit' : 'identity-administration.create'}>
+    <RequirePermission permission={hasPermission(SETTINGS_SWITCHES.referenceData) ? SETTINGS_SWITCHES.referenceData : isEdit ? 'identity-administration.edit' : 'identity-administration.create'}>
       <div className="flex flex-1 flex-col">
         <PageBanner
           icon={Stethoscope}

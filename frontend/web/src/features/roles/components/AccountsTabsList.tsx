@@ -6,17 +6,20 @@ import { useAccountsCategoriesForRoles } from '../roleVisibility';
 
 interface AccountsTabsListProps {
   hiddenMenus: readonly string[];
+  /** Whether the role holds "See profit" (ADR-236), which the profit tabs also need. */
+  seesProfit: boolean;
   onChange: (key: string, shown: boolean) => void;
   readOnly?: boolean;
 }
 
 /**
  * ADR-233: each Accounts and Finance tab, one switch per category's tab, kept among the role's
- * hidden menus. Tabs that show profit stay the Super Admin's (ADR-157), so they have no switch.
+ * hidden menus. Tabs that show profit also need the role's "See profit" switch (ADR-236; they were
+ * the Super Admin's alone under ADR-157), and say so while it's off.
  * A report Settings → Reports Visibility keeps off for the whole hospital says so: the role's
  * switch can't show it.
  */
-export function AccountsTabsList({ hiddenMenus, onChange, readOnly }: AccountsTabsListProps) {
+export function AccountsTabsList({ hiddenMenus, seesProfit, onChange, readOnly }: AccountsTabsListProps) {
   const categories = useAccountsCategoriesForRoles();
   const { isVisible } = useAccountsReportVisibility();
   const hidden = new Set(hiddenMenus);
@@ -39,23 +42,23 @@ export function AccountsTabsList({ hiddenMenus, onChange, readOnly }: AccountsTa
               {category.tabs.map((tab) => {
                 const key = accountsTabMenuKey(category.key, tab.id);
                 const offForHospital = tab.report !== undefined && !isVisible(tab.report);
+                const needsProfit = Boolean(tab.showsProfit) && !seesProfit;
                 return (
                   <div key={tab.id} className="flex items-center justify-between gap-3 border-b border-border py-2">
                     <div className="min-w-0">
-                      <p className={cn('text-sm font-medium', offForHospital || tab.showsProfit ? 'text-muted-foreground' : 'text-foreground')}>{tab.label}</p>
-                      {offForHospital && !tab.showsProfit && <p className="text-xs text-muted-foreground">Off for the hospital in Reports Visibility</p>}
+                      <p className={cn('text-sm font-medium', offForHospital || needsProfit ? 'text-muted-foreground' : 'text-foreground')}>{tab.label}</p>
+                      {offForHospital && <p className="text-xs text-muted-foreground">Off for the hospital in Reports Visibility</p>}
+                      {needsProfit && !hidden.has(key) && (
+                        <p className="mt-0.5 text-xs font-medium text-amber-700">Needs "See profit" above — without it this tab stays hidden.</p>
+                      )}
                     </div>
-                    {tab.showsProfit ? (
-                      <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Super Admin only</span>
-                    ) : (
-                      <Switch
-                        checked={!hidden.has(key)}
-                        onCheckedChange={(value) => onChange(key, value)}
-                        disabled={readOnly}
-                        aria-label={`Show ${category.label} — ${tab.label}`}
-                        className="shrink-0"
-                      />
-                    )}
+                    <Switch
+                      checked={!hidden.has(key)}
+                      onCheckedChange={(value) => onChange(key, value)}
+                      disabled={readOnly}
+                      aria-label={`Show ${category.label} — ${tab.label}`}
+                      className="shrink-0"
+                    />
                   </div>
                 );
               })}

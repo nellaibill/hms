@@ -110,9 +110,10 @@ internal static class InvoiceDiscountRules
         return Result<IReadOnlyCollection<(InvoiceLineItem, decimal)>>.Success(resolved);
     }
 
-    /// <summary>A Super Admin may decide any part; a consultant only the part for their own fees.</summary>
+    /// <summary>A Super Admin, or a role with "Approve discounts" (ADR-236), may decide any part; a
+    /// consultant only the part for their own fees.</summary>
     public static bool CanDecide(InvoiceDiscountApproval approval, BillingActor actor) =>
-        actor.IsSuperAdmin
+        actor.DecidesDiscounts
         || (approval.ApproverType == InvoiceDiscountApproverType.Consultant && actor.ConsultantId is { } consultantId && approval.ConsultantId == consultantId);
 
     /// <summary>A consultant's part decided by someone other than that consultant — a Super Admin.</summary>
@@ -222,7 +223,7 @@ internal class InvoiceDiscountService : IInvoiceDiscountService
         var discountRequest = InvoiceDiscountRequest.Create(invoice, lines.Value!, request.DiscountType, request.DiscountValue, request.Reason, actor.UserName, actor.UserId);
         // A Super Admin's discount applies at once, and so does anyone's while discount approval is
         // switched off (ADR-136) — recorded as approved by whoever added it.
-        var appliesAtOnce = actor.IsSuperAdmin || !settings.DiscountsNeedApproval;
+        var appliesAtOnce = actor.DecidesDiscounts || !settings.DiscountsNeedApproval;
         if (appliesAtOnce)
         {
             invoice.ApplyDiscount(discountRequest.LineDiscounts(), actor.UserName, actor.UserId);

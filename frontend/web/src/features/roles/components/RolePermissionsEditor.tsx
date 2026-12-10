@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { VIEW_PROFIT_SWITCH } from '@/features/auth/superAdminSwitches';
 import { cn } from '@/lib/utils';
 import { ROLE_SECTIONS, sectionKeys, type RoleSection, type RoleSectionId } from '../permissionCatalog';
 import { hideableMenuPaths, switchableAccountsTabKeys, useAccountsCategoriesForRoles } from '../roleVisibility';
@@ -45,16 +46,18 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
 
   /** On / total for a section's switches, for the list on the left. */
   function count(section: RoleSection): { on: number; total: number } {
-    if (section.id === 'accounts') return { on: accountsKeys.filter((key) => !hidden.has(key)).length, total: accountsKeys.length };
-    if (section.id === 'menus') return { on: menuPaths.filter((path) => !hidden.has(path)).length, total: menuPaths.length };
     const keys = sectionKeys(section);
-    return { on: keys.filter((key) => granted.has(key)).length, total: keys.length };
+    const own = { on: keys.filter((key) => granted.has(key)).length, total: keys.length };
+    // Accounts' tabs and the Menus are kept as hidden menus, beside any switches of their own.
+    if (section.id === 'accounts') return { on: own.on + accountsKeys.filter((key) => !hidden.has(key)).length, total: own.total + accountsKeys.length };
+    if (section.id === 'menus') return { on: own.on + menuPaths.filter((path) => !hidden.has(path)).length, total: own.total + menuPaths.length };
+    return own;
   }
 
   function setAll(section: RoleSection, on: boolean) {
     if (section.id === 'accounts') setShown(accountsKeys, on);
     else if (section.id === 'menus') setShown(menuPaths, on);
-    else if (on) setKeys(sectionKeys(section), []);
+    if (on) setKeys(sectionKeys(section), []);
     else setKeys([], sectionKeys(section));
   }
 
@@ -106,10 +109,6 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
           )}
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          {active.id === 'accounts' && <AccountsTabsList hiddenMenus={hiddenMenus} onChange={(key, shown) => setShown([key], shown)} readOnly={readOnly} />}
-          {active.id === 'menus' && (
-            <MenuVisibilityList permissionKeys={permissionKeys} hiddenMenus={hiddenMenus} onChange={(path, shown) => setShown([path], shown)} readOnly={readOnly} />
-          )}
           {active.groups.map((group) => (
             <PermissionGroupView
               key={group.title}
@@ -120,6 +119,17 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
               readOnly={readOnly}
             />
           ))}
+          {active.id === 'accounts' && (
+            <AccountsTabsList
+              hiddenMenus={hiddenMenus}
+              seesProfit={granted.has(VIEW_PROFIT_SWITCH)}
+              onChange={(key, shown) => setShown([key], shown)}
+              readOnly={readOnly}
+            />
+          )}
+          {active.id === 'menus' && (
+            <MenuVisibilityList permissionKeys={permissionKeys} hiddenMenus={hiddenMenus} onChange={(path, shown) => setShown([path], shown)} readOnly={readOnly} />
+          )}
         </CardContent>
       </Card>
     </div>

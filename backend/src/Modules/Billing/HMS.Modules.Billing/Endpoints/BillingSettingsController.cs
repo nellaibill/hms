@@ -36,7 +36,7 @@ public class BillingSettingsController : ControllerBase
     /// waiting for approval stay in the queue.</summary>
     /// <response code="200">The settings were saved.</response>
     /// <response code="400">No settings were sent.</response>
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.billing-approvals")]
     [RequireFeature("settings.billing-approvals")]
     [HttpPut]
     [ProducesResponseType(typeof(ApiResponse<BillingApprovalSettings>), StatusCodes.Status200OK)]

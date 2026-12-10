@@ -8,9 +8,10 @@ export function useAccountsCategoriesForRoles(): readonly AccountsCategoryConfig
   return ACCOUNTS_CATEGORIES.filter((category) => !category.feature || hasFeature(category.feature));
 }
 
-/** The Accounts tab keys a role can switch (ADR-233); profit tabs are the Super Admin's alone (ADR-157). */
+/** The Accounts tab keys a role can switch (ADR-233), profit tabs included (ADR-236). */
 export function switchableAccountsTabKeys(categories: readonly AccountsCategoryConfig[]): string[] {
-  return categories.flatMap((category) => category.tabs.filter((tab) => !tab.showsProfit).map((tab) => accountsTabMenuKey(category.key, tab.id)));
+  // ADR-236: the profit tabs too — they also need the role's "See profit" switch.
+  return categories.flatMap((category) => category.tabs.map((tab) => accountsTabMenuKey(category.key, tab.id)));
 }
 
 /** The sidebar menus a role can turn off (ADR-128). */

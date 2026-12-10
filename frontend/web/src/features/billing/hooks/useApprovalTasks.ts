@@ -46,12 +46,13 @@ function requestedBy(name: string | null | undefined, reason: string): string {
  * Keys sit under 'billings', so approving or rejecting anywhere refreshes the menu.
  */
 export function useApprovalTasks() {
-  const { user, scopedConsultantId, hasPermission } = useAuth();
-  const isSuperAdmin = user?.role === 'superAdmin';
+  const { scopedConsultantId, hasPermission } = useAuth();
   // ADR-232: cancellation requests go to a Super Admin and any role allowed to approve them.
   // ADR-235: listing them (and opening the bill) needs "Open billing and bills" as well, so
   // without it the menu asks nothing rather than failing on every page.
   const approvesCancellations = hasPermission(BILLING_PERMISSIONS.approveCancellations) && hasPermission(BILLING_PERMISSIONS.view);
+  // ADR-236: discount requests go to a Super Admin and any role allowed to approve discounts.
+  const approvesDiscounts = hasPermission(BILLING_PERMISSIONS.approveDiscounts) && hasPermission(BILLING_PERMISSIONS.view);
 
   const reverts = useQuery({
     queryKey: revertRequestsQueryKey(PENDING_REVERTS),
@@ -63,7 +64,7 @@ export function useApprovalTasks() {
   const discounts = useQuery({
     queryKey: discountRequestsQueryKey(PENDING_DISCOUNTS),
     queryFn: () => billingApi.getDiscountRequests(PENDING_DISCOUNTS),
-    enabled: isSuperAdmin,
+    enabled: approvesDiscounts,
     refetchInterval: POLL_INTERVAL_MS,
     retry: false,
   });
@@ -93,7 +94,7 @@ export function useApprovalTasks() {
     });
   }
 
-  if (isSuperAdmin && discounts.data) {
+  if (approvesDiscounts && discounts.data) {
     groups.push({
       key: 'discounts',
       label: 'Discount requests',

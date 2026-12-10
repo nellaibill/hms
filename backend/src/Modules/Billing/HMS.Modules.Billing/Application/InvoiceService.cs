@@ -765,7 +765,7 @@ internal partial class InvoiceService : IInvoiceService
         // while it waits there is no settled amount to collect, so no payment is taken. Settings →
         // Billing Approvals (ADR-136) can switch discounts off, or apply everyone's at once.
         var hasDiscount = request.Items.Any(i => i.Discount > 0);
-        var discountAppliesAtOnce = actor.IsSuperAdmin;
+        var discountAppliesAtOnce = actor.DecidesDiscounts;
         if (hasDiscount)
         {
             var settings = await _billingSettings.GetAsync(cancellationToken);
@@ -779,7 +779,7 @@ internal partial class InvoiceService : IInvoiceService
                 return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges (consultation, radiology, laboratory, procedure, injection, file) can be discounted.");
             }
 
-            discountAppliesAtOnce = actor.IsSuperAdmin || !settings.DiscountsNeedApproval;
+            discountAppliesAtOnce = actor.DecidesDiscounts || !settings.DiscountsNeedApproval;
             if (!discountAppliesAtOnce && request.Payments is { Count: > 0 })
             {
                 return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountApprovalPending, "A discount needs approval first — send the bill for approval without collecting payment.");

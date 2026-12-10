@@ -46,13 +46,13 @@ public class InvoicesControllerTests
         await _service.Received(1).CreateAsync(request, new BillingActor(userId, "superadmin", IsSuperAdmin: true), Arg.Any<CancellationToken>());
     }
 
-    // ADR-080's "discount-approve" permission no longer lets anyone self-approve a bill discount:
-    // only a Super Admin does (ADR-109) — everyone else's discount becomes a request.
+    // ADR-236: a role with "Approve discounts" decides discounts the way the Super Admin does, so
+    // its own discount applies at once (was ADR-109's Super Admin only).
     [Theory]
     [InlineData("admin")]
     [InlineData("receptionist")]
     [InlineData("accounts")]
-    public async Task Create_PassesAnyOtherCallerAsOneWhoseDiscountNeedsApproval(string loginType)
+    public async Task Create_PassesACallerWithApproveDiscountsAsOneWhoseDiscountAppliesAtOnce(string loginType)
     {
         var userId = SetCaller(loginType, "reception1", includingDiscountApprove: true);
         var request = BuildRequest(discount: 100);
@@ -60,8 +60,24 @@ public class InvoicesControllerTests
         var result = await _sut.Create(request, CancellationToken.None);
 
         result.Should().BeOfType<CreatedAtActionResult>();
-        // An Admin is flagged as one (ADR-228, edits any day's bill) — their discount still waits.
-        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false, EditsAnyDay: loginType == "admin"), Arg.Any<CancellationToken>());
+        // An Admin is also flagged as editing any day's bill (ADR-228).
+        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false, EditsAnyDay: loginType == "admin", ApprovesDiscounts: true), Arg.Any<CancellationToken>());
+    }
+
+    // Without the switch the discount becomes a request (ADR-109) — also for a session signed in
+    // before the billing permissions were split, which can create bills.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_PassesACallerWithoutApproveDiscountsAsOneWhoseDiscountNeedsApproval(bool currentToken)
+    {
+        var userId = SetCaller("receptionist", "reception1", permissions: currentToken ? ["finance-billing.create", "finance-billing.bill-consultation"] : null);
+        var request = BuildRequest(discount: 100);
+
+        var result = await _sut.Create(request, CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+        await _service.Received(1).CreateAsync(request, new BillingActor(userId, "reception1", IsSuperAdmin: false), Arg.Any<CancellationToken>());
     }
 
     // ADR-228: an Admin — the "admin" login type, or a role named "Admin" (which signs in as

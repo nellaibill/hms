@@ -1,4 +1,5 @@
 import { BILLING_PERMISSIONS, BILLING_TYPE_PERMISSIONS } from '@/features/auth/billingPermissions';
+import { ACTIVITY_LOG_SWITCH, SETTINGS_SWITCHES, VIEW_PROFIT_SWITCH } from '@/features/auth/superAdminSwitches';
 import type { PermissionAction } from './types';
 
 /**
@@ -10,6 +11,9 @@ import type { PermissionAction } from './types';
  * patient-management.import). `ALL_CATALOG_KEYS` is the whole list.
  * ADR-235 leaves out the six keys nothing checks (reports-analytics.*, support-services.delete,
  * pharmacy.delete); a role that holds them keeps them, since saving keeps keys the page doesn't list.
+ * ADR-236 adds the switches for what was the Super Admin's sign-in alone: See profit (Accounts and
+ * Reports), the Settings pages and the Activity Log (Settings). Roles & Permissions and Users have
+ * no switch — they stay the Super Admin's.
  */
 
 /** One on/off permission, with what it lets the role do. */
@@ -47,13 +51,13 @@ export type PermissionGroup =
   | { kind: 'scopes'; title: string; description?: string; requires?: { key: string; label: string }; scopes: ScopeSwitch[] }
   | { kind: 'modules'; title: string; description?: string; rows: ModuleRow[] };
 
-export type RoleSectionId = 'patients' | 'billing' | 'accounts' | 'clinical' | 'diagnostics' | 'pharmacy' | 'other' | 'menus';
+export type RoleSectionId = 'patients' | 'billing' | 'accounts' | 'clinical' | 'diagnostics' | 'pharmacy' | 'other' | 'settings' | 'menus';
 
 export interface RoleSection {
   id: RoleSectionId;
   label: string;
   description: string;
-  /** Permission groups; Accounts and Menus have their own panels instead. */
+  /** Permission groups; Accounts and Menus also have their own panels, under these. */
   groups: PermissionGroup[];
 }
 
@@ -141,7 +145,7 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
       {
         kind: 'switches',
         title: 'Approvals and overrides',
-        description: 'Bill discounts are approved by the Super Admin, or by the consultant for their own fee.',
+        description: 'Bill discounts are approved by the Super Admin or a role with Approve discounts, and by the consultant for their own fee.',
         switches: [
           {
             key: BILLING_PERMISSIONS.approveCancellations,
@@ -150,15 +154,35 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
             requires: { key: BILLING_PERMISSIONS.view, label: 'Open billing and bills' },
           },
           {
+            // ADR-236: also decides bill discounts the way the Super Admin does.
             key: BILLING_PERMISSIONS.approveDiscounts,
-            label: 'Issue IP No without an advance',
-            hint: 'Admit on cashless insurance or a waived deposit.',
+            label: 'Approve discounts',
+            hint: "Approve or reject discount requests (they show in the Tasks menu), and the role's own discounts apply at once. Also issues an IP No without an advance (cashless insurance or a waived deposit).",
+            requires: { key: BILLING_PERMISSIONS.view, label: 'Open billing and bills' },
           },
         ],
       },
     ],
   },
-  { id: 'accounts', label: 'Accounts and Reports', description: 'Which Accounts and Finance tabs this role sees.', groups: [] },
+  {
+    id: 'accounts',
+    label: 'Accounts and Reports',
+    description: 'Which Accounts and Finance tabs this role sees.',
+    groups: [
+      {
+        kind: 'switches',
+        title: 'Profit',
+        switches: [
+          {
+            // ADR-236 (was ADR-157's Super Admin only).
+            key: VIEW_PROFIT_SWITCH,
+            label: 'See profit',
+            hint: "The profit tabs below, the dashboard's Today's Profit, and profit and margin on the Price List and pricing screens.",
+          },
+        ],
+      },
+    ],
+  },
   {
     id: 'clinical',
     label: 'Clinical Care',
@@ -241,8 +265,35 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
             keys: { view: 'support-services.view', create: 'support-services.create', edit: 'support-services.edit' },
           },
           moduleRow('engagement', 'Engagement', 'Programmes and Calendar, Messages.'),
-          moduleRow('identity-administration', 'Roles, Users and Settings', 'Roles, users, masters and settings pages.'),
+          // ADR-236: Roles & Permissions and Users are the Super Admin's alone, so this row no longer
+          // reaches them; the Settings section has each Settings page's own switch.
+          moduleRow('identity-administration', 'Administration', "Reference data lists, Cloud Sync, and logins on the Employee and Consultant forms. Roles & Permissions and Users stay the Super Admin's."),
         ],
+      },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    description: "Settings pages and the Activity Log this role opens. Roles & Permissions and Users stay the Super Admin's alone.",
+    groups: [
+      {
+        kind: 'switches',
+        title: 'Settings pages',
+        description: 'Each switch opens the page under Settings and lets the role change it.',
+        switches: [
+          { key: SETTINGS_SWITCHES.referenceData, label: 'Hospital Reference Data', hint: 'Every reference data card, the Price List, and adding or editing their entries.' },
+          { key: SETTINGS_SWITCHES.branding, label: 'Theme & Branding', hint: 'Colours, fonts, logo and hospital identity.' },
+          { key: SETTINGS_SWITCHES.reportsVisibility, label: 'Reports Visibility', hint: 'Which Accounts and Finance reports the hospital shows.' },
+          { key: SETTINGS_SWITCHES.patientFields, label: 'Patient Registration Fields', hint: 'Which registration fields are mandatory.' },
+          { key: SETTINGS_SWITCHES.billingApprovals, label: 'Billing Approvals', hint: 'Whether discounts and bill cancellations need approval.' },
+          { key: SETTINGS_SWITCHES.backup, label: 'Backup', hint: "Download the hospital's database backup and documents zip — every patient's record." },
+        ],
+      },
+      {
+        kind: 'switches',
+        title: 'Activity Log',
+        switches: [{ key: ACTIVITY_LOG_SWITCH, label: 'Activity Log', hint: "Every user's actions across the hospital." }],
       },
     ],
   },
@@ -258,7 +309,7 @@ export function sectionKeys(section: RoleSection): string[] {
   });
 }
 
-/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (58 keys, ADR-235). */
+/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (66 keys, ADR-235, ADR-236). */
 export const ALL_CATALOG_KEYS: readonly string[] = ROLE_SECTIONS.flatMap(sectionKeys);
 
 /** Granted keys out of every key on the page. */

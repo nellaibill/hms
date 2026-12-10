@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 import { useBillingSettingsQuery, useUpdateBillingSettingsMutation } from '@/features/billing';
 
 type SettingKey = keyof BillingApprovalSettings;
@@ -57,7 +58,8 @@ const ALL_KEYS: SettingKey[] = [
  */
 export default function BillingApprovalSettingsPage() {
   const { hasPermission } = useAuth();
-  const canEdit = hasPermission('identity-administration.edit');
+  // ADR-236: or the role's own switch for this page.
+  const canEdit = hasPermission('identity-administration.edit') || hasPermission(SETTINGS_SWITCHES.billingApprovals);
   const { toast } = useToast();
   const { data: saved, isPending, isError } = useBillingSettingsQuery();
   const mutation = useUpdateBillingSettingsMutation();

@@ -134,3 +134,66 @@ public sealed class AnyPermissionAuthorizationHandler : AuthorizationHandler<Any
         return Task.CompletedTask;
     }
 }
+
+/// <summary>
+/// ADR-236: what used to be the Super Admin's sign-in alone (Activity Log, Backup), now also a
+/// role switch: satisfied by a Super Admin sign-in (LoginType "superAdmin") or by any one of
+/// the listed permissions. The sign-in counts on its own so a Super Admin session opened before
+/// a new key existed keeps working without signing in again (sessions don't expire, ADR-131).
+/// </summary>
+public sealed class SuperAdminOrPermissionRequirement : IAuthorizationRequirement
+{
+    public SuperAdminOrPermissionRequirement(IReadOnlyList<string> permissionKeys)
+    {
+        if (permissionKeys.Count == 0)
+        {
+            throw new ArgumentException("At least one permission key is required.", nameof(permissionKeys));
+        }
+
+        PermissionKeys = permissionKeys;
+    }
+
+    public IReadOnlyList<string> PermissionKeys { get; }
+}
+
+/// <summary>
+/// <c>[RequireSuperAdminOrPermission("identity-administration.activity-log")]</c> — see
+/// <see cref="SuperAdminOrPermissionRequirement"/>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class RequireSuperAdminOrPermissionAttribute : Attribute, IAuthorizationRequirementData
+{
+    private readonly string[] _permissionKeys;
+
+    public RequireSuperAdminOrPermissionAttribute(params string[] permissionKeys)
+    {
+        _permissionKeys = permissionKeys;
+    }
+
+    public IReadOnlyList<string> PermissionKeys => _permissionKeys;
+
+    public IEnumerable<IAuthorizationRequirement> GetRequirements()
+    {
+        yield return new SuperAdminOrPermissionRequirement(_permissionKeys);
+    }
+}
+
+/// <summary>
+/// Backs <see cref="RequireSuperAdminOrPermissionAttribute"/>; registered as a singleton next to
+/// <see cref="AnyPermissionAuthorizationHandler"/> in HMS.Api.Configuration.JwtConfiguration.
+/// </summary>
+public sealed class SuperAdminOrPermissionAuthorizationHandler : AuthorizationHandler<SuperAdminOrPermissionRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        SuperAdminOrPermissionRequirement requirement)
+    {
+        var isSuperAdmin = string.Equals(context.User.FindFirst("LoginType")?.Value, "superAdmin", StringComparison.OrdinalIgnoreCase);
+        if (isSuperAdmin || context.User.Claims.Any(c => c.Type == "Permission" && requirement.PermissionKeys.Contains(c.Value)))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}

@@ -34,7 +34,7 @@ public class CurrenciesController : ControllerBase
     /// <response code="201">The currency was created.</response>
     /// <response code="400">The request failed validation, or the currency code is already in use.</response>
     [Authorize]
-    [RequirePermission("identity-administration.create")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCurrencyRequest request, CancellationToken cancellationToken)
     {
@@ -55,7 +55,7 @@ public class CurrenciesController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No currency was found for the given id.</response>
     [Authorize]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCurrencyRequest request, CancellationToken cancellationToken)
     {

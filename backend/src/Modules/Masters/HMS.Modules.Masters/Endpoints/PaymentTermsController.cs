@@ -28,7 +28,7 @@ public class PaymentTermsController : ControllerBase
 
     /// <summary>Creates a new payment term.</summary>
     [Authorize]
-    [RequirePermission("identity-administration.create")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreatePaymentTermRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class PaymentTermsController : ControllerBase
 
     /// <summary>Updates a payment term.</summary>
     [Authorize]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePaymentTermRequest request, CancellationToken cancellationToken)
     {

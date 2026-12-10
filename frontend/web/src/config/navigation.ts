@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/features/auth/types';
+import { ACTIVITY_LOG_SWITCH, ALL_SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 // Flat, two-section Primary Navigation model — Dashboard stands alone at the
 // top, everything else lives directly under a "Clinical" or "Administrative"
 // section with no further nesting. This file is the single source of truth
@@ -50,8 +51,11 @@ export interface NavLeaf {
    * visible to every authenticated user regardless of permissions. */
   permission?: string;
   /** Shown only to a Super Admin's sign-in (ADR-150), whatever permissions other roles hold —
-   * Settings and the Activity Log. */
+   * Settings and the Activity Log — unless the role holds one of `switchKeys`. */
   superAdminOnly?: boolean;
+  /** ADR-236: a role holding any of these keys (Roles → Settings) sees this Super-Admin-only leaf
+   * too, without the leaf's own `permission`. */
+  switchKeys?: readonly string[];
   /** Hidden for these sign-ins (login types), whatever their permissions (ADR-150) — e.g.
    * Reception and Registration for a doctor, who doesn't register patients. */
   hiddenForRoles?: readonly Role[];
@@ -231,6 +235,7 @@ export const navigationTree: NavNode[] = [
     description: 'System-wide, read-only audit trail of every module\'s write transactions.',
     permission: 'identity-administration',
     superAdminOnly: true,
+    switchKeys: [ACTIVITY_LOG_SWITCH],
     feature: 'activity-log',
     section: 'Administrative',
   },
@@ -298,6 +303,7 @@ export const navigationTree: NavNode[] = [
     description: 'Roles & permissions, master data, and system configuration.',
     permission: 'identity-administration',
     superAdminOnly: true,
+    switchKeys: ALL_SETTINGS_SWITCHES,
     feature: 'identity',
     section: 'Administrative',
   },
@@ -319,14 +325,16 @@ export function filterNavigationForPermissions(
    * Super Admin has shown a Hospital Reference Data card to (ADR-176). */
   alsoShownMenus: readonly string[] = [],
 ): NavNode[] {
-  return navigationTree.filter(
-    (node) =>
-      (!node.permission || hasPermission(`${node.permission}.view`)) &&
-      (!node.superAdminOnly || role === 'superAdmin' || alsoShownMenus.includes(node.path)) &&
+  return navigationTree.filter((node) => {
+    const bySwitch = node.switchKeys?.some((key) => hasPermission(key)) ?? false;
+    return (
+      (!node.permission || hasPermission(`${node.permission}.view`) || bySwitch) &&
+      (!node.superAdminOnly || role === 'superAdmin' || bySwitch || alsoShownMenus.includes(node.path)) &&
       !(role && node.hiddenForRoles?.includes(role)) &&
       (!node.feature || hasFeature(node.feature)) &&
-      !isHiddenMenu(node.path, hiddenMenus),
-  );
+      !isHiddenMenu(node.path, hiddenMenus)
+    );
+  });
 }
 
 /** Menus a role can never turn off (ADR-128): Dashboard is every user's landing page, and

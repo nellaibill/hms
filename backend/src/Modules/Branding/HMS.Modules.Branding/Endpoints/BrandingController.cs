@@ -52,7 +52,7 @@ public class BrandingController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="403">The caller lacks <c>identity-administration.edit</c>.</response>
     [HttpPut]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.branding")]
     [RequireFeature("settings.branding")]
     public async Task<IActionResult> Update([FromBody] UpdateBrandingRequest request, CancellationToken cancellationToken)
     {
@@ -145,7 +145,7 @@ public class BrandingController : ControllerBase
     /// <response code="400">A report key is unknown.</response>
     /// <response code="403">The caller lacks <c>identity-administration.edit</c>.</response>
     [HttpPut("report-visibility")]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.reports-visibility")]
     [RequireFeature("settings.reports-visibility")]
     public async Task<IActionResult> UpdateReportVisibility([FromBody] ReportVisibilitySettings request, CancellationToken cancellationToken)
     {
@@ -176,7 +176,7 @@ public class BrandingController : ControllerBase
     /// <response code="403">The caller lacks <c>identity-administration.edit</c>.</response>
     [HttpPost("logo")]
     [Consumes("multipart/form-data")]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.branding")]
     [RequireFeature("settings.branding.logo")]
     [EnableRateLimiting(RateLimitingPolicyNames.Write)]
     public async Task<IActionResult> UploadLogo(IFormFile file, [FromQuery] string? slot, CancellationToken cancellationToken)
@@ -196,7 +196,7 @@ public class BrandingController : ControllerBase
     /// <response code="400">Unknown slot.</response>
     /// <response code="403">The caller lacks <c>identity-administration.edit</c>.</response>
     [HttpDelete("logo")]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.branding")]
     [RequireFeature("settings.branding.logo")]
     [EnableRateLimiting(RateLimitingPolicyNames.Write)]
     public async Task<IActionResult> RemoveLogo([FromQuery] string? slot, CancellationToken cancellationToken)

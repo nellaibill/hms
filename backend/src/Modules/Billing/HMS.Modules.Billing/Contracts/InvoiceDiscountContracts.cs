@@ -37,8 +37,12 @@ public enum InvoiceDiscountType
 /// the discount parts on their own fees (ADR-111). <paramref name="EditsAnyDay"/> is a role
 /// allowed to edit any day's bill (Roles → Billing, ADR-232; an Admin's sign-in before it,
 /// ADR-228); discounts still treat them like any other user.</summary>
-public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null, bool EditsAnyDay = false)
+public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null, bool EditsAnyDay = false, bool ApprovesDiscounts = false)
 {
+    /// <summary>Decides any part of a discount request, and their own discounts apply at once — a
+    /// Super Admin, or a role with "Approve discounts" (ADR-236).</summary>
+    public bool DecidesDiscounts => IsSuperAdmin || ApprovesDiscounts;
+
     /// <summary>Edits a bill from any day, whatever a completed scan says — a Super Admin, or a
     /// role with "Edit any day's bills" (ADR-223, ADR-228, ADR-232).</summary>
     public bool CanEditAnyDay => IsSuperAdmin || EditsAnyDay;

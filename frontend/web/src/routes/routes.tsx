@@ -8,6 +8,8 @@ import { RequireFeatureRoute } from '../features/auth/RequireFeatureRoute';
 import { BlockedForRoles } from '../features/auth/BlockedForRoles';
 import { RequireSuperAdminRoute } from '../features/auth/RequireSuperAdminRoute';
 import { RequireReferenceDataAccess } from '../features/auth/RequireReferenceDataAccess';
+import { RequireAnyPermissionRoute } from '../features/auth/RequireAnyPermissionRoute';
+import { ACTIVITY_LOG_SWITCH, ALL_SETTINGS_SWITCHES, SETTINGS_SWITCHES } from '../features/auth/superAdminSwitches';
 import { RequireAccountsReportRoute } from '../features/reports/components/RequireAccountsReportRoute';
 import { AccountsCategoryRoute } from '../features/reports/components/AccountsCategoryRoute';
 import {
@@ -252,14 +254,10 @@ const documentsRoutes = [
 // 'identity-administration.view', matching ActivityLogsController's actual server-side check.
 const activityLogRoutes = [
   {
-    // ADR-150: a Super Admin's sign-in only, whatever a role's permissions.
-    element: <RequireSuperAdminRoute />,
-    children: [
-      {
-        element: <RequirePermissionRoute permission="identity-administration.view" />,
-        children: [{ path: 'admin/activity-log', element: withSuspense(<ActivityLogPage />) }],
-      },
-    ],
+    // ADR-236 (was ADR-150's Super Admin sign-in only): the role's Activity Log switch, which a
+    // Super Admin's sign-in always holds — the same rule as ActivityLogsController.
+    element: <RequirePermissionRoute permission={ACTIVITY_LOG_SWITCH} />,
+    children: [{ path: 'admin/activity-log', element: withSuspense(<ActivityLogPage />) }],
   },
 ];
 
@@ -279,13 +277,13 @@ const cloudSyncRoutes = [
 // the URL. The header's Notifications bell is separate and stays open to every user.
 const adminAndEngagementRoutes = [
   {
-    // ADR-150: Settings is a Super Admin's sign-in only, whatever a role's permissions — and,
-    // since ADR-176, a Receptionist's once the Super Admin shows them a Hospital Reference Data
-    // card (they then see only that card here).
-    element: <RequireReferenceDataAccess />,
+    // ADR-150: Settings is a Super Admin's sign-in — and, since ADR-176, a Receptionist's once the
+    // Super Admin shows them a Hospital Reference Data card (they then see only that card here).
+    // ADR-236: also a role with any Settings page's switch, which sees those pages' cards only.
+    element: <RequireReferenceDataAccess switchKeys={ALL_SETTINGS_SWITCHES} />,
     children: [
       {
-        element: <RequirePermissionRoute permission="identity-administration.view" />,
+        element: <RequireAnyPermissionRoute permissions={['identity-administration.view', ...ALL_SETTINGS_SWITCHES]} />,
         children: [{ path: 'admin/settings', element: withSuspense(<SettingsPage />) }],
       },
     ],
@@ -375,25 +373,40 @@ const roleRoutes = [
 // same view-grain hint mastersRoutes uses, not the real enforcement boundary.
 // Each Settings page is also behind its own tenant feature (ADR-145), so a Platform Admin can
 // switch it off for a hospital; the backend refuses its save endpoint too.
+// ADR-236 (was ADR-150's Super Admin sign-in only): each page opens with its own switch on the
+// Roles page, which a Super Admin's sign-in always holds; the switch also lets the role save it
+// (the backend takes the switch or identity-administration.edit).
 const brandingRoutes = [
   {
-    element: <RequirePermissionRoute permission="identity-administration.view" />,
+    element: <RequirePermissionRoute permission={SETTINGS_SWITCHES.branding} />,
     children: [
       featureRoutes('settings.branding', [
         { path: 'admin/settings/branding', element: withSuspense(<BrandingSettingsPage />) },
       ]),
-      // Reports visibility (ADR-120) — stored on the same branding row, same permission grain;
-      // saving needs identity-administration.edit, enforced by the backend.
+    ],
+  },
+  {
+    // Reports visibility (ADR-120) — stored on the same branding row.
+    element: <RequirePermissionRoute permission={SETTINGS_SWITCHES.reportsVisibility} />,
+    children: [
       featureRoutes('settings.reports-visibility', [
         { path: 'admin/settings/reports-visibility', element: withSuspense(<ReportVisibilitySettingsPage />) },
       ]),
-      // Patient Registration Fields (ADR-135) — stored by the Patients module, same permission
-      // grain; saving needs identity-administration.edit, enforced by the backend.
+    ],
+  },
+  {
+    // Patient Registration Fields (ADR-135) — stored by the Patients module.
+    element: <RequirePermissionRoute permission={SETTINGS_SWITCHES.patientFields} />,
+    children: [
       featureRoutes('settings.patient-fields', [
         { path: 'admin/settings/patient-registration-fields', element: withSuspense(<PatientFieldSettingsPage />) },
       ]),
-      // Billing Approvals (ADR-136) — stored by the Billing module, same permission grain; saving
-      // needs identity-administration.edit, enforced by the backend.
+    ],
+  },
+  {
+    // Billing Approvals (ADR-136) — stored by the Billing module.
+    element: <RequirePermissionRoute permission={SETTINGS_SWITCHES.billingApprovals} />,
+    children: [
       featureRoutes('settings.billing-approvals', [
         { path: 'admin/settings/billing-approvals', element: withSuspense(<BillingApprovalSettingsPage />) },
       ]),
@@ -401,13 +414,12 @@ const brandingRoutes = [
   },
 ];
 
-// Database Backup — same Settings-page permission grain as brandingRoutes above; the
-// backend's own GET endpoints (TenantBackupsController) independently require
-// 'identity-administration.view' too, so this route guard matches the real enforcement
-// boundary here (unlike Branding's write actions, there's no stricter '.edit' action to gate).
+// Database Backup — its own switch, like brandingRoutes above; TenantBackupsController checks
+// the same switch (or a Super Admin's sign-in) on every action, so this guard matches it.
 const backupRoutes = [
   {
-    element: <RequirePermissionRoute permission="identity-administration.view" />,
+    // ADR-236: the role's Backup switch (TenantBackupsController checks the same).
+    element: <RequirePermissionRoute permission={SETTINGS_SWITCHES.backup} />,
     children: [featureRoutes('settings.backup', [{ path: 'admin/settings/backup', element: withSuspense(<BackupSettingsPage />) }])],
   },
 ];
@@ -425,11 +437,13 @@ const backupRoutes = [
 // over the app, so switching the hub off hides the browse-everything screen, not those flows.
 const mastersRoutes = [
   {
-    element: <RequirePermissionRoute permission="identity-administration.view" />,
+    // ADR-236: or the role's Hospital Reference Data switch.
+    element: <RequireAnyPermissionRoute permissions={['identity-administration.view', SETTINGS_SWITCHES.referenceData]} />,
     children: [
-      // The hub is a Settings page: a Super Admin's sign-in only (ADR-150), and a Receptionist's
-      // for the cards the Super Admin switches on for them (ADR-176).
-      { element: <RequireReferenceDataAccess />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
+      // The hub is a Settings page: a Super Admin's sign-in (ADR-150), a Receptionist's for the
+      // cards the Super Admin switches on for them (ADR-176), and a role with the Hospital
+      // Reference Data switch, which sees every card (ADR-236).
+      { element: <RequireReferenceDataAccess switchKeys={[SETTINGS_SWITCHES.referenceData]} />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
       { path: 'admin/masters/:entityKey', element: withSuspense(<MasterListPage />) },
       { path: 'admin/masters/:entityKey/new', element: withSuspense(<MasterFormPage mode="create" />) },
       { path: 'admin/masters/:entityKey/:id', element: withSuspense(<MasterFormPage mode="view" />) },
@@ -721,7 +735,7 @@ const diagnosticsRoutes = [
           // ADR-140: every billable service's price and profit, in one place. The Super Admin sees
           // it all; the Receptionist — when the Super Admin has switched its card on (ADR-176) —
           // sees prices and doctor's shares only, read-only, no running cost or profit (ADR-174).
-          { element: <RequireReferenceDataAccess item="price-list" />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
+          { element: <RequireReferenceDataAccess item="price-list" switchKeys={[SETTINGS_SWITCHES.referenceData]} />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
         ],
       },
     ],
@@ -841,8 +855,11 @@ export const router = createBrowserRouter(
           children: [
             { index: true, element: <Navigate to="/dashboard" replace /> },
             ...moduleRoutes,
-            // Settings pages (ADR-150): a Super Admin's sign-in only.
-            { element: <RequireSuperAdminRoute />, children: [...userRoutes, ...roleRoutes, ...brandingRoutes, ...backupRoutes] },
+            // Roles & Permissions and Users: a Super Admin's sign-in only (ADR-150, ADR-236).
+            { element: <RequireSuperAdminRoute />, children: [...userRoutes, ...roleRoutes] },
+            // The other Settings pages: each its own switch (ADR-236).
+            ...brandingRoutes,
+            ...backupRoutes,
             ...patientRoutes,
             ...mastersRoutes,
             ...productRoutes,

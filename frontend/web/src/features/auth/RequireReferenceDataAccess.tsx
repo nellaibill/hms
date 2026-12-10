@@ -7,19 +7,22 @@ interface RequireReferenceDataAccessProps {
   /** The card this page is (e.g. "price-list"). Omitted for the pages that lead to the cards —
    * Settings and the Hospital Reference Data hub — which open when any card is switched on. */
   item?: string;
+  /** ADR-236: a role holding any of these switches (Roles → Settings) opens the page too. */
+  switchKeys?: readonly string[];
 }
 
 /**
  * Route gate for Settings and its Hospital Reference Data pages (ADR-150, ADR-176): the Super
  * Admin's sign-in always; a Receptionist's sign-in only where the Super Admin switched the card
- * on (Settings → Hospital Reference Data); every other sign-in never. Like RequireSuperAdminRoute
- * it checks the sign-in, not a permission, and a refused URL gets a clear message.
+ * on (Settings → Hospital Reference Data); since ADR-236 also a role holding one of
+ * `switchKeys`; anyone else never. A refused URL gets a clear message.
  */
-export function RequireReferenceDataAccess({ item }: RequireReferenceDataAccessProps) {
-  const { user } = useAuth();
+export function RequireReferenceDataAccess({ item, switchKeys }: RequireReferenceDataAccessProps) {
+  const { user, hasPermission } = useAuth();
   const { keys, isPending } = useReceptionistReferenceData();
 
   if (user?.role === 'superAdmin') return <Outlet />;
+  if (switchKeys?.some((key) => hasPermission(key))) return <Outlet />;
 
   if (user?.role === 'receptionist') {
     if (isPending) {
@@ -39,7 +42,7 @@ export function RequireReferenceDataAccess({ item }: RequireReferenceDataAccessP
     );
   }
 
-  return <Refused message="Only a Super Admin can open this page." hint="Sign in as the hospital's Super Admin to open it." />;
+  return <Refused message="Only a Super Admin, or a role the Super Admin gives this page, can open it." hint="The hospital's Super Admin can switch it on for your role under Roles & Permissions → Settings." />;
 }
 
 function Refused({ message, hint }: { message: string; hint: string }) {

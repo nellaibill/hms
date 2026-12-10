@@ -854,6 +854,102 @@ namespace HMS.Database.Migrations.Identity.Migrations
                             Key = "finance-billing.cancel-approve",
                             Label = "Approve Cancellations",
                             Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("fb78f16a-f1e3-45e6-85a4-f2f68c5edd2c"),
+                            Action = "view-profit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.view-profit",
+                            Label = "See Profit",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("0788c483-51bb-40c8-959b-21a1783338e9"),
+                            Action = "reference-data",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.reference-data",
+                            Label = "Hospital Reference Data",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f65b83d8-1140-4a1d-a2e4-75dbf96aa347"),
+                            Action = "branding",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.branding",
+                            Label = "Theme & Branding",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("aec3480d-e25f-411f-9b25-5ac0f1c91655"),
+                            Action = "reports-visibility",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.reports-visibility",
+                            Label = "Reports Visibility",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("38b8e51d-900d-4ee7-ba9c-aab97e5d1f18"),
+                            Action = "patient-fields",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.patient-fields",
+                            Label = "Patient Registration Fields",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("dbef28d9-dabc-4f47-9a8e-3dc88b1d5bfe"),
+                            Action = "billing-approvals",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.billing-approvals",
+                            Label = "Billing Approvals",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("4f77ae46-1e81-477c-b573-38fe90a8cdf8"),
+                            Action = "backup",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.backup",
+                            Label = "Backup",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f12a1348-dce5-452e-aadf-059e0f82250c"),
+                            Action = "activity-log",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.activity-log",
+                            Label = "Activity Log",
+                            Module = "identity-administration"
                         });
                 });
 

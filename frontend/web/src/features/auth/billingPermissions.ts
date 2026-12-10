@@ -1,4 +1,5 @@
 import type { BillingType } from '@/features/billing/types';
+import { SUPER_ADMIN_SWITCH_KEYS } from './superAdminSwitches';
 import type { AuthUser } from './types';
 
 /**
@@ -49,7 +50,8 @@ function isLegacyAdmin(user: Pick<AuthUser, 'role' | 'roleName'>): boolean {
 
 /**
  * The permission keys the signed-in user holds, as the API reads them (BillingClaims.
- * HasBillingPermission). A Super Admin holds every Billing detail key. A session signed in before
+ * HasBillingPermission). A Super Admin holds every Billing detail key, Approve discounts and every
+ * ADR-236 switch (Settings pages, Activity Log, See profit). A session signed in before
  * ADR-232 (no permissionsVersion — sessions never expire, ADR-131) holds what its old keys
  * allowed: with finance-billing.create every service plus today's Edit Bill and Cancel Bill, and
  * as an Admin any day's edit and cancel.
@@ -58,6 +60,8 @@ export function effectivePermissionKeys(user: Pick<AuthUser, 'role' | 'roleName'
   const keys = new Set(user.permissionKeys);
   if (user.role === 'superAdmin') {
     BILLING_DETAIL_KEYS.forEach((key) => keys.add(key));
+    keys.add(BILLING_PERMISSIONS.approveDiscounts);
+    SUPER_ADMIN_SWITCH_KEYS.forEach((key) => keys.add(key));
   } else if (!user.permissionsVersion) {
     if (keys.has(BILLING_PERMISSIONS.create)) LEGACY_CREATE_KEYS.forEach((key) => keys.add(key));
     if (isLegacyAdmin(user)) {
