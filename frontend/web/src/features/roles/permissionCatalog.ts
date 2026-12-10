@@ -51,7 +51,7 @@ export type PermissionGroup =
   | { kind: 'scopes'; title: string; description?: string; requires?: { key: string; label: string }; scopes: ScopeSwitch[] }
   | { kind: 'modules'; title: string; description?: string; rows: ModuleRow[] };
 
-export type RoleSectionId = 'patients' | 'billing' | 'accounts' | 'clinical' | 'diagnostics' | 'pharmacy' | 'other' | 'settings' | 'menus';
+export type RoleSectionId = 'patients' | 'billing' | 'accounts' | 'clinical' | 'diagnostics' | 'pharmacy' | 'other' | 'hr' | 'settings' | 'menus';
 
 export interface RoleSection {
   id: RoleSectionId;
@@ -272,6 +272,8 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
       },
     ],
   },
+  // ADR-241: the HR hub's cards, kept as hidden menus (its own panel).
+  { id: 'hr', label: 'HR Management', description: 'HR cards this role sees. A group switch turns all its cards on or off.', groups: [] },
   {
     id: 'settings',
     label: 'Settings',
