@@ -30,7 +30,10 @@ public class InvoiceServiceEditTests
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly IPaymentRepository _payments = Substitute.For<IPaymentRepository>();
     private readonly IDiagnosticServiceService _diagnosticServices = Substitute.For<IDiagnosticServiceService>();
+    private readonly IInvoiceDiscountRequestRepository _discountRequests = Substitute.For<IInvoiceDiscountRequestRepository>();
+    private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
     private readonly List<Payment> _recordedPayments = [];
+    private readonly List<InvoiceDiscountRequest> _recordedDiscounts = [];
     private readonly FakeClock _clock = new();
     private readonly InvoiceService _sut;
 
@@ -43,7 +46,7 @@ public class InvoiceServiceEditTests
         _sut = new InvoiceService(
             _repository,
             _payments,
-            Substitute.For<IInvoiceDiscountRequestRepository>(),
+            _discountRequests,
             _revertRequestRepository,
             Substitute.For<IInvoiceNumberGenerator>(),
             _patientService,
@@ -56,7 +59,7 @@ public class InvoiceServiceEditTests
             Substitute.For<IDepartmentService>(),
             Substitute.For<IConsultationTypeService>(),
             _activityLog,
-            Substitute.For<IBillingSettingsService>(),
+            _billingSettings,
             Substitute.For<ILogger<InvoiceService>>(),
             _clock);
 
@@ -64,6 +67,8 @@ public class InvoiceServiceEditTests
         _labOrderService.GetStartedInvoiceLinesAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Guid>());
         _labOrderService.SyncFromInvoiceAsync(Arg.Any<CreateLabOrderFromInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Result.Success());
         _payments.When(p => p.AddAsync(Arg.Any<Payment>(), Arg.Any<CancellationToken>())).Do(call => _recordedPayments.Add(call.Arg<Payment>()));
+        _discountRequests.When(r => r.AddAsync(Arg.Any<InvoiceDiscountRequest>(), Arg.Any<CancellationToken>())).Do(call => _recordedDiscounts.Add(call.Arg<InvoiceDiscountRequest>()));
+        _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
         _repository.GetByPatientIdAsync(default, default).ReturnsForAnyArgs(Array.Empty<Invoice>());
     }
 
@@ -864,5 +869,112 @@ public class InvoiceServiceEditTests
             CancellationToken.None);
 
         result.Value!.Select(p => p.Amount).Should().BeEquivalentTo([300m, -300m]);
+    }
+
+    // ---- ADR-238: a discount given in Edit Bill ----
+
+    private static readonly BillingActor SuperAdmin = new(Guid.NewGuid(), "superadmin", IsSuperAdmin: true);
+
+    /// <summary>The bill as saved, with <paramref name="discount"/> on its first line.</summary>
+    private UpdateInvoiceRequest WithDiscountOnFirstLine(Invoice invoice, decimal discount, PaymentMethod? method = null)
+    {
+        var request = AsSaved(invoice);
+        return request with
+        {
+            Items = [request.Items[0] with { Discount = discount }, .. request.Items.Skip(1)],
+            DiscountType = InvoiceDiscountType.Amount,
+            DiscountValue = discount,
+            DiscountReason = "Staff family",
+            SettlementMethod = method,
+        };
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_ASuperAdminsDiscountIsRefundedAtOnce()
+    {
+        var invoice = GivenBill(paid: true, Consultation(price: 250m));
+
+        var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 50m, PaymentMethod.Upi), SuperAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(200m);
+        result.Value.TotalDiscount.Should().Be(50m);
+        result.Value.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        result.Value.DiscountStatus.Should().Be(InvoiceDiscountRequestStatus.Approved);
+        var line = invoice.Items.Single();
+        line.Total.Should().Be(200m);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.InvoiceLineItemId == line.Id && p.Amount == -50m && p.Method == PaymentMethod.Upi);
+        _recordedDiscounts.Should().ContainSingle().Which.Should().Match<InvoiceDiscountRequest>(r => r.Status == InvoiceDiscountRequestStatus.Approved && r.RefundMethod == PaymentMethod.Upi);
+        await _activityLog.Received(1).LogAsync(Arg.Is<ActivityLogRequest>(r => r.Description.Contains("discount of ₹50.00 given (₹50.00 refunded by Upi)")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_AReceptionistsDiscountWaitsForApprovalWithNoRefundYet()
+    {
+        var invoice = GivenBill(paid: true, Consultation(price: 250m));
+
+        var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 50m), _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(250m, "nothing comes off until it is approved");
+        result.Value.DiscountStatus.Should().Be(InvoiceDiscountRequestStatus.Pending);
+        _recordedPayments.Should().BeEmpty();
+        _recordedDiscounts.Should().ContainSingle().Which.Should().Match<InvoiceDiscountRequest>(r => r.Status == InvoiceDiscountRequestStatus.Pending && r.RefundMethod == PaymentMethod.Cash);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnUnpaidBill_ASuperAdminsDiscountComesOffWhatIsOwed()
+    {
+        var invoice = GivenBill(paid: false, Consultation(price: 500m), Injection(150m));
+
+        var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 100m), SuperAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(550m);
+        result.Value.PaymentStatus.Should().Be(PaymentStatus.Pending);
+        _recordedPayments.Should().BeEmpty();
+        _recordedDiscounts.Should().ContainSingle().Which.RefundMethod.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_DiscountsALabTestAddedInTheSameEdit()
+    {
+        var invoice = GivenBill(paid: false, Consultation(price: 500m));
+        var request = AsSaved(invoice);
+        request = request with
+        {
+            Items = [.. request.Items, NewLabRow(Guid.NewGuid(), 300m) with { Discount = 30m }],
+            DiscountType = InvoiceDiscountType.Amount,
+            DiscountValue = 30m,
+            DiscountReason = "Staff family",
+        };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, SuperAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(770m);
+        invoice.Items.Single(i => i.BillingType == BillingType.Laboratory).Discount.Should().Be(30m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesADiscountWhenDiscountsAreSwitchedOff()
+    {
+        _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default with { DiscountsDisabled = true });
+        var invoice = GivenBill(paid: true, Consultation(price: 250m));
+
+        var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 50m), SuperAdmin, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.DiscountsDisabled);
+        _recordedPayments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RefusesADiscountAboveTheLinesCharge()
+    {
+        var invoice = GivenBill(paid: true, Consultation(price: 250m));
+
+        var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 300m), SuperAdmin, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.DiscountNotEligible);
     }
 }

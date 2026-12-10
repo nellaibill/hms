@@ -29,6 +29,8 @@ internal class InvoiceDiscountRequestConfiguration : IEntityTypeConfiguration<In
         builder.Property(r => r.DecidedByName).HasColumnName("decided_by_name").HasMaxLength(150);
         builder.Property(r => r.DecidedAt).HasColumnName("decided_at");
         builder.Property(r => r.DecisionNotes).HasColumnName("decision_notes").HasMaxLength(500);
+        builder.Property(r => r.RefundMethod).HasColumnName("refund_method").HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.RefundReference).HasColumnName("refund_reference").HasMaxLength(100);
 
         builder.Property(r => r.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(r => r.CreatedBy).HasColumnName("created_by");

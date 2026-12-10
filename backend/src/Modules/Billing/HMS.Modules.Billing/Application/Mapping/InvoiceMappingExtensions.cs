@@ -87,6 +87,7 @@ internal static class InvoiceMappingExtensions
         DecidedByName = request.DecidedByName,
         DecidedAt = request.DecidedAt,
         DecisionNotes = request.DecisionNotes,
+        RefundMethod = request.RefundMethod,
         Lines = request.Lines.Select(l => new InvoiceDiscountRequestLineResponse
         {
             LineItemId = l.LineItemId,

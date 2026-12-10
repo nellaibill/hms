@@ -15,6 +15,8 @@ public class InvoiceDiscountServiceTests
     private readonly IInvoiceRepository _invoiceRepository = Substitute.For<IInvoiceRepository>();
     private readonly IInvoiceDiscountRequestRepository _repository = Substitute.For<IInvoiceDiscountRequestRepository>();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
+    private readonly IPaymentRepository _payments = Substitute.For<IPaymentRepository>();
+    private readonly List<Payment> _recordedPayments = [];
     private readonly InvoiceDiscountService _sut;
 
     private static readonly Guid DrKarthikeyan = Guid.NewGuid();
@@ -26,7 +28,8 @@ public class InvoiceDiscountServiceTests
 
     public InvoiceDiscountServiceTests()
     {
-        _sut = new InvoiceDiscountService(_invoiceRepository, _repository, Substitute.For<IActivityLogService>(), _billingSettings, Substitute.For<IConsultantService>());
+        _sut = new InvoiceDiscountService(_invoiceRepository, _repository, _payments, Substitute.For<IActivityLogService>(), _billingSettings, Substitute.For<IConsultantService>());
+        _payments.When(p => p.AddAsync(Arg.Any<Payment>(), Arg.Any<CancellationToken>())).Do(call => _recordedPayments.Add(call.Arg<Payment>()));
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
         _repository.GetByInvoiceIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns([]);
     }
@@ -545,5 +548,39 @@ public class InvoiceDiscountServiceTests
         var result = await _sut.GetReasonSuggestionsAsync(10, CancellationToken.None);
 
         result.Select(r => (r.Reason, r.TimesUsed)).Should().Equal(("Staff family", 2));
+    }
+
+    [Fact]
+    public async Task ApproveAsync_OnAPaidLineFromEditBill_DiscountsItAndRefundsTheDiscount()
+    {
+        var invoice = GivenInvoice(Spec(BillingType.Laboratory, 300m));
+        var line = invoice.Items.Single();
+        invoice.MarkItemPaid(line.Id, null);
+        var request = InvoiceDiscountRequest.Create(invoice, [(line, 60m)], InvoiceDiscountType.Amount, 60m, "Staff family", "reception1", Guid.NewGuid());
+        request.SetRefund(PaymentMethod.Upi, "UPI-5521");
+        invoice.MarkDiscountPending(null);
+        _repository.GetByApprovalIdAsync(SuperAdminPart(request).Id, Arg.Any<CancellationToken>()).Returns(request);
+
+        var result = await _sut.ApproveAsync(SuperAdminPart(request).Id, new ApproveInvoiceDiscountRequest(), SuperAdmin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.RefundMethod.Should().Be(PaymentMethod.Upi);
+        line.Total.Should().Be(240m);
+        invoice.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        invoice.DiscountStatus.Should().Be(InvoiceDiscountRequestStatus.Approved);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.InvoiceLineItemId == line.Id && p.Amount == -60m && p.Method == PaymentMethod.Upi && p.ReferenceNumber == "UPI-5521");
+    }
+
+    [Fact]
+    public async Task ApproveAsync_StillRefusesAPaidLineOnACounterDiscount()
+    {
+        var invoice = GivenInvoice(Spec(BillingType.Laboratory, 300m));
+        var request = GivenPendingRequest(invoice, 60m);
+        invoice.MarkItemPaid(invoice.Items.Single().Id, null);
+
+        var result = await _sut.ApproveAsync(SuperAdminPart(request).Id, new ApproveInvoiceDiscountRequest(), SuperAdmin, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.DiscountNotEligible);
+        _recordedPayments.Should().BeEmpty();
     }
 }

@@ -103,6 +103,12 @@ export interface UpdateInvoiceRequest {
   settlementMethod?: PaymentMethod | null;
   /** The UPI reference, card slip or transfer number for `settlementMethod`. */
   settlementReference?: string | null;
+  /** ADR-238: a discount given in the edit — each row's `discount`, entered as this type and
+   * value with this reason, as on a new bill. A paid line's discount is refunded by
+   * `settlementMethod` when it is applied. */
+  discountType?: InvoiceDiscountType;
+  discountValue?: number;
+  discountReason?: string | null;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceEditStatusResponse (ADR-193). */
@@ -541,6 +547,9 @@ export interface InvoiceDiscountRequestResponse {
   decidedByName?: string | null;
   decidedAt?: string | null;
   decisionNotes?: string | null;
+  /** ADR-238: set when the discount covers a paid line (given from Edit Bill) — the method that
+   * line's discount is refunded by when it's approved. */
+  refundMethod?: PaymentMethod | null;
   lines: InvoiceDiscountRequestLineResponse[];
   /** One part per approver — consultants' first, the Super Admin's last. */
   approvals: InvoiceDiscountApprovalResponse[];

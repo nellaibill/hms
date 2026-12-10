@@ -397,6 +397,16 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reason");
 
+                    b.Property<string>("RefundMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("refund_method");
+
+                    b.Property<string>("RefundReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("refund_reference");
+
                     b.Property<string>("RequestedByName")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")

@@ -287,6 +287,25 @@ internal class InvoiceLineItem : Entity
         {
             throw new InvalidOperationException("A paid line can't be discounted.");
         }
+
+        SetDiscount(discount, approvedByName, updatedBy);
+    }
+
+    /// <summary>ADR-238: a discount given from Edit Bill on a line that is already paid. The
+    /// caller refunds the discount — a Payment of minus it, dated now — so what was collected for
+    /// the line matches its <see cref="Total"/> again.</summary>
+    public void ApplyRefundedDiscount(decimal discount, string? approvedByName, Guid? updatedBy)
+    {
+        if (PaymentStatus != PaymentStatus.Paid)
+        {
+            throw new InvalidOperationException("Only a paid line's discount is refunded.");
+        }
+
+        SetDiscount(discount, approvedByName, updatedBy);
+    }
+
+    private void SetDiscount(decimal discount, string? approvedByName, Guid? updatedBy)
+    {
         if (discount < 0 || discount > Quantity * UnitPrice)
         {
             throw new ArgumentOutOfRangeException(nameof(discount), "A discount must be between zero and the line's charge.");

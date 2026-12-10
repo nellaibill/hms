@@ -39,6 +39,14 @@ internal class InvoiceDiscountRequest : Entity
     public DateTime? DecidedAt { get; private set; }
     public string? DecisionNotes { get; private set; }
 
+    /// <summary>ADR-238: set when the discount covers a line that is already paid (given from Edit
+    /// Bill) — how that line's discount is refunded, when the discount is applied. Null for a
+    /// discount on unpaid lines only, which comes off what is still owed.</summary>
+    public PaymentMethod? RefundMethod { get; private set; }
+
+    /// <summary>The UPI reference, card slip or transfer number for <see cref="RefundMethod"/>.</summary>
+    public string? RefundReference { get; private set; }
+
     private readonly List<InvoiceDiscountRequestLine> _lines = [];
     public IReadOnlyCollection<InvoiceDiscountRequestLine> Lines => _lines.AsReadOnly();
 
@@ -126,6 +134,13 @@ internal class InvoiceDiscountRequest : Entity
     }
 
     public InvoiceDiscountApproval? FindApproval(Guid approvalId) => _approvals.FirstOrDefault(a => a.Id == approvalId);
+
+    /// <summary>ADR-238: the discount covers a paid line, refunded by <paramref name="method"/>.</summary>
+    public void SetRefund(PaymentMethod method, string? reference)
+    {
+        RefundMethod = method;
+        RefundReference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
+    }
 
     /// <summary>Every (line, discount) pair, for <see cref="Invoice.ApplyDiscount"/>.</summary>
     public IReadOnlyCollection<(Guid LineItemId, decimal Discount)> LineDiscounts()

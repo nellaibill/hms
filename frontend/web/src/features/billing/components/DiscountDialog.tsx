@@ -46,6 +46,9 @@ interface DiscountDialogProps {
   initial?: { type: InvoiceDiscountType; value: number; reason: string; allocations: DiscountAllocation[] };
   /** True for anyone but a Super Admin — the discount then waits for approval. */
   needsApproval: boolean;
+  /** What happens to the bill while the discount waits — Edit Bill's own wording (ADR-238);
+   * by default the bill is saved without payment. */
+  approvalNote?: string;
   confirmLabel: string;
   isSaving?: boolean;
   error?: unknown;
@@ -88,7 +91,7 @@ function sumOfLines(lines: DiscountableLine[], entries: Record<string, DiscountE
  * and the Whole bill row then shows the lines' total. Used both while making a bill
  * (BillingSummaryCard) and on a saved, unpaid bill (RequestDiscountButton).
  */
-export function DiscountDialog({ lines, billTotal, initial, needsApproval, confirmLabel, isSaving, error, onConfirm, onRemove, onCancel }: DiscountDialogProps) {
+export function DiscountDialog({ lines, billTotal, initial, needsApproval, approvalNote, confirmLabel, isSaving, error, onConfirm, onRemove, onCancel }: DiscountDialogProps) {
   const [lineEntries, setLineEntries] = useState<Record<string, DiscountEntry>>(() => {
     const initialById = new Map(initial?.allocations.map((allocation) => [allocation.lineId, allocation.amount]));
     return Object.fromEntries(
@@ -291,7 +294,7 @@ export function DiscountDialog({ lines, billTotal, initial, needsApproval, confi
             {discountedLines.length > 0
               ? `Needs approval from ${describeDiscountApprovers(discountedLines)}.`
               : 'A discount needs approval — from the consultant for their consultation fee, the Super Admin for the rest.'}{' '}
-            The bill is saved without payment and sent for approval; collect payment once every part is approved or rejected.
+            {approvalNote ?? 'The bill is saved without payment and sent for approval; collect payment once every part is approved or rejected.'}
           </p>
         )}
 

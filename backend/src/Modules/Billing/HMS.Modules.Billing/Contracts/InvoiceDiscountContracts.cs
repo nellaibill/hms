@@ -156,6 +156,11 @@ public record InvoiceDiscountRequestResponse
     public string? DecidedByName { get; init; }
     public DateTime? DecidedAt { get; init; }
     public string? DecisionNotes { get; init; }
+
+    /// <summary>ADR-238: set when the discount covers a paid line (given from Edit Bill) — the
+    /// method that line's discount is refunded by when it's approved.</summary>
+    public PaymentMethod? RefundMethod { get; init; }
+
     public IReadOnlyList<InvoiceDiscountRequestLineResponse> Lines { get; init; } = [];
 
     /// <summary>One part per approver; the Super Admin's part (if any) comes last.</summary>

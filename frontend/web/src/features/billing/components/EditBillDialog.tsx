@@ -1,6 +1,6 @@
 import { ApiError, effectiveConsultationFee, NetworkError, type Consultant, type InvoiceEditStatusResponse, type Patient, type UpdateInvoiceLineItemRequest } from '@hms/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Loader2, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, BadgePercent, Loader2, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,12 +17,15 @@ import { hospitalDateOf } from '@/lib/hospitalTime';
 import { useDiagnosticPackagesQuery, useDiagnosticServices } from '@/features/diagnostics';
 import { resolveRecordLabel } from '@/features/masters';
 import { consultantsApi, consultationTypesApi } from '@/services/apiClient';
-import { describeBillingItem, formatCurrency } from '../billingCalculations';
+import { describeBillingItem, discountApproverFor, formatCurrency } from '../billingCalculations';
+import type { DiscountableLine } from '../billingDiscount';
 import { issuedTokensText } from '../billTokens';
 import { useDiagnosticTestServices } from '../hooks/useDiagnosticTestServices';
+import { useBillingApprovalRules } from '../hooks/useBillingSettings';
 import { useInvoiceEditStatusQuery, useUpdateInvoiceMutation } from '../hooks/useInvoiceEdit';
 import { labItemOptions, labItemPrice, parseLabOptionValue, toLabOptionValue } from '../labItemOptions';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type Billing, type BillingItem, type PaymentMethod } from '../types';
+import { DiscountDialog, type DiscountDialogResult } from './DiscountDialog';
 import { PatientPicker } from './PatientPicker';
 import { ScanCompletedDialog } from './ScanCompletedDialog';
 
@@ -67,6 +70,9 @@ const settlesOnPaidBill = (line: EditableLine) => line.billingType === 'Laborato
 
 const lineAmount = (line: EditableLine) => Math.max(line.unitPrice * line.quantity - (line.item?.discount ?? 0), 0);
 
+/** The OP lines a discount can go on (ADR-238), as the server's InvoiceDiscountRules. */
+const DISCOUNTABLE_TYPES: ReadonlySet<EditableLine['billingType']> = new Set(['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File']);
+
 function describeSaveError(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof NetworkError) return 'Could not reach the server — the bill was NOT changed. Check your connection and try again.';
@@ -82,7 +88,7 @@ function visitLabel(visit: { createdAt: string; visitType: string; visitNumber?:
 /** The line as the server should save it: as billed, with the consultant, department,
  * quantity and (on a lab line) test the dialog now has; a lab test added in the edit has no id.
  * An "Others" line's running cost is its stored cost less the doctor's part (ADR-162). */
-function toRequestLine(line: EditableLine): UpdateInvoiceLineItemRequest {
+function toRequestLine(line: EditableLine, discount: number): UpdateInvoiceLineItemRequest {
   const { item } = line;
   return {
     id: item?.id ?? null,
@@ -100,7 +106,7 @@ function toRequestLine(line: EditableLine): UpdateInvoiceLineItemRequest {
     runningCost: item?.customServiceName ? Math.max((item.unitCost ?? 0) - (item.unitDoctorShare ?? 0), 0) : null,
     quantity: line.quantity,
     unitPrice: line.unitPrice,
-    discount: 0,
+    discount,
   };
 }
 
@@ -164,6 +170,10 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const [addedCount, setAddedCount] = useState(0);
   const [settlementMethod, setSettlementMethod] = useState<PaymentMethod>('Cash');
   const [settlementReference, setSettlementReference] = useState('');
+  // ADR-238: a discount given in the edit, each line's share keyed by the line's key.
+  const { discountsDisabled, discountAppliesAtOnce } = useBillingApprovalRules();
+  const [discount, setDiscount] = useState<DiscountDialogResult | null>(null);
+  const [discountOpen, setDiscountOpen] = useState(false);
 
   const [lines, setLines] = useState<EditableLine[]>(() =>
     billing.items.map((item) => ({
@@ -203,10 +213,32 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const noVisitValue = patient.id;
 
   const keptLines = lines.filter((line) => !line.removed);
-  const netAmount = keptLines.reduce((sum, line) => sum + lineAmount(line), 0);
+  /** The line's discount from the discount dialog — none once the line is removed, and never more
+   * than its charge if the line changed since. */
+  const discountOf = (line: EditableLine) => {
+    const allocation = line.removed ? undefined : discount?.allocations.find((candidate) => candidate.lineId === line.key);
+    return allocation ? Math.min(allocation.amount, line.unitPrice * line.quantity) : 0;
+  };
+  const discountTotal = keptLines.reduce((sum, line) => sum + discountOf(line), 0);
+  // A line that is paid once saved: a paid line, or on a paid bill a lab test or file added or changed.
+  const paidOnSave = (line: EditableLine) => amountsLocked && (line.item === null || testChanged(line) || line.item.paymentStatus === 'Paid');
+  // A paid line's discount is refunded — now when it applies at once, else once it's approved.
+  const refundDiscount = keptLines.filter(paidOnSave).reduce((sum, line) => sum + discountOf(line), 0);
+  const pendingRefund = discountAppliesAtOnce ? 0 : refundDiscount;
+  const netAmount = keptLines.reduce((sum, line) => sum + lineAmount(line) - (discountAppliesAtOnce ? discountOf(line) : 0), 0);
+  const discountableLines: DiscountableLine[] = keptLines
+    .filter((line) => DISCOUNTABLE_TYPES.has(line.billingType) && line.unitPrice * line.quantity > 0 && (line.item !== null || line.serviceId || line.packageId))
+    .map((line) => ({
+      id: line.key,
+      label: lineLabel(line),
+      amount: line.unitPrice * line.quantity,
+      approver: discountApproverFor({ billingType: line.billingType, consultantId: line.consultantId }),
+    }));
+  const canDiscount = !discountsDisabled && discountableLines.length > 0;
   const patientChanged = patient.id !== billing.patientId;
   const testsChanged = lines.some((line) => line.item === null || testChanged(line) || (line.removed && settlesOnPaidBill(line)));
   const changed =
+    discountTotal > 0 ||
     patientChanged ||
     visitId !== billing.visitId ||
     testsChanged ||
@@ -222,9 +254,24 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const missingTest = keptLines.some((line) => line.billingType === 'Laboratory' && !line.serviceId && !line.packageId);
   const missingFile = keptLines.some((line) => line.billingType === 'File' && line.item === null && !line.serviceId);
   const badQuantity = keptLines.some((line) => !Number.isInteger(line.quantity) || line.quantity < 1);
-  // ADR-224/229: a paid bill whose lab tests or files change settles the difference now.
-  const settles = amountsLocked && testsChanged;
+  // ADR-224/229: a paid bill whose lab tests or files change settles the difference now, and a
+  // paid line's discount is refunded (ADR-238).
+  const settles = amountsLocked && (testsChanged || refundDiscount > 0);
   const difference = netAmount - billing.netAmount;
+
+  /** "Laboratory — HbA1C" — the line as the discount dialog lists it. */
+  function lineLabel(line: EditableLine): string {
+    if (line.billingType === 'Laboratory' && (line.serviceId || line.packageId)) {
+      const value = line.serviceId ? toLabOptionValue('service', line.serviceId) : toLabOptionValue('package', line.packageId!);
+      const option = labOptions.find((candidate) => candidate.value === value);
+      if (option) return `Laboratory — ${option.label.split(' — ')[0]}`;
+    }
+    if (line.billingType === 'File' && line.item === null && line.serviceId) {
+      const file = fileServices.find((service) => service.id === line.serviceId);
+      if (file) return `File — ${file.name}`;
+    }
+    return line.item ? `${line.billingType} — ${describeBillingItem(line.item).serviceLabel}` : line.billingType;
+  }
 
   function updateLine(key: string, patch: Partial<EditableLine>) {
     setLines((previous) => previous.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -329,8 +376,11 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
           visitId,
           patientName: patient.name,
           patientUhid: patient.uhid,
-          items: keptLines.map(toRequestLine),
+          items: keptLines.map((line) => toRequestLine(line, discountOf(line))),
           ...(settles ? { settlementMethod, settlementReference: settlementMethod === 'Cash' ? null : settlementReference.trim() || null } : {}),
+          ...(discount && discountTotal > 0
+            ? { discountType: discount.type, discountValue: discount.type === 'Amount' ? discountTotal : discount.value, discountReason: discount.reason }
+            : {}),
         },
       },
       { onSuccess: onSaved },
@@ -530,7 +580,14 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                             <span>{line.quantity}</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right align-middle font-medium">{formatCurrency(lineAmount(line))}</td>
+                        <td className="px-3 py-2 text-right align-middle font-medium">
+                          {formatCurrency(lineAmount(line) - (discountAppliesAtOnce ? discountOf(line) : 0))}
+                          {discountOf(line) > 0 && (
+                            <div className="text-xs font-normal text-muted-foreground">
+                              {discountAppliesAtOnce ? `−${formatCurrency(discountOf(line))} discount` : `${formatCurrency(discountOf(line))} discount for approval`}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right align-middle">
                           {canRemove &&
                             (item === null ? (
@@ -572,17 +629,34 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
               </table>
             </div>
 
-            {labTestsEditable && (
+            {(labTestsEditable || canDiscount) && (
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={addLabTest}>
-                  <Plus className="h-4 w-4" />
-                  Add lab test
-                </Button>
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={addFile}>
-                  <Plus className="h-4 w-4" />
-                  Add file
-                </Button>
+                {labTestsEditable && (
+                  <>
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={addLabTest}>
+                      <Plus className="h-4 w-4" />
+                      Add lab test
+                    </Button>
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={addFile}>
+                      <Plus className="h-4 w-4" />
+                      Add file
+                    </Button>
+                  </>
+                )}
+                {canDiscount && (
+                  <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDiscountOpen(true)}>
+                    <BadgePercent className="h-4 w-4" />
+                    {discountTotal > 0 ? `Discount ${formatCurrency(discountTotal)}` : 'Add discount'}
+                  </Button>
+                )}
               </div>
+            )}
+
+            {discountTotal > 0 && !discountAppliesAtOnce && (
+              <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">
+                The {formatCurrency(discountTotal)} discount is sent for approval when you save
+                {pendingRefund > 0 ? ` — ${formatCurrency(pendingRefund)} is refunded by the method below once it's approved.` : '.'}
+              </p>
             )}
 
             {settles && (
@@ -600,7 +674,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                       ? `Refund ${formatCurrency(-difference)} to the patient`
                       : 'Nothing to collect or refund — the new total is the same.'}
                 </p>
-                {difference !== 0 && (
+                {(difference !== 0 || pendingRefund > 0) && (
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="edit-bill-settlement-method">{difference > 0 ? 'Paid by' : 'Refunded by'}</Label>
@@ -645,6 +719,34 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
               </p>
             )}
           </div>
+        )}
+
+        {discountOpen && (
+          <DiscountDialog
+            lines={discountableLines}
+            billTotal={keptLines.reduce((sum, line) => sum + lineAmount(line), 0)}
+            initial={discount ?? undefined}
+            needsApproval={!discountAppliesAtOnce}
+            approvalNote={
+              amountsLocked
+                ? 'It is sent for approval when you save the bill; a paid line\'s discount is refunded once it is approved.'
+                : 'It is sent for approval when you save the bill; collect payment once every part is approved or rejected.'
+            }
+            confirmLabel={discountAppliesAtOnce ? 'Apply discount' : 'Add discount'}
+            onConfirm={(result) => {
+              setDiscount(result);
+              setDiscountOpen(false);
+            }}
+            onRemove={
+              discount
+                ? () => {
+                    setDiscount(null);
+                    setDiscountOpen(false);
+                  }
+                : undefined
+            }
+            onCancel={() => setDiscountOpen(false)}
+          />
         )}
 
         {!pickingPatient && (
