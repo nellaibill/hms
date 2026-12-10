@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { primeDiagnosticPackageCache, useDiagnosticPackagesQuery, useDiagnosticServices, type BillingServiceOption } from '@/features/diagnostics';
 import { Field } from '@/features/patients/components/FormSection';
 import { isLaboratoryEntryActive } from '../billingActivity';
@@ -219,6 +218,7 @@ function LaboratoryBillingRow({
   }, [itemId]);
 
   const rowErrors = errors.laboratory?.[index];
+  const consultantOptions = consultants.map((c) => ({ value: c.id, label: c.name }));
   const amount = Math.max(quantity * charge - discount, 0);
 
   return (
@@ -267,25 +267,19 @@ function LaboratoryBillingRow({
             name={`${basePath}.consultantId`}
             control={control}
             render={({ field }) => (
-              <Select
-                value={(entry ? entry.consultantId : field.value) || undefined}
+              <SearchableSelect
+                id={`${basePath}-consultant`}
+                ariaLabel="Consultant"
+                value={(entry ? entry.consultantId : field.value) ?? ''}
                 onValueChange={(value) => {
                   if (entry) entry.onConsultantChange(value);
                   else field.onChange(value);
                   onConsultantSelected?.(value);
                 }}
-              >
-                <SelectTrigger id={`${basePath}-consultant`} aria-label="Consultant">
-                  <SelectValue placeholder="Select consultant" />
-                </SelectTrigger>
-                <SelectContent>
-                  {consultants.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={consultantOptions}
+                placeholder="Select consultant"
+                searchPlaceholder="Search consultants…"
+              />
             )}
           />
           {onApplyConsultantToAll && (

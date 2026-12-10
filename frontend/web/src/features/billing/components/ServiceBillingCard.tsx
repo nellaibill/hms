@@ -228,6 +228,7 @@ function ServiceBillingRow({
 
   const serviceOptions = [...services.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.price)}`, keywords: s.name })), othersServiceOption];
   const rowErrors = errors[category]?.[index];
+  const consultantOptions = consultants.map((c) => ({ value: c.id, label: c.name }));
 
   return (
     <div className={showRemove || !isLast ? 'flex flex-col gap-4 border-b border-dashed border-border pb-4' : 'flex flex-col gap-4'}>
@@ -265,24 +266,18 @@ function ServiceBillingRow({
             name={`${basePath}.consultantId`}
             control={control}
             render={({ field }) => (
-              <Select
-                value={field.value || undefined}
+              <SearchableSelect
+                id={`${basePath}-consultant`}
+                ariaLabel="Consultant"
+                value={field.value ?? ''}
                 onValueChange={(value) => {
                   field.onChange(value);
                   onConsultantSelected?.(value);
                 }}
-              >
-                <SelectTrigger id={`${basePath}-consultant`} aria-label="Consultant">
-                  <SelectValue placeholder="Select consultant" />
-                </SelectTrigger>
-                <SelectContent>
-                  {consultants.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={consultantOptions}
+                placeholder="Select consultant"
+                searchPlaceholder="Search consultants…"
+              />
             )}
           />
         </Field>
