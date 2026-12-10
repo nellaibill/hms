@@ -1,6 +1,7 @@
 import { Scan } from 'lucide-react';
 import { useDiagnosticServices } from '@/features/diagnostics';
 import { useAllActiveConsultants } from '../hooks/useAllActiveConsultants';
+import { useRadiologyConsultantsFirst } from '../hooks/useRadiologyConsultantsFirst';
 import { ServiceBillingCard } from './ServiceBillingCard';
 
 interface RadiologyBillingCardProps {
@@ -15,10 +16,12 @@ interface RadiologyBillingCardProps {
  * DiagnosticService catalog (useDiagnosticServices) — UI/schema completely unchanged, since
  * useDiagnosticServices maps to the same {id, name, price} shape useDiagnosticTestServices
  * already returned. Laboratory forked off entirely (see LaboratoryBillingCard.tsx); Procedure
- * stays on useDiagnosticTestServices, untouched. */
+ * stays on useDiagnosticTestServices, untouched. The Consultant box lists the radiology doctors
+ * first (ADR-239). */
 export function RadiologyBillingCard(props: RadiologyBillingCardProps) {
   const { services, isLoading } = useDiagnosticServices('Radiology');
-  const { consultants } = useAllActiveConsultants();
+  const { consultants: allConsultants } = useAllActiveConsultants();
+  const consultants = useRadiologyConsultantsFirst(allConsultants);
 
   return (
     <ServiceBillingCard

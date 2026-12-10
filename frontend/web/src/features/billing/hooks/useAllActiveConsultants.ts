@@ -20,7 +20,7 @@ export function useAllActiveConsultants(): { consultants: ServiceConsultant[]; i
   });
 
   const consultants = useMemo<ServiceConsultant[]>(
-    () => (data?.items ?? []).map((consultant) => ({ id: consultant.id, name: consultant.name })),
+    () => (data?.items ?? []).map((consultant) => ({ id: consultant.id, name: consultant.name, departmentId: consultant.departmentId })),
     [data],
   );
 
