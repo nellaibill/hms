@@ -26,9 +26,12 @@ export type OpdVisitPaymentStatusDisplay = OpdVisitPaymentStatus | 'OnHold' | 'C
  * OpdQueryService calling into Billing — would be a circular project reference. One request
  * per unique patientId on the current page is the same accepted N+1-at-OPD-page-volumes
  * tradeoff OpdQueryService's own Department/Consultant lookups already make.
+ *
+ * `enabled` is false for a viewer without finance-billing.view (ADR-235): nothing is asked for
+ * and every visit reads 'Unavailable', exactly what the refused lookups used to give.
  */
-export function useVisitPaymentStatusesQuery(patientIds: string[]) {
-  const uniquePatientIds = Array.from(new Set(patientIds));
+export function useVisitPaymentStatusesQuery(patientIds: string[], enabled = true) {
+  const uniquePatientIds = enabled ? Array.from(new Set(patientIds)) : [];
 
   const results = useQueries({
     queries: uniquePatientIds.map((patientId) => ({
@@ -49,6 +52,7 @@ export function useVisitPaymentStatusesQuery(patientIds: string[]) {
   }
 
   function getStatus(patientId: string, visitId: string): OpdVisitPaymentStatusDisplay {
+    if (!enabled) return 'Unavailable';
     const result = getResult(patientId);
     // Until this patient's invoices have actually arrived (or if the lookup failed), the real
     // status is unknown — reporting 'NotBilled' here made already-paid visits briefly (or, on a

@@ -28,7 +28,7 @@ public class UnitsOfMeasureController : ControllerBase
 
     /// <summary>Creates a new unit of measure.</summary>
     [Authorize]
-    [RequirePermission("identity-administration.create")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateUnitOfMeasureRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class UnitsOfMeasureController : ControllerBase
 
     /// <summary>Updates a unit of measure.</summary>
     [Authorize]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUnitOfMeasureRequest request, CancellationToken cancellationToken)
     {

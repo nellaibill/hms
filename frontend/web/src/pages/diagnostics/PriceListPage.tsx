@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 import {
   LOW_PROFIT_PERCENT,
   useAllDiagnosticServicesQuery,
@@ -134,8 +135,11 @@ const ALL_SECTIONS = '__all__';
 export default function PriceListPage() {
   const { hasPermission } = useAuth();
   const canViewProfit = useCanViewProfit();
-  const canSeeConsultations = hasPermission('identity-administration.view');
-  const canEditMasters = canViewProfit && hasPermission('identity-administration.edit');
+  // ADR-236: the Hospital Reference Data switch works the reference data the way
+  // identity-administration's view/create/edit do (the Masters API takes either).
+  const referenceData = hasPermission(SETTINGS_SWITCHES.referenceData);
+  const canSeeConsultations = hasPermission('identity-administration.view') || referenceData;
+  const canEditMasters = canViewProfit && (hasPermission('identity-administration.edit') || referenceData);
 
   const labQuery = useAllDiagnosticServicesQuery('Laboratory');
   const radiologyQuery = useAllDiagnosticServicesQuery('Radiology');
@@ -182,7 +186,8 @@ export default function PriceListPage() {
   const visibleRows = filterRows(tabRows, { search, section, quick });
   const sections = sectionsOf(tabRows);
   const isLoading = labQuery.isPending || radiologyQuery.isPending || !packages || testsQuery.isPending;
-  const addAction = canViewProfit && activeTab.add && hasPermission(activeTab.add.permission) ? activeTab.add : undefined;
+  const canAdd = (permission: string) => hasPermission(permission) || (permission.startsWith('identity-administration.') && referenceData);
+  const addAction = canViewProfit && activeTab.add && canAdd(activeTab.add.permission) ? activeTab.add : undefined;
   const rule = canViewProfit ? activeTab.rule : activeTab.plainRule;
   const editingConsultant = editingConsultantId ? consultantsQuery.data?.find((record) => record.id === editingConsultantId) : undefined;
 

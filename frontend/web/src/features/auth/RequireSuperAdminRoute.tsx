@@ -3,10 +3,10 @@ import { Outlet } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 
 /**
- * Route gate for pages only the hospital's Super Admin may open: Settings and everything under
- * it, and the Activity Log (ADR-150), and the Price List, which shows profit (ADR-157). Checks the sign-in itself (role 'superAdmin'),
- * not a permission, so a doctor or receptionist role that was given Settings permissions for
- * another reason still can't reach them. The same Access Denied message as
+ * Route gate for pages only the hospital's Super Admin may open: Roles & Permissions and Users
+ * (ADR-236 — the other Settings pages, the Activity Log and profit have their own Roles page
+ * switches now). Checks the sign-in itself (role 'superAdmin'), not a permission, so a role that
+ * was given identity-administration permissions for another reason still can't reach them. The same Access Denied message as
  * RequirePermissionRoute, so a direct URL visit is clearly refused rather than looking broken.
  */
 export function RequireSuperAdminRoute() {

@@ -51,12 +51,10 @@ public class TenantBackupsController : ControllerBase
 
     /// <summary>The current tenant's own latest backup, if any.</summary>
     /// <response code="200">The backup's metadata (possibly unavailable).</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine")]
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         var latest = await _storage.GetLatestAsync(CurrentTenantKey(), cancellationToken);
         return Ok(new ApiResponse<BackupSummaryResponse>
         {
@@ -75,12 +73,10 @@ public class TenantBackupsController : ControllerBase
     /// <summary>Streams the current tenant's own latest backup.</summary>
     /// <response code="200">The backup file.</response>
     /// <response code="404">No backup is available yet for this hospital.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine/download")]
     public async Task<IActionResult> DownloadMine(CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         var latest = await _storage.GetLatestAsync(CurrentTenantKey(), cancellationToken);
         if (latest is null)
         {
@@ -98,12 +94,10 @@ public class TenantBackupsController : ControllerBase
 
     /// <summary>Every backup the server still keeps for the current tenant, newest first.</summary>
     /// <response code="200">The kept backups and how many days they are kept for.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine/history")]
     public async Task<IActionResult> GetMyHistory(CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         var backups = await _storage.ListAsync(CurrentTenantKey(), cancellationToken);
         return Ok(new ApiResponse<TenantBackupHistoryResponse>
         {
@@ -120,12 +114,10 @@ public class TenantBackupsController : ControllerBase
     /// <response code="200">The new backup.</response>
     /// <response code="409">A backup of this hospital is already being taken.</response>
     /// <response code="500">pg_dump failed; nothing was kept.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpPost("mine")]
     public async Task<IActionResult> BackUpNow()
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("TenantBackupsController reached without a resolved tenant connection.");
 
@@ -152,12 +144,10 @@ public class TenantBackupsController : ControllerBase
     /// <see cref="GetMyHistory"/>.</summary>
     /// <response code="200">The backup file.</response>
     /// <response code="404">No kept backup of this hospital has that id.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine/history/{backupId}/download")]
     public async Task<IActionResult> DownloadMyBackup(string backupId, CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         // Looked up among this tenant's own listed backups — the id never becomes part of a path.
         var backups = await _storage.ListAsync(CurrentTenantKey(), cancellationToken);
         var backup = backups.FirstOrDefault(candidate => string.Equals(candidate.Id, backupId, StringComparison.Ordinal));
@@ -190,12 +180,10 @@ public class TenantBackupsController : ControllerBase
 
     /// <summary>What the current tenant's documents &amp; images zip would contain right now.</summary>
     /// <response code="200">File counts and sizes, per upload kind and in total.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine/files")]
     public async Task<IActionResult> GetMyFiles(CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         var summary = await _filesArchive.GetSummaryAsync(CurrentTenantId(), cancellationToken);
         return Ok(new ApiResponse<TenantFilesSummaryResponse>
         {
@@ -219,12 +207,10 @@ public class TenantBackupsController : ControllerBase
     /// <summary>Zips and streams every document and image the current tenant has uploaded.</summary>
     /// <response code="200">The zip file.</response>
     /// <response code="404">This hospital has no uploaded files yet.</response>
-    [RequirePermission("identity-administration.view")]
+    [RequireSuperAdminOrPermission("identity-administration.backup")]
     [HttpGet("mine/files/download")]
     public async Task<IActionResult> DownloadMyFiles(CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin()) return SuperAdminOnly();
-
         // Built into a temp file first rather than straight into the response: the response
         // then gets a real Content-Length, and a failure part-way through is still a clean
         // error instead of a 200 with a truncated zip. DeleteOnClose removes the temp file as
@@ -269,17 +255,4 @@ public class TenantBackupsController : ControllerBase
 
     private Guid CurrentTenantId()
         => _tenantContext.TenantId ?? throw new InvalidOperationException("TenantBackupsController reached without a resolved tenant.");
-
-    /// <summary>A Super Admin's sign-in: the login type the login page allows only for the Super
-    /// Admin role (HMS.Modules.Identity's LoginTypes), the claim Billing and OPD read too.</summary>
-    private bool IsSuperAdmin()
-        => string.Equals(User.FindFirst("LoginType")?.Value, "superAdmin", StringComparison.OrdinalIgnoreCase);
-
-    private ObjectResult SuperAdminOnly() => StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse
-    {
-        ErrorCode = "BACKUPS.SUPER_ADMIN_ONLY",
-        Message = "Only a Super Admin can see or download this hospital's backups and files.",
-        CorrelationId = HttpContext.GetCorrelationId(),
-        Timestamp = DateTime.UtcNow,
-    });
 }

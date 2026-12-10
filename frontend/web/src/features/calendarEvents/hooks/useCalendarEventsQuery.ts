@@ -15,15 +15,19 @@ const EVENTS_PAGE_SIZE = 100;
 /** Fetches the full event list plus the department directory needed to resolve each
  * event's DepartmentId to a display name, and combines them into the CalendarEvent shape
  * every component in this feature already renders. */
-export function useCalendarEventsQuery() {
+/** `enabled` is false where events can't be read (ADR-235: the dashboard's calendar card when
+ * the hospital's Calendar feature is off or the role lacks engagement.view), so nothing is asked for. */
+export function useCalendarEventsQuery(enabled = true) {
   const departmentsQuery = useQuery({
     queryKey: ['departments', 'select-list'],
     queryFn: () => departmentsApi.getDepartments({ pageSize: 100, isActive: true }),
+    enabled,
   });
 
   const eventsQuery = useQuery({
     queryKey: calendarEventsQueryKey,
     queryFn: () => eventsApi.getEvents({ pageSize: EVENTS_PAGE_SIZE, sort: 'startDate' }),
+    enabled,
   });
 
   const departmentNameById = new Map((departmentsQuery.data?.items ?? []).map((department) => [department.id, department.name]));
@@ -34,7 +38,7 @@ export function useCalendarEventsQuery() {
 
   return {
     data,
-    isPending: eventsQuery.isPending || departmentsQuery.isPending,
+    isPending: enabled && (eventsQuery.isPending || departmentsQuery.isPending),
     isFetching: eventsQuery.isFetching || departmentsQuery.isFetching,
     refetch: () => {
       void eventsQuery.refetch();

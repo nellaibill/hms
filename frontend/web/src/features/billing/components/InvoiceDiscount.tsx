@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { describeBillingItem, formatCurrency, toDiscountableLines } from '../billingCalculations';
 import { describeDiscountEntry, type DiscountableLine } from '../billingDiscount';
@@ -160,12 +161,13 @@ function describeDiscountApprover(approval: InvoiceDiscountApprovalResponse): st
   return approval.approverType === 'Consultant' && approval.consultantId ? resolveRecordLabel('consultant', approval.consultantId) : 'Super Admin';
 }
 
-/** A Super Admin may decide any waiting part; a consultant's login only the part for their own fees. */
+/** A Super Admin, or a role allowed to approve discounts (ADR-236), may decide any waiting part; a
+ * consultant's login only the part for their own fees. */
 function useCanDecide() {
-  const { user, scopedConsultantId } = useAuth();
+  const { hasPermission, scopedConsultantId } = useAuth();
   return (approval: InvoiceDiscountApprovalResponse) =>
     approval.status === 'Pending' &&
-    (user?.role === 'superAdmin' || (approval.approverType === 'Consultant' && Boolean(scopedConsultantId) && approval.consultantId === scopedConsultantId));
+    (hasPermission(BILLING_PERMISSIONS.approveDiscounts) || (approval.approverType === 'Consultant' && Boolean(scopedConsultantId) && approval.consultantId === scopedConsultantId));
 }
 
 interface DiscountDecisionDialogProps {

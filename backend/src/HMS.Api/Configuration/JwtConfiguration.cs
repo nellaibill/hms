@@ -145,6 +145,7 @@ public static class JwtConfiguration
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         // [RequireAnyPermission("a", "b")] — the any-of form (ADR-130).
         services.AddSingleton<IAuthorizationHandler, AnyPermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, SuperAdminOrPermissionAuthorizationHandler>();
 
         // Tenant Feature/Module Management: backs [RequireFeature("...")] — apply it
         // alongside a bare [Authorize] on any hospital action belonging to an optional

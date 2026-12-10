@@ -61,6 +61,12 @@ public class InvoicesController : ControllerBase
         var validation = await _createValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
+        // ADR-232: Roles → Billing says which services this role may bill.
+        if (BillingPermissions.FirstNotAllowed(User, request.Items.Select(i => i.BillingType)) is { } notAllowed)
+        {
+            return NotPermitted($"Your role can't bill {BillingPermissions.Describe(notAllowed)}. Ask a Super Admin to turn it on in Roles → Billing.");
+        }
+
         var result = await _service.CreateAsync(request, User.GetBillingActor(), cancellationToken);
         return !result.IsSuccess
             ? MapFailure(result.ErrorCode!, result.Error!)
@@ -303,6 +309,18 @@ public class InvoicesController : ControllerBase
         var validation = await _updateValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
+        // ADR-232: Edit Bill is its own switch on the Roles page, and a line added in the edit
+        // needs its service's switch, like a new bill.
+        if (!User.CanEditBills())
+        {
+            return NotPermitted(CannotEditMessage);
+        }
+
+        if (BillingPermissions.FirstNotAllowed(User, request.Items.Where(i => i.Id is null).Select(i => i.BillingType)) is { } notAllowed)
+        {
+            return NotPermitted($"Your role can't bill {BillingPermissions.Describe(notAllowed)}. Ask a Super Admin to turn it on in Roles → Billing.");
+        }
+
         var result = await _service.UpdateAsync(id, request, User.GetBillingActor(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
@@ -316,9 +334,25 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetEditStatus(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _service.GetEditStatusAsync(id, User.IsAdminOrSuperAdmin(), cancellationToken);
-        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+        var result = await _service.GetEditStatusAsync(id, User.CanEditBillsAnyDay(), cancellationToken);
+        if (!result.IsSuccess) return MapFailure(result.ErrorCode!, result.Error!);
+
+        // ADR-232: without Edit Bill the button stays hidden, as for any other reason it can't be edited.
+        return Ok(Envelope(User.CanEditBills()
+            ? result.Value
+            : result.Value! with { CanEdit = false, Reason = CannotEditMessage, LockedByCompletedScan = false, LabStartedLineIds = [] }));
     }
+
+    private const string CannotEditMessage = "Your role can't edit bills. Ask a Super Admin to turn on Edit Bill in Roles → Billing.";
+
+    /// <summary>ADR-232: a 403 for a Billing action the caller's role isn't allowed (Roles → Billing).</summary>
+    private ObjectResult NotPermitted(string message) => StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse
+    {
+        ErrorCode = BillingErrorCodes.NotPermitted,
+        Message = message,
+        CorrelationId = HttpContext.GetCorrelationId(),
+        Timestamp = DateTime.UtcNow,
+    });
 
     /// <summary>Cancels an invoice that hasn't had any payment recorded against it — see
     /// Domain/Invoice.cs's Void for why a paid invoice is rejected instead. Requires the

@@ -11,6 +11,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
 import { hospitalDateOf } from '@/lib/hospitalTime';
 import { useDiagnosticPackagesQuery, useDiagnosticServices } from '@/features/diagnostics';
@@ -669,7 +670,9 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdited?: (updated: Billing) => void }) {
   const { hasPermission } = useAuth();
   const { toast } = useToast();
-  const allowed = hasPermission('finance-billing.create') && !billing.isVoided;
+  // ADR-232: Edit Bill is its own switch on the Roles page (today's or any day's bills).
+  const allowed =
+    hasPermission('finance-billing.create') && (hasPermission(BILLING_PERMISSIONS.edit) || hasPermission(BILLING_PERMISSIONS.editAnyDay)) && !billing.isVoided;
   const { data: status } = useInvoiceEditStatusQuery(billing.id, allowed);
   const [isOpen, setIsOpen] = useState(false);
   const [scanNoticeOpen, setScanNoticeOpen] = useState(false);

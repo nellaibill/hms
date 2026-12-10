@@ -37,6 +37,116 @@ _To be documented._
 
 ## Decisions
 
+### ADR-236: Super-Admin-only pages and profit become Roles page switches; Roles & Users stay the Super Admin's
+**Date:** 2026-12-10
+**Status:** Accepted (changes ADR-150, ADR-157 and ADR-148's Backup rule, and the ADR-109 discount rule)
+
+**Context**
+Profit (ADR-157), the Settings pages and the Activity Log (ADR-150) and Backup (ADR-148) opened only for the Super Admin's sign-in, so the Roles page showed profit tabs as "Super Admin only" with no way to give them to the Admin. The user wants the Super Admin to be able to give any of these to a role. The one thing no other role may do is create or change roles and their permissions.
+
+**Decision**
+1. Eight new permission keys, off for every role until a Super Admin switches one on:
+   - `finance-billing.view-profit` (See profit)
+   - `identity-administration.reference-data` (Hospital Reference Data)
+   - `identity-administration.branding` (Theme & Branding)
+   - `identity-administration.reports-visibility` (Reports Visibility)
+   - `identity-administration.patient-fields` (Patient Registration Fields)
+   - `identity-administration.billing-approvals` (Billing Approvals)
+   - `identity-administration.backup` (Backup)
+   - `identity-administration.activity-log` (Activity Log)
+2. Each check also lets the Super Admin's sign-in through. Sessions never expire (ADR-131), so a Super Admin session from before this change does not hold the new keys. On the server this is the new `[RequireSuperAdminOrPermission]` on the Activity Log and Backup endpoints, or `edit`/`create`/`delete` OR the switch key on the settings and reference data saves. On screen it is the Super Admin's effective keys.
+3. One See profit switch covers every profit place: the profit Accounts tabs, the dashboard's Today's Profit, and profit and margin on the Price List and pricing screens. Each profit tab also keeps its own show/hide switch, and the Roles page warns when a tab is on but the role lacks See profit.
+4. The Roles page has a new Settings section with the seven Settings and Activity Log switches, and See profit at the top of Accounts and Reports. A role with any Settings switch sees Settings in the sidebar, with only the cards for its switches. The "Receptionist can see" switches on Hospital Reference Data stay the Super Admin's.
+5. Roles & Permissions and Users stay the Super Admin's sign-in alone. Their saves (5 on roles, 7 on users) now also require the Super Admin policy on the server, so `identity-administration.*` no longer lets another role change roles or users. Reading them still follows `identity-administration.view`. The Other Modules row "Roles, Users and Settings" is now "Administration", as it no longer reaches those pages.
+6. Approve discounts (`finance-billing.discount-approve`, which the Roles page listed as "Issue IP No without an advance") now also lets a role decide bill discounts the way the Super Admin does. It approves or rejects the hospital's part, and its own discounts apply at once. The same key still issues an IP No without an advance.
+7. The Activity Log's User filter takes names from the staff directory (active staff only) when the role cannot open Users.
+
+**Consequences**
+- API, web and an Identity migration (`AddSuperAdminSwitchPermissions`, adds the 8 keys only). Run Identity Migrate on deploy. The Super Admin role gets the keys from its usual permission sync. No other role gets any of them, and nothing changes for any role until the Super Admin switches it on.
+- The Super Admin should sign in again to see the new switches ticked on the Roles page. Their pages work either way.
+- Employee and Consultant login creation (ADR-108) still needs `identity-administration.create`, which only the Super Admin holds today.
+- Giving Backup lets a role download every patient's record; the Roles page says so.
+- Checked locally on a copy of the LHS data: 102 API and screen checks for Admin with each switch off and on, a Super Admin session without the new keys, the Receptionist, and the Roles page.
+
+### ADR-235: Fixes from the 10 Dec permission check of Admin, Receptionist, Lab Technician and OP Staff
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Before production the user asked for every permission to be switched on and off for Admin, Receptionist, Lab Technician and OP Staff and checked, both at the API and on screen. No switch let a role do more than it should, but eight things did not work as the Roles page suggested. Since ADR-213 the Admin and OP Staff roles sign in as "staff", which two older login-type lists did not know.
+
+**Decision**
+1. Patient documents: the document rules (DocumentAccessPolicy) give the "staff" sign-in Patient documents, and the Lab Technician sign-in Patient documents beside Lab and Radiology. The endpoints' permissions (ADR-130) still decide view, upload and delete.
+2. OPD Scheduled Visits and Marked Patients: "staff" joins the login types these lists are for, on the server and the OPD page. clinical-care.view still gates both.
+3. Approve cancellation requests needs "Open billing and bills": the Roles page says so under the switch while it is off, and the Tasks menu only asks for cancellation requests when the role has both.
+4. Billing's test and scan lists: reading diagnostic services, packages and categories takes diagnostics.view or finance-billing.view, so a role that bills but has no Diagnostics View can still pick lab tests and scans. Changing them still needs the Diagnostics permissions.
+5. Without finance-billing.view the patient page has no Billing tab, its Total Bills and Outstanding show a dash, the Timeline leaves bills out, and the OPD list asks for no bills (its payment badge reads as before).
+6. The Roles page no longer shows the six keys nothing checks: Reports and Analytics (all four), Support Services Delete and Pharmacy Delete. Roles that hold them keep them.
+7. Each sidebar menu's page checks what the sidebar checks, the menu's feature and its View permission, and a patient's page, edit page and new-visit page check patient-management.view, so a typed address shows "This feature isn't available for your hospital" or "You don't have permission to access this" rather than a page whose requests all fail. Hospital Inventory is the one exception: its product list is read on pharmacy.view and Pharmacy Setup links to it, so its page checks pharmacy.view.
+8. The dashboard's Calendar card asks for events only when the Calendar feature is on and the role has engagement.view, the same rule as the header's calendar button.
+
+**Consequences**
+- API and web. No database change and no Migrate. A signed-in user gets the API changes at once; the web changes on the next page load.
+- The local permission check is what found these; it was run against a local copy of the LHS data.
+
+### ADR-234: The Roles page lists every permission, in sections, across the full page width
+**Date:** 2026-12-09
+**Status:** Accepted (replaces the 12-module matrix and the Menus card on the role form)
+
+**Context**
+The Roles page showed a View/Create/Edit/Delete grid for 12 modules and a Menus card, in a narrow column centred in the page. Permissions without a row in that grid, such as the pharmacy cost view, discharge summary rights, discount approval and patient import, were not shown and were dropped when a role was saved. The user asked for a much more detailed page that fills the screen.
+
+**Decision**
+- The role form uses the full page width. Role details sit on one row. Under them, a list of sections on the left (Patient Management, Billing, Accounts and Reports, Clinical Care, Diagnostics and Lab, Pharmacy, Other Modules, Menus) shows how many switches are on in each. The selected section's switches are on the right, with Turn all on and Turn all off.
+- One catalogue in the web app (`permissionCatalog.ts`) lists every permission key the seed has, 64 today. Each key is shown in exactly one section as a switch, a module row, or an Off / Today's bills / Any day choice.
+- Keys the page does not know are kept on save, so a newer key is never dropped by an older page.
+- Step 2, splitting Patient Management into its functions, is a separate change.
+
+**Consequences**
+- Web only. Saving a role sends the same `permissionKeys` and `hiddenMenus` as before.
+
+### ADR-233: Each role can turn Accounts tabs off
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-128 and ADR-151)
+
+**Context**
+Accounts tabs such as Collection Summary and Cancelled Bills could only be hidden for the whole hospital, in Reports Visibility. The user asked to switch them per role, the same way menus are.
+
+**Decision**
+- A role's hidden Accounts tabs are stored in its hidden menus (ADR-128) as `/finance/accounts/{category}#{tab}`, so the API and its validation do not change.
+- The Roles page lists every category's tabs under Accounts and Reports. Tabs that show profit are marked "Super Admin only" and cannot be switched, because profit stays with the Super Admin sign-in (ADR-157). A tab that Reports Visibility turns off for the hospital is noted as such.
+- Every Accounts tab route is now guarded. A turned-off tab is left out of the tab bar, and its URL goes to the category's first tab that shows.
+
+**Consequences**
+- Web only. Existing roles hide no tabs, so nothing changes until a Super Admin turns one off.
+- A role change shows after the user signs in again.
+
+### ADR-232: Billing permissions per service, with Edit Bill and Cancel Bill for today or any day
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-223 and ADR-228)
+
+**Context**
+Billing was one module: anyone who could create a bill could bill every service, and Edit and Cancel Bill went by the sign-in role. Admin and Super Admin could change any day's bill, others only today's. The user asked for separate switches for each billing type (Consultation, File, Radiology, Laboratory, Procedure, Injection, and more later), and for Edit and Cancel Bill to be set per role: receptionists today only, admins any day.
+
+**Decision**
+- 11 new `finance-billing` permissions:
+  - `bill-consultation`, `bill-file`, `bill-radiology`, `bill-laboratory`, `bill-procedure` and `bill-injection`;
+  - `bill-edit` and `bill-edit-any-day`;
+  - `bill-cancel` and `bill-cancel-any-day`;
+  - `cancel-approve`, to approve or reject cancellation requests, which was Super Admin only.
+- The API refuses a new bill, or a line added on Edit Bill, for a service the role may not bill (403 `BILLING.NOT_PERMITTED`). Edit Bill and Cancel Bill are refused without their permission. "Any day" replaces the Admin role check.
+- The billing screen shows only the cards for services the role may bill.
+- The Super Admin keeps every right.
+- On Migrate, roles keep today's access:
+  - every role with `finance-billing.create` gets the six service keys, `bill-edit` and `bill-cancel`;
+  - roles named Admin or Hospital Administrator also get the two any-day keys.
+- Sign-ins never expire (ADR-131), so tokens now carry `PermissionsVersion = 2`. A token from before this change, without it, is treated as before in the API and in the browser: billing create covers every service and today's edit and cancel, and the Admin role covers any day.
+
+**Consequences**
+- Identity Migrate on every hospital after deploy.
+- Role changes show after the user signs in again. Sessions from before the update keep working as they did.
+- New billing types need a new key, plus an entry in `BillingPermissions.ForBillingType` and in the web catalogue.
+
 ### ADR-231: The Lab OP Report lists bills, with each bill's tests in an accordion
 **Date:** 2026-12-09
 **Status:** Accepted

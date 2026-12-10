@@ -38,29 +38,25 @@ public class TenantBackupsControllerTests
     private static ClaimsPrincipal SignedInAs(string loginType)
         => new(new ClaimsIdentity([new Claim("LoginType", loginType)], "test"));
 
-    // ADR-148: a backup holds every patient's record, so even a role that was given Settings
-    // access (identity-administration.view) can't see or download it without a Super Admin sign-in.
-    [Theory]
-    [InlineData("doctor")]
-    [InlineData("receptionist")]
-    public async Task EveryBackupAction_RefusesAnyoneButASuperAdmin(string loginType)
+    // ADR-148, ADR-236: a backup holds every patient's record, so every backup action needs a Super
+    // Admin's sign-in or the role's own Backup switch — Settings access (identity-administration.view)
+    // alone is not enough. SuperAdminOrPermissionAuthorizationHandlerTests covers the check itself.
+    [Fact]
+    public void EveryBackupAction_NeedsASuperAdminSignInOrTheBackupSwitch()
     {
-        _sut.ControllerContext.HttpContext.User = SignedInAs(loginType);
+        var actions = typeof(TenantBackupsController).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .Where(method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), inherit: false).Length > 0)
+            .ToList();
 
-        var results = new[]
+        actions.Should().HaveCount(7);
+        actions.Should().AllSatisfy(action =>
         {
-            await _sut.GetMine(CancellationToken.None),
-            await _sut.DownloadMine(CancellationToken.None),
-            await _sut.GetMyHistory(CancellationToken.None),
-            await _sut.BackUpNow(),
-            await _sut.DownloadMyBackup("2026-12-06_010000", CancellationToken.None),
-            await _sut.GetMyFiles(CancellationToken.None),
-            await _sut.DownloadMyFiles(CancellationToken.None),
-        };
-
-        results.Should().AllSatisfy(result => result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden));
-        await _filesArchive.DidNotReceiveWithAnyArgs().WriteZipAsync(default, default!, default);
-        await _runner.DidNotReceiveWithAnyArgs().RunAsync(default!, default!, default, default, default);
+            action.GetCustomAttributes(typeof(HMS.Shared.Infrastructure.RequireSuperAdminOrPermissionAttribute), inherit: false)
+                .Cast<HMS.Shared.Infrastructure.RequireSuperAdminOrPermissionAttribute>()
+                .Should().ContainSingle().Which.PermissionKeys.Should().Equal("identity-administration.backup");
+            action.GetCustomAttributes(typeof(HMS.Shared.Infrastructure.RequirePermissionAttribute), inherit: false).Should().BeEmpty();
+            action.GetCustomAttributes(typeof(HMS.Shared.Infrastructure.RequireAnyPermissionAttribute), inherit: false).Should().BeEmpty();
+        });
     }
 
     private static BackupFileInfo Backup(string id, DateTimeOffset takenAt, BackupKind kind, long size = 100)

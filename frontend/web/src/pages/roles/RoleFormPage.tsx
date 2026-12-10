@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '../../features/auth/AuthContext';
 import { RequirePermission } from '../../features/auth/RequirePermission';
 import {
-  buildEmptyPermissions,
   RoleForm,
   useCreateRoleMutation,
   useRoleQuery,
@@ -23,7 +22,7 @@ function toFormValues(role: Role): RoleFormValues {
     name: role.name,
     description: role.description,
     status: role.status,
-    permissions: role.permissions,
+    permissionKeys: role.permissionKeys,
     hiddenMenus: role.hiddenMenus,
   };
 }
@@ -32,7 +31,7 @@ const emptyDefaults: RoleFormValues = {
   name: '',
   description: '',
   status: 'Active',
-  permissions: buildEmptyPermissions(),
+  permissionKeys: [],
   hiddenMenus: [],
 };
 
@@ -75,7 +74,7 @@ export default function RoleFormPage({ mode }: RoleFormPageProps) {
 
   const heading = isNew ? 'New Role' : mode === 'view' ? role!.name : `Edit ${role!.name}`;
   const subtitle = isNew
-    ? 'Define a role name, status, and its module-level permissions.'
+    ? 'Define a role name, status, and what it can do in each part of the hospital.'
     : mode === 'view'
       ? 'Role details and assigned permissions.'
       : "Update this role's details and permissions.";

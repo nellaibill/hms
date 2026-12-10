@@ -36,6 +36,9 @@ internal static class BillingErrorCodes
     public const string InvalidDateRange = "BILLING.INVALID_DATE_RANGE";
     public const string DiscountsDisabled = "BILLING.DISCOUNTS_DISABLED";
     public const string EditNotAllowed = "BILLING.EDIT_NOT_ALLOWED";
+    /// <summary>ADR-232: the caller's role doesn't have the Billing permission this needs (a
+    /// service it may not bill, Edit Bill, Cancel Bill) — Roles → Billing.</summary>
+    public const string NotPermitted = "BILLING.NOT_PERMITTED";
     public const string PaidAmountsLocked = "BILLING.PAID_AMOUNTS_LOCKED";
     public const string LabAlreadyStarted = "BILLING.LAB_ALREADY_STARTED";
     public const string NotAScan = "BILLING.NOT_A_SCAN";

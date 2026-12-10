@@ -10,8 +10,6 @@ export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
   delete: 'Delete',
 };
 
-export type ModulePermissions = Record<PermissionAction, boolean>;
-
 export interface RoleModule {
   id: string;
   label: string;
@@ -27,8 +25,9 @@ export interface Role {
   name: string;
   description: string;
   status: RoleStatus;
-  /** Keyed by RoleModule.id. */
-  permissions: Record<string, ModulePermissions>;
+  /** Every permission key the role holds (ADR-234) — kept whole, so a key the page doesn't
+   * show is saved back unchanged rather than dropped. */
+  permissionKeys: string[];
   /** Sidebar menus turned off for this role, by path (ADR-128). */
   hiddenMenus: string[];
   createdAt: string;
@@ -39,7 +38,8 @@ export interface RoleFormValues {
   name: string;
   description: string;
   status: RoleStatus;
-  permissions: Record<string, ModulePermissions>;
+  permissionKeys: string[];
+  /** Sidebar menus (ADR-128) and Accounts tabs (ADR-233) turned off for this role. */
   hiddenMenus: string[];
 }
 

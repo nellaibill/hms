@@ -42,6 +42,9 @@ export interface AuthUser {
    * The sidebar leaves them out and HiddenMenuGuard blocks their pages. UI-only, like
    * permissionKeys; optional because a session stored before ADR-128 doesn't carry it. */
   hiddenMenus?: string[];
+  /** ADR-232: the permission catalog version of permissionKeys; missing for a session signed in
+   * before the billing permissions were split (see effectivePermissionKeys). */
+  permissionsVersion?: number;
   /** True when this user's current password was set by someone else (admin reset, or the
    * initial password chosen during hospital registration) — mirrors
    * HMS.Modules.Identity.Contracts.LoginUserResponse.MustChangePassword. ProtectedRoute's

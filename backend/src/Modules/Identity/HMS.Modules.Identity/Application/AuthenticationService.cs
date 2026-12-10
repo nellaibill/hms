@@ -1,5 +1,6 @@
 using HMS.Modules.Identity.Application.Abstractions;
 using HMS.Modules.Identity.Contracts;
+using HMS.Shared.Infrastructure;
 using HMS.Shared.Kernel;
 using Microsoft.Extensions.Logging;
 
@@ -199,6 +200,7 @@ internal class AuthenticationService : IAuthenticationService
                 PermissionKeys = permissionKeys,
                 FeatureKeys = featureKeys.ToList(),
                 HiddenMenus = role.HiddenMenus.ToList(),
+                PermissionsVersion = PermissionClaims.CurrentVersion,
                 MustChangePassword = user.MustChangePassword,
             },
         });

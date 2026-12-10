@@ -28,14 +28,19 @@ internal class DocumentAccessPolicy : IDocumentAccessPolicy
     };
 
     /// <summary>Which owner types each LoginType may read/write documents for. Deliberately
-    /// coarser than a full classification matrix — see class remarks.</summary>
+    /// coarser than a full classification matrix — see class remarks.
+    /// ADR-235: "staff" (the Admin and OP Staff roles, which sign in with no role-specific
+    /// extras since ADR-213) and "labTechnician" reach Patient documents too. The endpoints'
+    /// own permissions (patient-management / records-compliance / clinical-care, ADR-130)
+    /// still decide whether such a caller may view, upload or delete them.</summary>
     private static readonly Dictionary<string, DocumentOwnerType[]> OwnerTypesByRole =
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["receptionist"] = [DocumentOwnerType.Patient, DocumentOwnerType.Appointment, DocumentOwnerType.Billing],
             ["doctor"] = [DocumentOwnerType.Patient, DocumentOwnerType.Appointment, DocumentOwnerType.Admission, DocumentOwnerType.Lab, DocumentOwnerType.Radiology, DocumentOwnerType.Doctor],
             ["nurse"] = [DocumentOwnerType.Patient, DocumentOwnerType.Admission],
-            ["labTechnician"] = [DocumentOwnerType.Lab, DocumentOwnerType.Radiology],
+            ["staff"] = [DocumentOwnerType.Patient],
+            ["labTechnician"] = [DocumentOwnerType.Patient, DocumentOwnerType.Lab, DocumentOwnerType.Radiology],
             ["radiologist"] = [DocumentOwnerType.Radiology, DocumentOwnerType.Lab],
             ["pharmacist"] = [DocumentOwnerType.Patient],
             ["hr"] = [DocumentOwnerType.Staff, DocumentOwnerType.Doctor],

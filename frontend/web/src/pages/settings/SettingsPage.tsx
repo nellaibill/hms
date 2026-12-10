@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 
 interface SettingsSection {
   title: string;
@@ -25,8 +26,9 @@ interface SettingsSection {
    * which have no corresponding entry in the permission catalog (see final report's
    * gap list); those stay reachable to anyone who can open Settings at all. */
   permission?: string;
-  /** Shown only to a Super Admin's sign-in, whatever the role's permissions (ADR-148). */
-  superAdminOnly?: boolean;
+  /** ADR-236: the Roles page switch that shows this card to another role's sign-in. A card
+   * without one (Roles & Permissions) is a Super Admin's sign-in only. */
+  switchKey?: string;
   /** Shown to a Receptionist's sign-in too (ADR-176) — the only card they see here, and only
    * when the Super Admin has switched one of its cards on for them (the route checks that). */
   forReceptionist?: boolean;
@@ -53,6 +55,7 @@ const sections: SettingsSection[] = [
     icon: Database,
     path: '/admin/masters',
     feature: 'settings.reference-data',
+    switchKey: SETTINGS_SWITCHES.referenceData,
     status: 'available',
     forReceptionist: true,
   },
@@ -62,6 +65,7 @@ const sections: SettingsSection[] = [
     icon: Palette,
     path: '/admin/settings/branding',
     feature: 'settings.branding',
+    switchKey: SETTINGS_SWITCHES.branding,
     status: 'available',
   },
   {
@@ -72,6 +76,7 @@ const sections: SettingsSection[] = [
     feature: 'settings.reports-visibility',
     status: 'available',
     permission: 'identity-administration.view',
+    switchKey: SETTINGS_SWITCHES.reportsVisibility,
   },
   {
     title: 'Patient Registration Fields',
@@ -81,6 +86,7 @@ const sections: SettingsSection[] = [
     feature: 'settings.patient-fields',
     status: 'available',
     permission: 'identity-administration.view',
+    switchKey: SETTINGS_SWITCHES.patientFields,
   },
   {
     title: 'Billing Approvals',
@@ -90,6 +96,7 @@ const sections: SettingsSection[] = [
     feature: 'settings.billing-approvals',
     status: 'available',
     permission: 'identity-administration.view',
+    switchKey: SETTINGS_SWITCHES.billingApprovals,
   },
   {
     title: 'Backup',
@@ -99,8 +106,9 @@ const sections: SettingsSection[] = [
     feature: 'settings.backup',
     status: 'available',
     permission: 'identity-administration.view',
-    // Every patient's record is in a backup: a Super Admin's sign-in only (ADR-148).
-    superAdminOnly: true,
+    // Every patient's record is in a backup: its own switch, off for every role until the Super
+    // Admin turns it on (ADR-148, ADR-236).
+    switchKey: SETTINGS_SWITCHES.backup,
   },
 ];
 
@@ -109,11 +117,13 @@ export default function SettingsPage() {
   const isSuperAdmin = user?.role === 'superAdmin';
   const visibleSections = sections.filter(
     (section) =>
-      (!section.permission || hasPermission(section.permission)) &&
       (!section.feature || hasFeature(section.feature)) &&
-      (!section.superAdminOnly || isSuperAdmin) &&
-      // Settings opens for a Receptionist only for Hospital Reference Data (ADR-176).
-      (isSuperAdmin || section.forReceptionist),
+      (isSuperAdmin
+        ? !section.permission || hasPermission(section.permission)
+        : // ADR-236: another role sees the cards whose switch it holds. Settings also opens for a
+          // Receptionist for Hospital Reference Data (ADR-176).
+          (section.switchKey !== undefined && hasPermission(section.switchKey)) ||
+          (Boolean(section.forReceptionist) && user?.role === 'receptionist' && (!section.permission || hasPermission(section.permission)))),
   );
   return (
     <div className="flex flex-1 flex-col">

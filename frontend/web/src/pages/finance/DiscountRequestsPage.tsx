@@ -7,6 +7,7 @@ import { PatientNameLink } from '@/components/PatientNameLink';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { useMasterOptionsQuery } from '@/features/masters';
 import { AccountsNavTabs } from '@/features/reports';
@@ -50,8 +51,9 @@ function Status({ request }: { request: InvoiceDiscountRequestResponse }) {
  * with billing access can read the list; the Super Admin sees Approve/Reject on every waiting
  * part, a consultant's part included (decided on their behalf). */
 export default function DiscountRequestsPage() {
-  const { user } = useAuth();
-  const isSuperAdmin = user?.role === 'superAdmin';
+  const { hasPermission } = useAuth();
+  // ADR-236: a Super Admin, or a role allowed to approve discounts, decides every part.
+  const decidesDiscounts = hasPermission(BILLING_PERMISSIONS.approveDiscounts);
   const [status, setStatus] = useState<InvoiceDiscountRequestStatus | undefined>('Pending');
   const [page, setPage] = useState(1);
   // Primes the reference caches describeBillingItem reads, so each line shows its service name.
@@ -98,8 +100,8 @@ export default function DiscountRequestsPage() {
               </button>
             ))}
           </div>
-          {!isSuperAdmin && (
-            <p className="text-sm text-muted-foreground">Only the Super Admin, or the consultant whose fee it is, can approve or reject these.</p>
+          {!decidesDiscounts && (
+            <p className="text-sm text-muted-foreground">Only the Super Admin (or a role allowed to approve discounts), or the consultant whose fee it is, can approve or reject these.</p>
           )}
         </div>
 

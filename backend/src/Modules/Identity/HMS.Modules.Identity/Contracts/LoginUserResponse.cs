@@ -29,6 +29,11 @@ public record LoginUserResponse
     /// snapshot like PermissionKeys, so a change shows after the user signs in again.</summary>
     public IReadOnlyList<string> HiddenMenus { get; init; } = [];
 
+    /// <summary>ADR-232: the permission catalog version <see cref="PermissionKeys"/> come from
+    /// (HMS.Shared.Infrastructure.PermissionClaims.CurrentVersion). A session stored before it
+    /// existed has none, and the app then reads its keys the old way, as the API does.</summary>
+    public int PermissionsVersion { get; init; }
+
     /// <summary>True when this user's current password was set by someone else (an admin
     /// reset, or the initial password Platform Admin chose during hospital registration) —
     /// see User.MustChangePassword's own doc comment. The frontend forces a change-password

@@ -38,7 +38,7 @@ public class DesignationsController : ControllerBase
     /// <response code="201">The designation was created.</response>
     /// <response code="400">The request failed validation, or the code is already in use.</response>
     [Authorize]
-    [RequirePermission("identity-administration.create")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateDesignationRequest request, CancellationToken cancellationToken)
     {
@@ -87,7 +87,7 @@ public class DesignationsController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No designation was found for the given id.</response>
     [Authorize]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateDesignationRequest request, CancellationToken cancellationToken)
     {
@@ -110,7 +110,7 @@ public class DesignationsController : ControllerBase
     /// <response code="204">The designation was deleted.</response>
     /// <response code="404">No designation was found for the given id.</response>
     [Authorize]
-    [RequirePermission("identity-administration.delete")]
+    [RequireAnyPermission("identity-administration.delete", "identity-administration.reference-data")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
