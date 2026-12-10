@@ -16,10 +16,11 @@ import { authApi } from '@/services/apiClient';
  * Forced interstitial for a user whose current password was chosen by someone else (see
  * AuthUser.mustChangePassword's own doc comment). ProtectedRoute redirects here and blocks
  * every other route until this succeeds — the only way out is a successful submit. That
- * redirect is switched off (ADR-214); the page itself is kept and still works at its URL.
+ * redirect is switched off (ADR-214); the page is now opened only from the profile menu's
+ * "Change password" item, and Cancel goes back.
  */
 export default function ChangePasswordPage() {
-  const { clearMustChangePassword, logout } = useAuth();
+  const { clearMustChangePassword } = useAuth();
   const navigate = useNavigate();
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,10 +58,7 @@ export default function ChangePasswordPage() {
         <CardHeader className="items-center text-center">
           <HospitalLogo slot="login" className="mb-2" showName={false} imageClassName="max-h-24 max-w-80" />
           <CardTitle className="mt-2">Change your password</CardTitle>
-          <CardDescription>
-            For security, you must set a new password before continuing — the one you signed in with was chosen by
-            someone else.
-          </CardDescription>
+          <CardDescription>Enter your current password, then choose a new one.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -93,8 +91,8 @@ export default function ChangePasswordPage() {
             <Button type="submit" size="lg" className="mt-1" disabled={isSubmitting}>
               {isSubmitting ? 'Changing password…' : 'Change password'}
             </Button>
-            <Button type="button" variant="ghost" onClick={logout} disabled={isSubmitting}>
-              Sign out instead
+            <Button type="button" variant="ghost" onClick={() => navigate(-1)} disabled={isSubmitting}>
+              Cancel
             </Button>
           </form>
         </CardContent>
