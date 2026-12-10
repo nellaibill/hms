@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { ROLE_SECTIONS, sectionKeys, type RoleSection, type RoleSectionId } from '../permissionCatalog';
 import { hideableMenuPaths, switchableAccountsTabKeys, useAccountsCategoriesForRoles } from '../roleVisibility';
 import { AccountsTabsList } from './AccountsTabsList';
+import { HrCardsList } from './HrCardsList';
+import { ALL_HR_CARD_MENU_KEYS } from '@/features/hr/hrHubCards';
 import { MenuVisibilityList } from './MenuVisibilityList';
 import { PermissionGroupView } from './PermissionGroups';
 
@@ -50,6 +52,7 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
     const own = { on: keys.filter((key) => granted.has(key)).length, total: keys.length };
     // Accounts' tabs and the Menus are kept as hidden menus, beside any switches of their own.
     if (section.id === 'accounts') return { on: own.on + accountsKeys.filter((key) => !hidden.has(key)).length, total: own.total + accountsKeys.length };
+    if (section.id === 'hr') return { on: ALL_HR_CARD_MENU_KEYS.filter((key) => !hidden.has(key)).length, total: ALL_HR_CARD_MENU_KEYS.length };
     if (section.id === 'menus') return { on: own.on + menuPaths.filter((path) => !hidden.has(path)).length, total: own.total + menuPaths.length };
     return own;
   }
@@ -57,6 +60,7 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
   function setAll(section: RoleSection, on: boolean) {
     if (section.id === 'accounts') setShown(accountsKeys, on);
     else if (section.id === 'menus') setShown(menuPaths, on);
+    else if (section.id === 'hr') setShown(ALL_HR_CARD_MENU_KEYS, on);
     if (on) setKeys(sectionKeys(section), []);
     else setKeys([], sectionKeys(section));
   }
@@ -127,6 +131,7 @@ export function RolePermissionsEditor({ permissionKeys, hiddenMenus, onPermissio
               readOnly={readOnly}
             />
           )}
+          {active.id === 'hr' && <HrCardsList hiddenMenus={hiddenMenus} onChange={setShown} readOnly={readOnly} />}
           {active.id === 'menus' && (
             <MenuVisibilityList permissionKeys={permissionKeys} hiddenMenus={hiddenMenus} onChange={(path, shown) => setShown([path], shown)} readOnly={readOnly} />
           )}

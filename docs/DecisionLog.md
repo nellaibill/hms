@@ -37,6 +37,18 @@ _To be documented._
 
 ## Decisions
 
+### ADR-241: HR cards per role, with a switch per group
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Decision**
+- The Roles page has an HR Management section. The Employee Management group (Employees, Attendance, Leave Requests, Leave Types, Departments, Designations) and the Duty Roster group (Shift Management, Staff Availability, Weekly Roster, Shift Assignments, Shift Swap Requests, Monthly Calendar) each have a switch that turns all their cards off or on, and each card has its own switch too.
+- Like the Accounts tabs (ADR-233), the choice is kept among the role's hidden menus, as `/admin/hr#<card>`. A hidden card leaves the HR hub, and its pages go back to the hub. The Super Admin always sees every card.
+- Departments and Designations are only hidden on the HR hub. Their pages follow the Hospital Reference Data switches (ADR-240).
+
+**Consequences**
+- Web only. No migration. The HR APIs still follow `workforce-admin.*`.
+
 ### ADR-240: Hospital Reference Data switches per card
 **Date:** 2026-12-10
 **Status:** Accepted (replaces ADR-236's single `identity-administration.reference-data` key)

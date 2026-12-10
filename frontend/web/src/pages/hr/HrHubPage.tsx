@@ -16,6 +16,7 @@ import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { hrCardMenuKey } from '@/features/hr/hrHubCards';
 import { useAttendanceQuery } from '@/features/attendance';
 import { useEmployeesQuery } from '@/features/employees';
 import { useLeaveRequestsQuery } from '@/features/leaveRequests';
@@ -40,7 +41,10 @@ interface HubCard {
 }
 
 export default function HrHubPage() {
-  const { hasFeature } = useAuth();
+  const { hasFeature, user } = useAuth();
+  // ADR-241: cards the Super Admin turned off for this role (Roles page → HR).
+  const hiddenMenus = user?.role === 'superAdmin' ? [] : (user?.hiddenMenus ?? []);
+  const shows = (card: HubCard) => hasFeature(card.feature) && !hiddenMenus.includes(hrCardMenuKey(card.key));
   // A switched-off part's count is never fetched — its API would refuse it anyway.
   const on = (feature: string) => ({ enabled: hasFeature(feature) });
 
@@ -197,8 +201,8 @@ export default function HrHubPage() {
   // A Platform Admin can switch each area off on its own (ADR-145); a section with nothing left
   // in it disappears too.
   const sections = [
-    { title: 'Employee Management', cards: employeeManagementCards.filter((card) => hasFeature(card.feature)) },
-    { title: 'Duty Roster', cards: dutyRosterCards.filter((card) => hasFeature(card.feature)) },
+    { title: 'Employee Management', cards: employeeManagementCards.filter(shows) },
+    { title: 'Duty Roster', cards: dutyRosterCards.filter(shows) },
   ].filter((section) => section.cards.length > 0);
 
   return (

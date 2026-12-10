@@ -11,6 +11,7 @@ import { RequireReferenceDataAccess } from '../features/auth/RequireReferenceDat
 import { RequireAnyPermissionRoute } from '../features/auth/RequireAnyPermissionRoute';
 import { ACTIVITY_LOG_SWITCH, ALL_REFERENCE_DATA_SWITCHES, ALL_SETTINGS_SWITCHES, REFERENCE_DATA_SWITCHES, SETTINGS_SWITCHES } from '../features/auth/superAdminSwitches';
 import { RequireMasterEntityAccess } from '../features/auth/RequireMasterEntityAccess';
+import { RequireHrCardRoute } from '../features/hr/RequireHrCardRoute';
 import { RequireAccountsReportRoute } from '../features/reports/components/RequireAccountsReportRoute';
 import { AccountsCategoryRoute } from '../features/reports/components/AccountsCategoryRoute';
 import {
@@ -578,6 +579,10 @@ const hrRoutes = [
       {
         element: <RequirePermissionRoute permission="workforce-admin.view" />,
         children: [
+          // ADR-241: an HR card turned off for the role (Roles page → HR) closes its pages too.
+          {
+            element: <RequireHrCardRoute />,
+            children: [
           featureRoutes('hr.shifts', [
             { path: 'admin/hr/shifts', element: withSuspense(<ShiftsListPage />) },
             { path: 'admin/hr/shifts/new', element: withSuspense(<ShiftCreatePage />) },
@@ -623,6 +628,8 @@ const hrRoutes = [
           featureRoutes('hr.leave-requests', [
             { path: 'admin/hr/leave-requests', element: withSuspense(<LeaveRequestsListPage />) },
           ]),
+            ],
+          },
         ],
       },
     ],
