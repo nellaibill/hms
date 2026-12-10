@@ -28,7 +28,7 @@ public class ProductSubCategoriesController : ControllerBase
 
     /// <summary>Creates a new product sub category.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-pharmacy-inventory")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateProductSubCategoryRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class ProductSubCategoriesController : ControllerBase
 
     /// <summary>Updates a product sub category.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-pharmacy-inventory")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProductSubCategoryRequest request, CancellationToken cancellationToken)
     {

@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
-import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
+import { REFERENCE_DATA_SWITCHES } from '@/features/auth/superAdminSwitches';
 import {
   LOW_PROFIT_PERCENT,
   useAllDiagnosticServicesQuery,
@@ -137,9 +137,12 @@ export default function PriceListPage() {
   const canViewProfit = useCanViewProfit();
   // ADR-236: the Hospital Reference Data switch works the reference data the way
   // identity-administration's view/create/edit do (the Masters API takes either).
-  const referenceData = hasPermission(SETTINGS_SWITCHES.referenceData);
+  // ADR-237: the Price List switch edits procedures, injections and files; consultants' charges
+  // also need the Consultants switch.
+  const referenceData = hasPermission(REFERENCE_DATA_SWITCHES['price-list']);
   const canSeeConsultations = hasPermission('identity-administration.view') || referenceData;
   const canEditMasters = canViewProfit && (hasPermission('identity-administration.edit') || referenceData);
+  const canEditConsultants = canViewProfit && (hasPermission('identity-administration.edit') || hasPermission(REFERENCE_DATA_SWITCHES.consultant));
 
   const labQuery = useAllDiagnosticServicesQuery('Laboratory');
   const radiologyQuery = useAllDiagnosticServicesQuery('Radiology');
@@ -303,7 +306,7 @@ export default function PriceListPage() {
             <div className="border-b border-border px-4 py-3 text-sm">
               <span className="font-semibold">{rule}</span>
               {!isConsultations && canViewProfit && <span className="text-muted-foreground"> Profit % is profit ÷ price, as in the tariff sheet. Listed in the sheet’s order — set an item’s List order on its own screen.</span>}
-              {isConsultations && canEditMasters && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
+              {isConsultations && canEditConsultants && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
             </div>
           )}
           {isLoading ? (
@@ -315,7 +318,7 @@ export default function PriceListPage() {
             <ConsultationRatesGrid
               columns={consultationMatrix.columns}
               rows={consultationMatrix.rows}
-              canEdit={canEditMasters}
+              canEdit={canEditConsultants}
               showHospitalShare={canViewProfit}
               onEdit={setEditingConsultantId}
             />

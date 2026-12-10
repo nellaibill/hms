@@ -1,5 +1,5 @@
 import { BILLING_PERMISSIONS, BILLING_TYPE_PERMISSIONS } from '@/features/auth/billingPermissions';
-import { ACTIVITY_LOG_SWITCH, SETTINGS_SWITCHES, VIEW_PROFIT_SWITCH } from '@/features/auth/superAdminSwitches';
+import { ACTIVITY_LOG_SWITCH, REFERENCE_DATA_SWITCHES, SETTINGS_SWITCHES, VIEW_PROFIT_SWITCH } from '@/features/auth/superAdminSwitches';
 import type { PermissionAction } from './types';
 
 /**
@@ -279,10 +279,41 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
     groups: [
       {
         kind: 'switches',
+        title: 'Hospital Reference Data — Hospital',
+        description: 'Each card on the Hospital tab; the role sees and edits only the cards switched on.',
+        switches: [
+          { key: REFERENCE_DATA_SWITCHES.department, label: 'Departments' },
+          { key: REFERENCE_DATA_SWITCHES.consultant, label: 'Consultants', hint: "Also edits consultants' charges on the Price List." },
+          { key: REFERENCE_DATA_SWITCHES.appointmentType, label: 'Appointment Types' },
+          { key: REFERENCE_DATA_SWITCHES.consultationType, label: 'Consultation Types' },
+          { key: REFERENCE_DATA_SWITCHES.diagnosis, label: 'Diagnoses' },
+          { key: REFERENCE_DATA_SWITCHES['price-list'], label: 'Price List', hint: 'Prices; adds and edits procedures, injections and files. Profit needs See profit.', requires: { key: 'diagnostics.view', label: 'Diagnostics View' } },
+          { key: REFERENCE_DATA_SWITCHES['diagnostic-categories'], label: 'Diagnostic Categories', requires: { key: 'diagnostics.view', label: 'Diagnostics View' } },
+          { key: REFERENCE_DATA_SWITCHES['diagnostic-external-labs'], label: 'External Labs', requires: { key: 'diagnostics.view', label: 'Diagnostics View' } },
+        ],
+      },
+      {
+        kind: 'switches',
+        title: 'Hospital Reference Data — HR',
+        switches: [
+          { key: REFERENCE_DATA_SWITCHES.employees, label: 'Employees', requires: { key: 'workforce-admin.view', label: 'Workforce and Administration View' } },
+          { key: REFERENCE_DATA_SWITCHES.designation, label: 'Designations' },
+        ],
+      },
+      {
+        kind: 'switches',
+        title: 'Hospital Reference Data — Pharmacy & Inventory and Finance',
+        description: 'One switch for every card on each tab.',
+        switches: [
+          { key: REFERENCE_DATA_SWITCHES.pharmacyInventory, label: 'Pharmacy & Inventory' },
+          { key: REFERENCE_DATA_SWITCHES.finance, label: 'Finance' },
+        ],
+      },
+      {
+        kind: 'switches',
         title: 'Settings pages',
         description: 'Each switch opens the page under Settings and lets the role change it.',
         switches: [
-          { key: SETTINGS_SWITCHES.referenceData, label: 'Hospital Reference Data', hint: 'Every reference data card, the Price List, and adding or editing their entries.' },
           { key: SETTINGS_SWITCHES.branding, label: 'Theme & Branding', hint: 'Colours, fonts, logo and hospital identity.' },
           { key: SETTINGS_SWITCHES.reportsVisibility, label: 'Reports Visibility', hint: 'Which Accounts and Finance reports the hospital shows.' },
           { key: SETTINGS_SWITCHES.patientFields, label: 'Patient Registration Fields', hint: 'Which registration fields are mandatory.' },
@@ -309,7 +340,7 @@ export function sectionKeys(section: RoleSection): string[] {
   });
 }
 
-/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (66 keys, ADR-235, ADR-236). */
+/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (77 keys, ADR-235–237). */
 export const ALL_CATALOG_KEYS: readonly string[] = ROLE_SECTIONS.flatMap(sectionKeys);
 
 /** Granted keys out of every key on the page. */

@@ -38,7 +38,7 @@ public class DepartmentsController : ControllerBase
     /// <response code="201">The department was created.</response>
     /// <response code="400">The request failed validation, or the code is already in use.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-departments")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateDepartmentRequest request, CancellationToken cancellationToken)
     {
@@ -87,7 +87,7 @@ public class DepartmentsController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No department was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-departments")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateDepartmentRequest request, CancellationToken cancellationToken)
     {
@@ -110,7 +110,7 @@ public class DepartmentsController : ControllerBase
     /// <response code="204">The department was deleted.</response>
     /// <response code="404">No department was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.delete", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.delete", "identity-administration.ref-departments")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

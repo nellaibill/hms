@@ -28,7 +28,7 @@ public class PaymentMethodsController : ControllerBase
 
     /// <summary>Creates a new payment method.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-finance")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreatePaymentMethodRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class PaymentMethodsController : ControllerBase
 
     /// <summary>Updates a payment method.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-finance")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePaymentMethodRequest request, CancellationToken cancellationToken)
     {

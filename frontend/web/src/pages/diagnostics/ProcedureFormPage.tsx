@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '@/features/auth/RequirePermission';
-import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
+import { REFERENCE_DATA_SWITCHES } from '@/features/auth/superAdminSwitches';
 import { useCreateMasterMutation, useMasterQuery, useUpdateMasterMutation } from '@/features/masters';
 import { ProcedureForm } from '@/features/priceList/components/ProcedureForm';
 import { toProcedureFormValues, toProcedureRequest, type ProcedureFormValues } from '@/features/priceList/procedureForm';
@@ -63,7 +63,7 @@ export default function ProcedureFormPage({ mode }: ProcedureFormPageProps) {
   }
 
   return (
-    <RequirePermission permission={hasPermission(SETTINGS_SWITCHES.referenceData) ? SETTINGS_SWITCHES.referenceData : isEdit ? 'identity-administration.edit' : 'identity-administration.create'}>
+    <RequirePermission permission={hasPermission(REFERENCE_DATA_SWITCHES['price-list']) ? REFERENCE_DATA_SWITCHES['price-list'] : isEdit ? 'identity-administration.edit' : 'identity-administration.create'}>
       <div className="flex flex-1 flex-col">
         <PageBanner
           icon={Stethoscope}

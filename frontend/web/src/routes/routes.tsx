@@ -9,7 +9,8 @@ import { BlockedForRoles } from '../features/auth/BlockedForRoles';
 import { RequireSuperAdminRoute } from '../features/auth/RequireSuperAdminRoute';
 import { RequireReferenceDataAccess } from '../features/auth/RequireReferenceDataAccess';
 import { RequireAnyPermissionRoute } from '../features/auth/RequireAnyPermissionRoute';
-import { ACTIVITY_LOG_SWITCH, ALL_SETTINGS_SWITCHES, SETTINGS_SWITCHES } from '../features/auth/superAdminSwitches';
+import { ACTIVITY_LOG_SWITCH, ALL_REFERENCE_DATA_SWITCHES, ALL_SETTINGS_SWITCHES, REFERENCE_DATA_SWITCHES, SETTINGS_SWITCHES } from '../features/auth/superAdminSwitches';
+import { RequireMasterEntityAccess } from '../features/auth/RequireMasterEntityAccess';
 import { RequireAccountsReportRoute } from '../features/reports/components/RequireAccountsReportRoute';
 import { AccountsCategoryRoute } from '../features/reports/components/AccountsCategoryRoute';
 import {
@@ -438,16 +439,22 @@ const backupRoutes = [
 const mastersRoutes = [
   {
     // ADR-236: or the role's Hospital Reference Data switch.
-    element: <RequireAnyPermissionRoute permissions={['identity-administration.view', SETTINGS_SWITCHES.referenceData]} />,
+    element: <RequireAnyPermissionRoute permissions={['identity-administration.view', ...ALL_REFERENCE_DATA_SWITCHES]} />,
     children: [
       // The hub is a Settings page: a Super Admin's sign-in (ADR-150), a Receptionist's for the
       // cards the Super Admin switches on for them (ADR-176), and a role with the Hospital
       // Reference Data switch, which sees every card (ADR-236).
-      { element: <RequireReferenceDataAccess switchKeys={[SETTINGS_SWITCHES.referenceData]} />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
-      { path: 'admin/masters/:entityKey', element: withSuspense(<MasterListPage />) },
-      { path: 'admin/masters/:entityKey/new', element: withSuspense(<MasterFormPage mode="create" />) },
-      { path: 'admin/masters/:entityKey/:id', element: withSuspense(<MasterFormPage mode="view" />) },
-      { path: 'admin/masters/:entityKey/:id/edit', element: withSuspense(<MasterFormPage mode="edit" />) },
+      { element: <RequireReferenceDataAccess switchKeys={ALL_REFERENCE_DATA_SWITCHES} />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
+      {
+        // ADR-237: each master opens with its own card's switch.
+        element: <RequireMasterEntityAccess />,
+        children: [
+          { path: 'admin/masters/:entityKey', element: withSuspense(<MasterListPage />) },
+          { path: 'admin/masters/:entityKey/new', element: withSuspense(<MasterFormPage mode="create" />) },
+          { path: 'admin/masters/:entityKey/:id', element: withSuspense(<MasterFormPage mode="view" />) },
+          { path: 'admin/masters/:entityKey/:id/edit', element: withSuspense(<MasterFormPage mode="edit" />) },
+        ],
+      },
     ],
   },
 ];
@@ -735,7 +742,7 @@ const diagnosticsRoutes = [
           // ADR-140: every billable service's price and profit, in one place. The Super Admin sees
           // it all; the Receptionist — when the Super Admin has switched its card on (ADR-176) —
           // sees prices and doctor's shares only, read-only, no running cost or profit (ADR-174).
-          { element: <RequireReferenceDataAccess item="price-list" switchKeys={[SETTINGS_SWITCHES.referenceData]} />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
+          { element: <RequireReferenceDataAccess item="price-list" switchKeys={[REFERENCE_DATA_SWITCHES['price-list']]} />, children: [{ path: 'diagnostics/price-list', element: withSuspense(<PriceListPage />) }] },
         ],
       },
     ],

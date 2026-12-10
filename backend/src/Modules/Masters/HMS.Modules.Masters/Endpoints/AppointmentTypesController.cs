@@ -36,7 +36,7 @@ public class AppointmentTypesController : ControllerBase
     /// <response code="201">The appointment type was created.</response>
     /// <response code="400">The request failed validation, or the code is already in use.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-appointment-types")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateAppointmentTypeRequest request, CancellationToken cancellationToken)
     {
@@ -85,7 +85,7 @@ public class AppointmentTypesController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No appointment type was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-appointment-types")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateAppointmentTypeRequest request, CancellationToken cancellationToken)
     {
@@ -108,7 +108,7 @@ public class AppointmentTypesController : ControllerBase
     /// <response code="204">The appointment type was deleted.</response>
     /// <response code="404">No appointment type was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.delete", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.delete", "identity-administration.ref-appointment-types")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
