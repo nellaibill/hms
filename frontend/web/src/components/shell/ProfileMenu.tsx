@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut, Moon, Sun, UserRound } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Moon, Sun, UserRound } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -53,6 +53,10 @@ export function ProfileMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem>My Profile</DropdownMenuItem>
         <DropdownMenuItem>Preferences</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate('/change-password')}>
+          <KeyRound className="h-4 w-4" />
+          Change password
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           Switch to {theme === 'dark' ? 'light' : 'dark'} theme
