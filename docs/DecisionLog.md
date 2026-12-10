@@ -37,6 +37,20 @@ _To be documented._
 
 ## Decisions
 
+### ADR-237: Every billing section's Consultant box can be searched
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Consultation Billing and the Edit Bill dialog already let the user type to find a consultant. Radiology, Laboratory, Procedure and Injection Billing used a plain dropdown, so the user had to scroll through every active consultant.
+
+**Decision**
+- The Consultant box in Radiology, Laboratory, Procedure and Injection Billing is now the same searchable picker as the lab test box: type part of the name to narrow the list.
+- The list, its names and order, the placeholder, the remembered consultant, the Laboratory top row's consultant (ADR-230) and validation are unchanged.
+
+**Consequences**
+- Web only; no API or database change.
+
 ### ADR-236: Super-Admin-only pages and profit become Roles page switches; Roles & Users stay the Super Admin's
 **Date:** 2026-12-10
 **Status:** Accepted (changes ADR-150, ADR-157 and ADR-148's Backup rule, and the ADR-109 discount rule)
