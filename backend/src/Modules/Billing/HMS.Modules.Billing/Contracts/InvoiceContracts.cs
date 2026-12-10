@@ -142,8 +142,9 @@ public record UpdateInvoiceLineItemRequest : CreateInvoiceLineItemRequest
 /// must come back as it was, except for its consultant and department — but on a fully paid bill
 /// its lab tests can still be changed, added and removed (ADR-224), the difference settled on the
 /// spot: a test added is paid, a test removed is refunded, both dated the edit. Either way the
-/// bill can be moved to another patient or visit. The bill number stays the same and a discount
-/// can't be added.
+/// bill can be moved to another patient or visit. The bill number stays the same. A discount can
+/// be given in the edit (ADR-238): each row's Discount, as on a new bill — a paid line's discount
+/// is refunded by <see cref="SettlementMethod"/> when it is applied.
 /// </summary>
 public record UpdateInvoiceRequest
 {
@@ -165,6 +166,14 @@ public record UpdateInvoiceRequest
 
     /// <summary>The UPI reference, card slip or transfer number for <see cref="SettlementMethod"/>.</summary>
     public string? SettlementReference { get; init; }
+
+    /// <summary>ADR-238: how the discount was entered — required, with <see cref="DiscountValue"/>
+    /// and <see cref="DiscountReason"/>, when any row has a Discount. As
+    /// <see cref="CreateInvoiceRequest.DiscountType"/>.</summary>
+    public InvoiceDiscountType DiscountType { get; init; }
+
+    public decimal DiscountValue { get; init; }
+    public string? DiscountReason { get; init; }
 }
 
 /// <summary>Whether a bill can be edited now (ADR-193), and how far — backs the bill's Edit

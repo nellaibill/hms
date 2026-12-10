@@ -37,6 +37,28 @@ _To be documented._
 
 ## Decisions
 
+### ADR-238: Edit Bill can give a discount; a paid line's discount is refunded
+**Date:** 2026-12-10
+**Status:** Accepted (changes ADR-193: an edit could not add a discount)
+
+**Context**
+A discount could only be given while making a bill, or on a saved unpaid bill ("Request Discount"). Once a bill was paid, the only way to give a discount was to cancel the bill and bill again. The user asked for a discount option in Edit Bill, and decided: on a paid bill the discount is refunded to the patient, and the counter's approval rules apply.
+
+**Decision**
+- Edit Bill has an **Add discount** button next to Add lab test and Add file. It opens the same discount window as billing (₹ or % per line, or the whole bill, and a reason) over the bill's lines as edited, so a lab test added in the same edit can be discounted too.
+- The discount goes with the edit (`UpdateInvoiceRequest`: each row's `discount`, plus `discountType`, `discountValue`, `discountReason`, as on a new bill) and is recorded as a discount request, as at the counter (ADR-109/111):
+  - It applies at once for the Super Admin, a role with "Approve discounts" (ADR-236), or anyone while discount approval is switched off (ADR-136).
+  - Anyone else's is sent for approval: the consultant for their consultation fee, the Super Admin for the rest. The bill waits until it is decided.
+- An unpaid line's discount comes off what is owed.
+- A paid line's discount is refunded: a payment of minus the discount on that line, by the method picked in Edit Bill's settle box, dated when it is applied (on save, or when its part is approved). The day the bill was paid keeps its collection; the Collection Summary shows the refund on the day it is given.
+- A request that will refund keeps the method (`invoice_discount_requests.refund_method`, `refund_reference`). The approval window and the bill's waiting banner say the discount will be refunded by that method.
+- Discounts switched off (ADR-136) hide the button, and the server refuses a discount. A discount can't be more than its line's charge.
+- Unchanged: a bill that has a discount, or one waiting, still can't be edited again. Counter discounts, "Request Discount" and approvals of unpaid bills work as before.
+
+**Consequences**
+- API, web and database: run the Billing **Migrate** after deploying (two new nullable columns).
+- Unit tests cover a refund given at once, a discount waiting for approval with no refund yet, a discount on an unpaid bill, a lab test added and discounted in the same edit, the refusals, and the refund on approval.
+
 ### ADR-237: Every billing section's Consultant box can be searched
 **Date:** 2026-12-10
 **Status:** Accepted

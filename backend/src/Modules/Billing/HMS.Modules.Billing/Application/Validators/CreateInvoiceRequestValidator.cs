@@ -39,9 +39,9 @@ internal class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRe
     }
 }
 
-/// <summary>ADR-193: an edited bill — the same shape rules as a new one, with no discount (one
-/// can't be added in an edit). A payment is taken only to settle a paid bill's changed lab tests
-/// (ADR-224).</summary>
+/// <summary>ADR-193: an edited bill — the same shape rules as a new one, its discount (ADR-238)
+/// included. A payment is taken only to settle a paid bill's changed lab tests (ADR-224) or
+/// refund a paid line's discount.</summary>
 internal class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRequest>
 {
     public UpdateInvoiceRequestValidator()
@@ -52,11 +52,16 @@ internal class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRe
         RuleFor(x => x.PatientUhid).NotEmpty().MaximumLength(30);
         RuleFor(x => x.Items).NotEmpty().WithMessage("At least one billing item is required.");
         RuleForEach(x => x.Items).SetValidator(new CreateInvoiceLineItemRequestValidator());
-        RuleForEach(x => x.Items)
-            .Must(item => item.Discount == 0)
-            .WithMessage("A discount can't be added when editing a bill.");
         RuleFor(x => x.SettlementMethod).IsInEnum().When(x => x.SettlementMethod is not null);
         RuleFor(x => x.SettlementReference).MaximumLength(100);
+
+        When(x => x.Items.Any(i => i.Discount > 0), () =>
+        {
+            RuleFor(x => x.DiscountReason).NotEmpty().WithMessage("A reason is required for a discount.").MaximumLength(500);
+            RuleFor(x => x.DiscountType).IsInEnum();
+            RuleFor(x => x.DiscountValue).GreaterThan(0);
+            RuleFor(x => x.DiscountValue).LessThanOrEqualTo(100).When(x => x.DiscountType == InvoiceDiscountType.Percent).WithMessage("A percentage discount can't be more than 100%.");
+        });
     }
 }
 

@@ -64,6 +64,50 @@ internal static class InvoiceDiscountRules
         && line.Discount == 0m
         && line.Quantity * line.UnitPrice > 0m;
 
+    /// <summary>ADR-238: a paid line a discount from Edit Bill may cover — a paid OPD charge with a
+    /// price and no discount yet. Its discount is refunded when it is applied.</summary>
+    public static bool CanTakeRefundedDiscount(InvoiceLineItem line) =>
+        IsDiscountable(line.BillingType)
+        && line.PaymentStatus == PaymentStatus.Paid
+        && line.Discount == 0m
+        && line.Quantity * line.UnitPrice > 0m;
+
+    /// <summary>
+    /// Puts approved discounts on the bill. An unpaid line's comes off what is still owed; a paid
+    /// line's (ADR-238, given from Edit Bill) is refunded now by <paramref name="refundMethod"/> —
+    /// a Payment of minus the discount, dated now, so the day the line was paid keeps its
+    /// collection and today shows the refund. Returns how much was refunded.
+    /// </summary>
+    public static async Task<decimal> ApplyAsync(
+        Invoice invoice,
+        IReadOnlyCollection<(Guid LineItemId, decimal Discount)> lines,
+        PaymentMethod refundMethod,
+        string? refundReference,
+        IPaymentRepository payments,
+        string? actorName,
+        Guid? actorId,
+        CancellationToken cancellationToken)
+    {
+        var paidIds = invoice.Items.Where(i => i.PaymentStatus == PaymentStatus.Paid).Select(i => i.Id).ToHashSet();
+        var unpaid = lines.Where(l => !paidIds.Contains(l.LineItemId)).ToList();
+        var paid = lines.Where(l => paidIds.Contains(l.LineItemId)).ToList();
+        if (unpaid.Count > 0)
+        {
+            invoice.ApplyDiscount(unpaid, actorName, actorId);
+        }
+
+        if (paid.Count > 0)
+        {
+            invoice.ApplyRefundedDiscount(paid, actorName, actorId);
+            foreach (var (lineItemId, discount) in paid.Where(l => l.Discount > 0))
+            {
+                await payments.AddAsync(Payment.Create(invoice.Id, lineItemId, -discount, refundMethod, refundReference, actorId), cancellationToken);
+            }
+        }
+
+        return paid.Sum(l => l.Discount);
+    }
+
     /// <summary>Why no new discount request may be raised on <paramref name="invoice"/>, or null.</summary>
     public static string? GetIneligibleReason(Invoice invoice)
     {
@@ -136,6 +180,7 @@ internal class InvoiceDiscountService : IInvoiceDiscountService
 
     private readonly IInvoiceRepository _invoiceRepository;
     private readonly IInvoiceDiscountRequestRepository _repository;
+    private readonly IPaymentRepository _paymentRepository;
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
     private readonly IConsultantService _consultantService;
@@ -143,12 +188,14 @@ internal class InvoiceDiscountService : IInvoiceDiscountService
     public InvoiceDiscountService(
         IInvoiceRepository invoiceRepository,
         IInvoiceDiscountRequestRepository repository,
+        IPaymentRepository paymentRepository,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
         IConsultantService consultantService)
     {
         _invoiceRepository = invoiceRepository;
         _repository = repository;
+        _paymentRepository = paymentRepository;
         _activityLog = activityLog;
         _billingSettings = billingSettings;
         _consultantService = consultantService;
@@ -291,11 +338,13 @@ internal class InvoiceDiscountService : IInvoiceDiscountService
         }
 
         // Payments are blocked while the request waits, so this only trips on data changed some
-        // other way — but a paid line must never be re-priced.
+        // other way — but a paid line must never be re-priced, unless the discount was given on
+        // it already paid, from Edit Bill, to be refunded (ADR-238).
         var lineDiscounts = discountRequest.LineDiscountsFor(approval.Id);
         var lineIds = lineDiscounts.Select(l => l.LineItemId).ToHashSet();
+        var refunds = discountRequest.RefundMethod is not null;
         if (invoice.Items.Where(i => lineIds.Contains(i.Id)).Count() != lineIds.Count
-            || invoice.Items.Any(i => lineIds.Contains(i.Id) && !InvoiceDiscountRules.CanTakeDiscount(i)))
+            || invoice.Items.Any(i => lineIds.Contains(i.Id) && !(InvoiceDiscountRules.CanTakeDiscount(i) || (refunds && InvoiceDiscountRules.CanTakeRefundedDiscount(i)))))
         {
             return Result<InvoiceDiscountRequestResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "The bill has changed since this discount was requested (a line was paid or already discounted) — reject the request instead.");
         }
@@ -303,15 +352,17 @@ internal class InvoiceDiscountService : IInvoiceDiscountService
         var invoiceBefore = invoice.ToResponse();
         var partDiscount = lineDiscounts.Sum(l => l.Discount);
 
-        // One SaveChanges for both: the request and its invoice share BillingDbContext.
-        invoice.ApplyDiscount(lineDiscounts, actor.UserName, actor.UserId);
+        // One SaveChanges for all: the request, its invoice and any refund share BillingDbContext.
+        var refunded = await InvoiceDiscountRules.ApplyAsync(
+            invoice, lineDiscounts, discountRequest.RefundMethod ?? PaymentMethod.Cash, discountRequest.RefundReference, _paymentRepository, actor.UserName, actor.UserId, cancellationToken);
         discountRequest.ApprovePart(approval.Id, actor.UserId, actor.UserName, request.Notes, InvoiceDiscountRules.IsOnBehalf(approval, actor));
         InvoiceDiscountRules.SettleInvoice(invoice, discountRequest, actor.UserId);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var response = discountRequest.ToResponse();
         await LogAsync(ActivityLogActions.Update, "InvoiceDiscountRequest", discountRequest.Id, invoice.InvoiceNumber, $"Approved {await DescribePartAsync(approval, cancellationToken)} discount of {ActivityLogMoney.Format(partDiscount)} on invoice {invoice.InvoiceNumber}", null, response, actor.UserId, cancellationToken);
-        await LogAsync(ActivityLogActions.Update, "Invoice", invoice.Id, invoice.InvoiceNumber, $"Applied a discount of {ActivityLogMoney.Format(partDiscount)} to invoice {invoice.InvoiceNumber}", invoiceBefore, invoice.ToResponse(), actor.UserId, cancellationToken);
+        var refundNote = refunded > 0 ? $" ({ActivityLogMoney.Format(refunded)} refunded by {discountRequest.RefundMethod})" : string.Empty;
+        await LogAsync(ActivityLogActions.Update, "Invoice", invoice.Id, invoice.InvoiceNumber, $"Applied a discount of {ActivityLogMoney.Format(partDiscount)} to invoice {invoice.InvoiceNumber}{refundNote}", invoiceBefore, invoice.ToResponse(), actor.UserId, cancellationToken);
 
         return Result<InvoiceDiscountRequestResponse>.Success(response);
     }

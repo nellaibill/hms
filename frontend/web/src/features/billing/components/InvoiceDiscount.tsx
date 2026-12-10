@@ -213,6 +213,10 @@ function DiscountDecisionDialog({ decision, request, approval, onBehalf, isSavin
             <span className="text-muted-foreground">Reason given: </span>
             <span className="text-foreground">{request.reason}</span>
           </div>
+          {/* ADR-238: given from Edit Bill on a paid line — approving refunds it. */}
+          {request.refundMethod && (
+            <div className="text-foreground">This bill is paid — approving refunds the discount to the patient by {PAYMENT_METHOD_LABELS[request.refundMethod]}.</div>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="discount-decision-notes">
@@ -384,7 +388,10 @@ export function InvoiceDiscountBanner({ billing }: { billing: Billing }) {
           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <div className="flex flex-1 flex-col gap-1">
             <span className="font-medium text-foreground">
-              Discount of {formatCurrency(latest.totalDiscount)} waiting for approval — collect payment once every part is decided
+              Discount of {formatCurrency(latest.totalDiscount)} waiting for approval —{' '}
+              {latest.refundMethod
+                ? `refunded by ${PAYMENT_METHOD_LABELS[latest.refundMethod]} once it's approved` // ADR-238: a paid bill's discount
+                : 'collect payment once every part is decided'}
             </span>
             {requested}
           </div>

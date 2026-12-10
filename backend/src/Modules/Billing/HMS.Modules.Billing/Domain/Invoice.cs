@@ -371,6 +371,27 @@ internal class Invoice : Entity
     }
 
     /// <summary>
+    /// ADR-238: applies a discount given from Edit Bill to lines that are already paid, and
+    /// recomputes the bill's totals. The caller records each line's refund (a Payment of minus its
+    /// discount). Like <see cref="ApplyDiscount"/>, leaves <see cref="DiscountStatus"/> alone.
+    /// </summary>
+    public void ApplyRefundedDiscount(IReadOnlyCollection<(Guid LineItemId, decimal Discount)> lines, string? approvedByName, Guid? approvedBy)
+    {
+        if (IsVoided)
+        {
+            throw new InvalidOperationException("A voided invoice can't be discounted.");
+        }
+
+        foreach (var (lineItemId, discount) in lines)
+        {
+            _items.First(i => i.Id == lineItemId).ApplyRefundedDiscount(discount, approvedByName, approvedBy);
+        }
+
+        RecalculateTotals();
+        MarkUpdated(approvedBy);
+    }
+
+    /// <summary>
     /// Reverts an OP bill once a Super Admin approves its <see cref="InvoiceRevertRequest"/>
     /// (ADR-106). Unlike <see cref="Void"/> this is allowed after payment: the invoice is voided
     /// (so every report and ledger total drops it) and flagged <see cref="IsReverted"/>, while

@@ -137,9 +137,30 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EmptyInvoice, "At least one billing item is required.");
         }
 
-        if (request.Items.Any(i => i.Discount > 0))
+        // ADR-238: a line Discount is a discount, as on a new bill (ADR-109) — applied at once for
+        // whoever decides discounts (or while approval is switched off, ADR-136), else sent for
+        // approval. A paid line's discount is refunded when it is applied.
+        var discountRows = request.Items.Where(i => i.Discount > 0).ToList();
+        var discountAppliesAtOnce = false;
+        if (discountRows.Count > 0)
         {
-            return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, "A discount can't be added when editing a bill.");
+            var settings = await _billingSettings.GetAsync(cancellationToken);
+            if (settings.DiscountsDisabled)
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountsDisabled, DiscountsDisabledMessage);
+            }
+
+            if (discountRows.Any(i => !InvoiceDiscountRules.IsDiscountable(i.BillingType)))
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges (consultation, radiology, laboratory, procedure, injection, file) can be discounted.");
+            }
+
+            if (discountRows.Any(i => i.Discount > i.Quantity * i.UnitPrice))
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "A line's discount can't be more than its charge.");
+            }
+
+            discountAppliesAtOnce = actor.DecidesDiscounts || !settings.DiscountsNeedApproval;
         }
 
         // Which saved line each row is.
@@ -216,12 +237,26 @@ internal partial class InvoiceService
             .ToDictionary(i => i.Id, i => i.BilledConsultantId ?? i.ConsultantId);
         var changes = new List<string>();
 
+        // The bill line each row became, for the rows' discounts (ADR-238).
+        var rowLines = new Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem>(ReferenceEqualityComparer.Instance);
         var applied = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid)
-            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labStarted, changes, actorId, cancellationToken)
-            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labStarted, changes, actorId, cancellationToken);
+            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labStarted, changes, rowLines, actorId, cancellationToken)
+            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labStarted, changes, rowLines, actorId, cancellationToken);
         if (!applied.IsSuccess)
         {
             return Result<InvoiceResponse>.Failure(applied.ErrorCode!, applied.Error!);
+        }
+
+        InvoiceDiscountRequest? discountRequest = null;
+        if (discountRows.Count > 0)
+        {
+            var discounted = await ApplyEditDiscountAsync(invoice, request, discountRows, rowLines, discountAppliesAtOnce, actor, changes, cancellationToken);
+            if (!discounted.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(discounted.ErrorCode!, discounted.Error!);
+            }
+
+            discountRequest = discounted.Value;
         }
 
         var patientName = NameCase.Format(request.PatientName.Trim());
@@ -255,6 +290,11 @@ internal partial class InvoiceService
             : string.Empty;
         var after = invoice.ToResponse();
         await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}{olderBill}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
+        if (discountRequest is not null)
+        {
+            var verb = discountRequest.Status == InvoiceDiscountRequestStatus.Approved ? "Applied" : "Requested";
+            await LogAsync(ActivityLogActions.Update, invoice, $"{verb} a discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} on invoice {invoice.InvoiceNumber}: {discountRequest.Reason}", null, discountRequest.ToResponse(), actorId, cancellationToken);
+        }
 
         // A consultation's consultant corrected on a bill that stayed on its visit: the patient
         // waits in the new doctor's queue now, not the old one's (ADR-199).
@@ -274,6 +314,66 @@ internal partial class InvoiceService
         }
 
         return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
+    }
+
+    /// <summary>
+    /// ADR-238: the discount given in Edit Bill, on the lines the edit left — recorded as a
+    /// discount request like a new bill's (ADR-109/111). Applied at once when
+    /// <paramref name="appliesAtOnce"/>: an unpaid line's discount comes off what is owed, a paid
+    /// line's is refunded now by the settlement method. Otherwise the bill waits for approval, and
+    /// a paid line's discount is refunded by that method when its part is approved.
+    /// </summary>
+    private async Task<Result<InvoiceDiscountRequest>> ApplyEditDiscountAsync(
+        Invoice invoice,
+        UpdateInvoiceRequest request,
+        IReadOnlyList<UpdateInvoiceLineItemRequest> discountRows,
+        IReadOnlyDictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
+        bool appliesAtOnce,
+        BillingActor actor,
+        List<string> changes,
+        CancellationToken cancellationToken)
+    {
+        var lines = new List<(InvoiceLineItem Line, decimal Discount)>();
+        foreach (var row in discountRows)
+        {
+            if (!rowLines.TryGetValue(row, out var line)
+                || !(InvoiceDiscountRules.CanTakeDiscount(line) || InvoiceDiscountRules.CanTakeRefundedDiscount(line))
+                || row.Discount > line.Quantity * line.UnitPrice)
+            {
+                return Result<InvoiceDiscountRequest>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges with a price and no discount yet can be discounted — reload the bill and try again.");
+            }
+
+            lines.Add((line, row.Discount));
+        }
+
+        var discountRequest = InvoiceDiscountRequest.Create(invoice, lines, request.DiscountType, request.DiscountValue, request.DiscountReason!, actor.UserName, actor.UserId);
+        var method = request.SettlementMethod ?? PaymentMethod.Cash;
+        var reference = Normalize(request.SettlementReference);
+        var refunds = lines.Any(l => l.Line.PaymentStatus == PaymentStatus.Paid);
+        if (refunds)
+        {
+            discountRequest.SetRefund(method, reference);
+        }
+
+        if (appliesAtOnce)
+        {
+            var refunded = await InvoiceDiscountRules.ApplyAsync(invoice, discountRequest.LineDiscounts(), method, reference, _paymentRepository, actor.UserName, actor.UserId, cancellationToken);
+            discountRequest.ApproveAll(actor.UserId, actor.UserName);
+            InvoiceDiscountRules.SettleInvoice(invoice, discountRequest, actor.UserId);
+            changes.Add(refunded > 0
+                ? $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} given ({ActivityLogMoney.Format(refunded)} refunded by {method})"
+                : $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} given");
+        }
+        else
+        {
+            invoice.MarkDiscountPending(actor.UserId);
+            changes.Add(refunds
+                ? $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} sent for approval, refunded by {method} once approved"
+                : $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} sent for approval");
+        }
+
+        await _discountRequestRepository.AddAsync(discountRequest, cancellationToken);
+        return Result<InvoiceDiscountRequest>.Success(discountRequest);
     }
 
     /// <summary>
@@ -337,6 +437,7 @@ internal partial class InvoiceService
         IReadOnlyDictionary<Guid, InvoiceLineItem> savedLines,
         IReadOnlyCollection<Guid> labStarted,
         List<string> changes,
+        Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
         Guid? actorId,
         CancellationToken cancellationToken)
     {
@@ -353,6 +454,7 @@ internal partial class InvoiceService
             var row = request.Items.FirstOrDefault(i => i.Id == line.Id);
             if (row is not null && IsBilledAsSaved(line, row))
             {
+                rowLines[row] = line;
                 if (!IsSameConsultant(line, row))
                 {
                     changed.Add(row);
@@ -438,9 +540,10 @@ internal partial class InvoiceService
         var method = request.SettlementMethod ?? PaymentMethod.Cash;
         var reference = request.SettlementReference;
         decimal collectedTotal = 0m, refundedTotal = 0m;
-        foreach (var spec in addedSpecs)
+        foreach (var (spec, row) in addedSpecs.Zip(added))
         {
             var line = invoice.AddLine(spec, actorId);
+            rowLines[row] = line;
             invoice.MarkItemPaid(line.Id, actorId);
             if (line.Total > 0)
             {
@@ -543,6 +646,7 @@ internal partial class InvoiceService
         IReadOnlyDictionary<Guid, InvoiceLineItem> savedLines,
         IReadOnlyCollection<Guid> labStarted,
         List<string> changes,
+        Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
         Guid? actorId,
         CancellationToken cancellationToken)
     {
@@ -573,12 +677,13 @@ internal partial class InvoiceService
 
             if (row.Id is not { } rowId)
             {
-                invoice.AddLine(spec, actorId);
+                rowLines[row] = invoice.AddLine(spec, actorId);
                 added++;
                 continue;
             }
 
             var line = savedLines[rowId];
+            rowLines[row] = line;
             if (!IsSameLine(line, spec))
             {
                 if (IsBilledAsSaved(line, row))
