@@ -20,7 +20,7 @@ export const ACTIVITY_LOG_SWITCH = 'identity-administration.activity-log';
 export const VIEW_PROFIT_SWITCH = 'finance-billing.view-profit';
 
 /**
- * ADR-237: Hospital Reference Data, one switch per card on the Hospital and HR tabs (by the hub's
+ * ADR-240: Hospital Reference Data, one switch per card on the Hospital and HR tabs (by the hub's
  * card key), and one for each of the Pharmacy & Inventory and Finance tabs.
  */
 export const REFERENCE_DATA_SWITCHES = {

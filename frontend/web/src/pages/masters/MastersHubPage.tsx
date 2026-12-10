@@ -143,7 +143,7 @@ export default function MastersHubPage() {
   const isSuperAdmin = user?.role === 'superAdmin';
   const { data: branding, isPending: brandingPending } = useBrandingQuery();
   const shownToReceptionist = branding?.receptionistAccess.visibleReferenceData ?? [];
-  // ADR-237: another role sees each card whose switch it holds (Roles → Settings).
+  // ADR-240: another role sees each card whose switch it holds (Roles → Settings).
   const seesEveryCard = isSuperAdmin;
   const hasAnySwitch = ALL_REFERENCE_DATA_SWITCHES.some((key) => hasPermission(key));
   const isShown = (key: string, section?: string) => {

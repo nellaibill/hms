@@ -37,7 +37,7 @@ _To be documented._
 
 ## Decisions
 
-### ADR-237: Hospital Reference Data switches per card
+### ADR-240: Hospital Reference Data switches per card
 **Date:** 2026-12-10
 **Status:** Accepted (replaces ADR-236's single `identity-administration.reference-data` key)
 

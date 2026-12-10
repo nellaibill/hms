@@ -1592,7 +1592,7 @@ internal static class PermissionSeedData
                 DeletedAt = (DateTime?)null,
                 DeletedBy = (Guid?)null
             },
-            // ADR-237: one switch per Hospital Reference Data card (Hospital and HR tabs), one for
+            // ADR-240: one switch per Hospital Reference Data card (Hospital and HR tabs), one for
             // Pharmacy & Inventory and one for Finance; replaces ADR-236's single reference-data key.
             new
             {

@@ -446,7 +446,7 @@ const mastersRoutes = [
       // Reference Data switch, which sees every card (ADR-236).
       { element: <RequireReferenceDataAccess switchKeys={ALL_REFERENCE_DATA_SWITCHES} />, children: [featureRoutes('settings.reference-data', [{ path: 'admin/masters', element: withSuspense(<MastersHubPage />) }])] },
       {
-        // ADR-237: each master opens with its own card's switch.
+        // ADR-240: each master opens with its own card's switch.
         element: <RequireMasterEntityAccess />,
         children: [
           { path: 'admin/masters/:entityKey', element: withSuspense(<MasterListPage />) },

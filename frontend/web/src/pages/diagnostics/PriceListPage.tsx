@@ -137,7 +137,7 @@ export default function PriceListPage() {
   const canViewProfit = useCanViewProfit();
   // ADR-236: the Hospital Reference Data switch works the reference data the way
   // identity-administration's view/create/edit do (the Masters API takes either).
-  // ADR-237: the Price List switch edits procedures, injections and files; consultants' charges
+  // ADR-240: the Price List switch edits procedures, injections and files; consultants' charges
   // also need the Consultants switch.
   const referenceData = hasPermission(REFERENCE_DATA_SWITCHES['price-list']);
   const canSeeConsultations = hasPermission('identity-administration.view') || referenceData;

@@ -340,7 +340,7 @@ export function sectionKeys(section: RoleSection): string[] {
   });
 }
 
-/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (77 keys, ADR-235–237). */
+/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (77 keys, ADR-235, ADR-236, ADR-240). */
 export const ALL_CATALOG_KEYS: readonly string[] = ROLE_SECTIONS.flatMap(sectionKeys);
 
 /** Granted keys out of every key on the page. */
