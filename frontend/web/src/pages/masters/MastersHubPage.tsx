@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
-import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
+import { ALL_REFERENCE_DATA_SWITCHES, REFERENCE_DATA_SWITCHES, referenceDataSwitchFor } from '@/features/auth/superAdminSwitches';
 import { useUpdateReceptionistAccessMutation } from '@/features/branding/hooks/useBrandingMutations';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { employeesQueryKey } from '@/features/employees';
@@ -143,11 +143,15 @@ export default function MastersHubPage() {
   const isSuperAdmin = user?.role === 'superAdmin';
   const { data: branding, isPending: brandingPending } = useBrandingQuery();
   const shownToReceptionist = branding?.receptionistAccess.visibleReferenceData ?? [];
-  // ADR-236: a role with the Hospital Reference Data switch sees every card, as the Super Admin does.
-  const seesEveryCard = isSuperAdmin || hasPermission(SETTINGS_SWITCHES.referenceData);
-  const isShown = (key: string) => seesEveryCard || shownToReceptionist.includes(key);
+  // ADR-240: another role sees each card whose switch it holds (Roles → Settings).
+  const seesEveryCard = isSuperAdmin;
+  const hasAnySwitch = ALL_REFERENCE_DATA_SWITCHES.some((key) => hasPermission(key));
+  const isShown = (key: string, section?: string) => {
+    const switchKey = referenceDataSwitchFor(key, section);
+    return seesEveryCard || (switchKey !== undefined && hasPermission(switchKey)) || shownToReceptionist.includes(key);
+  };
 
-  const configs = getAllMasterConfigs().filter((config) => !HIDDEN_FROM_HUB.has(config.key) && isShown(config.key));
+  const configs = getAllMasterConfigs().filter((config) => !HIDDEN_FROM_HUB.has(config.key) && isShown(config.key, config.section));
   const [activeSection, setActiveSection] = useState<string>(MASTER_SECTIONS[0]);
 
   // Cheap per-entity count for the hub cards below — only meta.totalCount is needed, so a
@@ -198,7 +202,8 @@ export default function MastersHubPage() {
     // hospital without Central Laboratory isn't shown cards that only open "not available".
     if (section === 'Hospital Reference Data' && canSeeDiagnosticCatalog) {
       for (const card of diagnosticCatalogCards.filter((candidate) => isShown(candidate.key))) {
-        const description = !seesEveryCard && card.receptionistDescription ? card.receptionistDescription : card.description;
+        const fullDescription = seesEveryCard || hasPermission(REFERENCE_DATA_SWITCHES['price-list']);
+        const description = !fullDescription && card.receptionistDescription ? card.receptionistDescription : card.description;
         cards.push({ key: card.key, icon: card.icon, label: card.label, description, path: card.path });
       }
     }
@@ -233,7 +238,7 @@ export default function MastersHubPage() {
         icon={Database}
         title="Hospital Reference Data"
         subtitle={
-          seesEveryCard
+          seesEveryCard || hasAnySwitch
             ? 'Reference data grouped by the module that owns it — Hospital, HR, Pharmacy & Inventory, and Finance.'
             : 'The reference data the Super Admin has shown to the Receptionist.'
         }

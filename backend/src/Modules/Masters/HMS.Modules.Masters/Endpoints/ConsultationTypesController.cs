@@ -37,7 +37,7 @@ public class ConsultationTypesController : ControllerBase
     /// <response code="201">The consultation type was created.</response>
     /// <response code="400">The request failed validation, or the code is already in use.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-consultation-types")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateConsultationTypeRequest request, CancellationToken cancellationToken)
     {
@@ -86,7 +86,7 @@ public class ConsultationTypesController : ControllerBase
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No consultation type was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-consultation-types")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateConsultationTypeRequest request, CancellationToken cancellationToken)
     {
@@ -109,7 +109,7 @@ public class ConsultationTypesController : ControllerBase
     /// <response code="204">The consultation type was deleted.</response>
     /// <response code="404">No consultation type was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.delete", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.delete", "identity-administration.ref-consultation-types")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

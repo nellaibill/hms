@@ -28,7 +28,7 @@ public class TaxesController : ControllerBase
 
     /// <summary>Creates a new tax.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-finance")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateTaxRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class TaxesController : ControllerBase
 
     /// <summary>Updates a tax.</summary>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-finance")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateTaxRequest request, CancellationToken cancellationToken)
     {

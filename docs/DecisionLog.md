@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-240: Hospital Reference Data switches per card
+**Date:** 2026-12-10
+**Status:** Accepted (replaces ADR-236's single `identity-administration.reference-data` key)
+
+**Decision**
+- The Roles page gives each card on the Hospital tab (Departments, Consultants, Appointment Types, Consultation Types, Diagnoses, Price List, Diagnostic Categories, External Labs) and the HR tab (Employees, Designations) its own switch. Pharmacy & Inventory and Finance each have a single switch that covers every card on that tab.
+- A role sees only the cards that are switched on. Each master's add, edit and delete on the server accepts the matching switch, as before also `identity-administration.create`, `.edit` or `.delete`. Each master's page opens with its switch, and as before also with `identity-administration.view`.
+- Some cards still need another permission:
+  - Price List, Diagnostic Categories and External Labs also need Diagnostics View.
+  - Employees also needs Workforce View.
+  - Editing a consultant's charges on the Price List also needs the Consultants switch.
+
+**Consequences**
+- Identity migration `AddReferenceDataCardPermissions` adds the 12 keys and removes `identity-administration.reference-data`. Run Identity Migrate on deploy.
+
 ### ADR-239: Radiology Billing lists the radiology doctors first
 **Date:** 2026-12-10
 **Status:** Accepted

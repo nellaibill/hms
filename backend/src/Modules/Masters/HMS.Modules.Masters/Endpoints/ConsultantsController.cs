@@ -36,7 +36,7 @@ public class ConsultantsController : ControllerBase
     /// <response code="201">The consultant was created.</response>
     /// <response code="400">The request failed validation, the code is already in use, or the referenced department doesn't exist.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.create", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-consultants")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateConsultantRequest request, CancellationToken cancellationToken)
     {
@@ -85,7 +85,7 @@ public class ConsultantsController : ControllerBase
     /// <response code="400">The request failed validation, or the referenced department doesn't exist.</response>
     /// <response code="404">No consultant was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-consultants")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateConsultantRequest request, CancellationToken cancellationToken)
     {
@@ -108,7 +108,7 @@ public class ConsultantsController : ControllerBase
     /// <response code="204">The consultant was deleted.</response>
     /// <response code="404">No consultant was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.delete", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.delete", "identity-administration.ref-consultants")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -121,7 +121,7 @@ public class ConsultantsController : ControllerBase
     /// <response code="400">The file failed validation (not JPG/PNG, over 2MB, or not a real image).</response>
     /// <response code="404">No consultant was found for the given id.</response>
     [Authorize]
-    [RequireAnyPermission("identity-administration.edit", "identity-administration.reference-data")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-consultants")]
     [HttpPost("{id:guid}/photo")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadPhoto(Guid id, IFormFile photo, CancellationToken cancellationToken)

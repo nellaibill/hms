@@ -869,14 +869,146 @@ namespace HMS.Database.Migrations.Identity.Migrations
                         },
                         new
                         {
-                            Id = new Guid("0788c483-51bb-40c8-959b-21a1783338e9"),
-                            Action = "reference-data",
+                            Id = new Guid("a46ac64f-d2dd-4ad8-963b-9cd7c930bdca"),
+                            Action = "ref-departments",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DisplayOrder = 6,
                             IsActive = true,
                             IsDeleted = false,
-                            Key = "identity-administration.reference-data",
-                            Label = "Hospital Reference Data",
+                            Key = "identity-administration.ref-departments",
+                            Label = "Reference Data: Departments",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("be92654b-bf62-43ee-afb4-3bb135754984"),
+                            Action = "ref-consultants",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-consultants",
+                            Label = "Reference Data: Consultants",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("d14bfe22-974c-4d01-99b0-b9f99fa914e5"),
+                            Action = "ref-appointment-types",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-appointment-types",
+                            Label = "Reference Data: Appointment Types",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("02d30576-d125-4ce1-9172-27f424db303b"),
+                            Action = "ref-consultation-types",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-consultation-types",
+                            Label = "Reference Data: Consultation Types",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("3e8ed89e-8426-4cb1-b372-341d189e1cba"),
+                            Action = "ref-diagnoses",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-diagnoses",
+                            Label = "Reference Data: Diagnoses",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("560bcb3d-d567-49f6-8607-a98ce5ebc353"),
+                            Action = "ref-price-list",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-price-list",
+                            Label = "Reference Data: Price List",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("eba439cc-9386-4cbf-8ab3-fcbabf3c923b"),
+                            Action = "ref-diagnostic-categories",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-diagnostic-categories",
+                            Label = "Reference Data: Diagnostic Categories",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("c731bb44-3e78-437a-9d8d-f67592559459"),
+                            Action = "ref-external-labs",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-external-labs",
+                            Label = "Reference Data: External Labs",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f54a73cb-9266-4a0d-89b6-4096522b1a3a"),
+                            Action = "ref-employees",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-employees",
+                            Label = "Reference Data: Employees",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("61ea513d-9bbd-4b95-8bc0-7779c77d0e4b"),
+                            Action = "ref-designations",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-designations",
+                            Label = "Reference Data: Designations",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("52e6d1fb-339c-4435-9e43-af75a285a6cc"),
+                            Action = "ref-pharmacy-inventory",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-pharmacy-inventory",
+                            Label = "Reference Data: Pharmacy & Inventory",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("e9e2c428-e9eb-4689-9417-98e40df7aaa7"),
+                            Action = "ref-finance",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-finance",
+                            Label = "Reference Data: Finance",
                             Module = "identity-administration"
                         },
                         new
