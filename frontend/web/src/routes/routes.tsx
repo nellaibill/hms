@@ -299,12 +299,25 @@ const adminAndEngagementRoutes = [
   },
 ];
 
-const moduleRoutes = getAllLeaves()
+// ADR-235: each of these menu pages also checks its menu's feature and '.view' permission — the
+// rules the sidebar already uses — so an address typed where the menu isn't shown (OPD, HR, IPD,
+// Pharmacy, Hospital Inventory, the Central Laboratory hub…) says "not available" or "no
+// permission" instead of opening the page frame with every request refused.
+// Hospital Inventory's product list is read on pharmacy.view (ProductsController), and Pharmacy
+// Setup links to it, so that page checks pharmacy.view rather than its menu's support-services.view.
+const leafPagePermission: Record<string, string> = { '/support/inventory': 'pharmacy.view' };
+const moduleRoutes: RouteObject[] = getAllLeaves()
   .filter((leaf) => !routeGatedLeafPaths.has(leaf.path))
-  .map((leaf) => ({
-    path: leaf.path.slice(1),
-    element: specialPages[leaf.path] ?? <PlaceholderPage title={leaf.label} description={leaf.description} icon={leaf.icon} />,
-  }));
+  .map((leaf): RouteObject => {
+    let route: RouteObject = {
+      path: leaf.path.slice(1),
+      element: specialPages[leaf.path] ?? <PlaceholderPage title={leaf.label} description={leaf.description} icon={leaf.icon} />,
+    };
+    const permission = leafPagePermission[leaf.path] ?? (leaf.permission && `${leaf.permission}.view`);
+    if (permission) route = { element: <RequirePermissionRoute permission={permission} />, children: [route] };
+    if (leaf.feature) route = { element: <RequireFeatureRoute feature={leaf.feature} />, children: [route] };
+    return route;
+  });
 
 // Users (HMS.Modules.Identity) is the one reference module with a real,
 // API-integrated UI — reachable from the Settings page ("User Accounts"),
@@ -322,9 +335,16 @@ const userRoutes = [
 // specialPages above; these cover the create/view/edit sub-routes, mirroring userRoutes' shape.
 const patientRoutes = [
   { path: 'patients/registration/new', element: <BlockedForRoles roles={['doctor']}>{withSuspense(<PatientRegistrationCreatePage />)}</BlockedForRoles> },
-  { path: 'patients/registration/:id', element: withSuspense(<PatientViewPage />) },
-  { path: 'patients/registration/:id/edit', element: withSuspense(<PatientEditPage />) },
-  { path: 'patients/registration/:id/visits/new', element: withSuspense(<PatientRecordVisitPage />) },
+  // ADR-235: a patient's own pages need patient-management.view, so without it they say "no
+  // permission" rather than waiting on "Loading patient…" for a patient the server won't send.
+  {
+    element: <RequirePermissionRoute permission="patient-management.view" />,
+    children: [
+      { path: 'patients/registration/:id', element: withSuspense(<PatientViewPage />) },
+      { path: 'patients/registration/:id/edit', element: withSuspense(<PatientEditPage />) },
+      { path: 'patients/registration/:id/visits/new', element: withSuspense(<PatientRecordVisitPage />) },
+    ],
+  },
   // Bulk Excel import (Super Admin only — gated in-page via RequirePermission, same as every
   // other patients/* route here; entry point lives on PatientRegistrationHubPage, not the main
   // sidebar). ':batchId' is optional in effect (two routes, one element) so a fresh upload and

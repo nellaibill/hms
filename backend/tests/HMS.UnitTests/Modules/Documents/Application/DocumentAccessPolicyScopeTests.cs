@@ -53,10 +53,33 @@ public class DocumentAccessPolicyScopeTests
     [Fact]
     public void TheScope_NeverWidensTheTable()
     {
-        // labTechnician has no Patient access in the LoginType table; a Patient scope doesn't add it.
-        var actor = new DocumentActor(Guid.NewGuid(), "labTechnician", PatientOnly);
+        // accounts has no Patient access in the LoginType table; a Patient scope doesn't add it.
+        var actor = new DocumentActor(Guid.NewGuid(), "accounts", PatientOnly);
 
         _sut.CanRead(actor, DocumentOwnerType.Patient, DocumentClassification.Internal).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("staff")]
+    [InlineData("labTechnician")]
+    public void StaffAndLabTechnicianSignIns_ReachPatientDocuments(string loginType)
+    {
+        // ADR-235: the Admin and OP Staff roles sign in as "staff" (ADR-213); neither they nor a
+        // Lab Technician could see or upload a patient's documents whatever their permissions.
+        var actor = new DocumentActor(Guid.NewGuid(), loginType, PatientOnly);
+
+        _sut.CanRead(actor, DocumentOwnerType.Patient, DocumentClassification.Internal).Should().BeTrue();
+        _sut.CanWrite(actor, DocumentOwnerType.Patient).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AStaffSignIn_ReachesNoOtherOwnerType_AndNoRestrictedDocuments()
+    {
+        var actor = new DocumentActor(Guid.NewGuid(), "staff");
+
+        _sut.CanRead(actor, DocumentOwnerType.Billing, DocumentClassification.Internal).Should().BeFalse();
+        _sut.CanRead(actor, DocumentOwnerType.Staff, DocumentClassification.Internal).Should().BeFalse();
+        _sut.CanRead(actor, DocumentOwnerType.Patient, DocumentClassification.Restricted).Should().BeFalse();
     }
 
     [Fact]

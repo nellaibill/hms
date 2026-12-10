@@ -8,6 +8,8 @@ import type { PermissionAction } from './types';
  * granted from the page, and before ADR-234 saving silently dropped such keys
  * (pharmacy.view-cost, discharge-summary.*, finance-billing.discount-approve,
  * patient-management.import). `ALL_CATALOG_KEYS` is the whole list.
+ * ADR-235 leaves out the six keys nothing checks (reports-analytics.*, support-services.delete,
+ * pharmacy.delete); a role that holds them keeps them, since saving keeps keys the page doesn't list.
  */
 
 /** One on/off permission, with what it lets the role do. */
@@ -15,6 +17,8 @@ export interface PermissionSwitch {
   key: string;
   label: string;
   hint?: string;
+  /** Another switch this one does nothing without (ADR-235); the page says so while it's off. */
+  requires?: { key: string; label: string };
 }
 
 /** Edit Bill / Cancel Bill: Off, today's bills, or any day's (ADR-232). "Any day" holds both keys. */
@@ -143,6 +147,7 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
             key: BILLING_PERMISSIONS.approveCancellations,
             label: 'Approve cancellation requests',
             hint: "Approve or reject others' Cancel Bill requests; they show in the Tasks menu.",
+            requires: { key: BILLING_PERMISSIONS.view, label: 'Open billing and bills' },
           },
           {
             key: BILLING_PERMISSIONS.approveDiscounts,
@@ -203,7 +208,15 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
       {
         kind: 'modules',
         title: 'Modules',
-        rows: [moduleRow('pharmacy', 'Pharmacy', undefined, [{ key: 'pharmacy.view-cost', label: 'See purchase cost and margin' }])],
+        // ADR-235: no Delete — nothing in the pharmacy checks pharmacy.delete.
+        rows: [
+          {
+            module: 'pharmacy',
+            label: 'Pharmacy',
+            keys: { view: 'pharmacy.view', create: 'pharmacy.create', edit: 'pharmacy.edit' },
+            extras: [{ key: 'pharmacy.view-cost', label: 'See purchase cost and margin' }],
+          },
+        ],
       },
     ],
   },
@@ -218,9 +231,16 @@ export const ROLE_SECTIONS: readonly RoleSection[] = [
         rows: [
           moduleRow('records-compliance', 'Records and Compliance', 'Records and Certificates, E-MRD, documents.'),
           moduleRow('workforce-admin', 'Workforce and Administration', 'Human Resource Management.'),
-          moduleRow('support-services', 'Support Services', 'Ambulance, Hospital Inventory.'),
+          // ADR-235: no Delete — nothing checks support-services.delete. Reports and Analytics has
+          // no row: none of its four keys is checked anywhere (reports follow Billing and the
+          // Accounts tabs). Roles that hold these keys keep them on save.
+          {
+            module: 'support-services',
+            label: 'Support Services',
+            hint: 'Ambulance, Hospital Inventory.',
+            keys: { view: 'support-services.view', create: 'support-services.create', edit: 'support-services.edit' },
+          },
           moduleRow('engagement', 'Engagement', 'Programmes and Calendar, Messages.'),
-          moduleRow('reports-analytics', 'Reports and Analytics'),
           moduleRow('identity-administration', 'Roles, Users and Settings', 'Roles, users, masters and settings pages.'),
         ],
       },
@@ -238,7 +258,7 @@ export function sectionKeys(section: RoleSection): string[] {
   });
 }
 
-/** Every permission key the page can switch — the whole catalog (64 keys). */
+/** Every permission key the page can switch — the whole catalog less the six keys nothing checks (58 keys, ADR-235). */
 export const ALL_CATALOG_KEYS: readonly string[] = ROLE_SECTIONS.flatMap(sectionKeys);
 
 /** Granted keys out of every key on the page. */

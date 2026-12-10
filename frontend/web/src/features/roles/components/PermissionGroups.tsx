@@ -44,6 +44,9 @@ function SwitchGrid({ switches, granted, onToggle, readOnly }: GroupProps & { sw
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">{item.label}</p>
             {item.hint && <p className="text-xs text-muted-foreground">{item.hint}</p>}
+            {item.requires && !granted.has(item.requires.key) && (
+              <p className="mt-0.5 text-xs font-medium text-amber-700">Needs "{item.requires.label}" under Bills — without it this has no effect.</p>
+            )}
           </div>
           <Switch
             checked={granted.has(item.key)}

@@ -49,7 +49,9 @@ export function useApprovalTasks() {
   const { user, scopedConsultantId, hasPermission } = useAuth();
   const isSuperAdmin = user?.role === 'superAdmin';
   // ADR-232: cancellation requests go to a Super Admin and any role allowed to approve them.
-  const approvesCancellations = hasPermission(BILLING_PERMISSIONS.approveCancellations);
+  // ADR-235: listing them (and opening the bill) needs "Open billing and bills" as well, so
+  // without it the menu asks nothing rather than failing on every page.
+  const approvesCancellations = hasPermission(BILLING_PERMISSIONS.approveCancellations) && hasPermission(BILLING_PERMISSIONS.view);
 
   const reverts = useQuery({
     queryKey: revertRequestsQueryKey(PENDING_REVERTS),

@@ -106,8 +106,12 @@ export function OpdPatientListTable({ filters, page, onPageChange, sort, onSortC
     search: filters.search || undefined,
   });
 
-  const { getStatus: getPaymentStatus, getUnpaidInvoiceIds } = useVisitPaymentStatusesQuery((data?.items ?? []).map((row) => row.patientId));
   const { hasPermission } = useAuth();
+  // ADR-235: bill lookups need finance-billing.view, so a viewer without it asks for none.
+  const { getStatus: getPaymentStatus, getUnpaidInvoiceIds } = useVisitPaymentStatusesQuery(
+    (data?.items ?? []).map((row) => row.patientId),
+    hasPermission('finance-billing.view'),
+  );
   // Only a doctor starts a consultation — the same clinical-care.edit the start-consultation
   // endpoint requires. Anyone else (e.g. the front desk) sees Consult disabled.
   const canConsult = hasPermission('clinical-care.edit');

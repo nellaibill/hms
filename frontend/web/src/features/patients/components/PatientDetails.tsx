@@ -387,10 +387,12 @@ function AtAGlanceStrip({ patient }: { patient: Patient }) {
   const { hasFeature, hasPermission } = useAuth();
   const canViewClinical = hasPermission('clinical-care.view');
   const canViewAdmissions = canViewClinical && hasFeature('ipd');
+  // ADR-235: bills need finance-billing.view; viewers without it see a dash, like IP Admissions.
+  const canViewBills = hasPermission('finance-billing.view');
 
   const { data: visits, isPending: visitsPending } = usePatientVisitsQuery(patient.id);
   const { data: documents, isPending: documentsPending } = usePatientDocumentsQuery(patient.id);
-  const { data: billings, isPending: billingsPending } = usePatientInvoicesQuery(patient.id);
+  const { data: billings, isPending: billingsPending } = usePatientInvoicesQuery(patient.id, canViewBills);
   // IP admissions and written prescriptions live in the IPD and OPD Consultation modules, not in
   // visits/documents — both endpoints need clinical-care.view, so viewers without it see a dash.
   const admissionsQuery = usePatientAdmissionsQuery(patient.id, canViewAdmissions);
@@ -438,8 +440,8 @@ function AtAGlanceStrip({ patient }: { patient: Patient }) {
           : null,
     ],
     ['Total Prescriptions', prescriptionsPending ? dash : prescriptionCount],
-    ['Total Bills', billingsPending ? dash : formatCurrency(totalBills)],
-    ['Outstanding', billingsPending ? dash : formatCurrency(outstanding)],
+    ['Total Bills', !canViewBills ? '—' : billingsPending ? dash : formatCurrency(totalBills)],
+    ['Outstanding', !canViewBills ? '—' : billingsPending ? dash : formatCurrency(outstanding)],
   ];
   const shownStats = stats.filter(([, value]) => value !== null);
 
@@ -864,17 +866,21 @@ export function PatientDetails({ patient, activeTab, onActiveTabChange }: Patien
   const { hasPermission } = useAuth();
   // Searches document content, so it follows the same permission as viewing documents.
   const canSearchDocuments = hasPermission('records-compliance.view');
+  // ADR-235: the Billing tab lists the patient's bills, which need finance-billing.view; without
+  // it the tab is left out (an address with ?tab=billing opens Overview).
+  const canViewBills = hasPermission('finance-billing.view');
+  const shownTab = activeTab === 'billing' && !canViewBills ? 'overview' : activeTab;
 
   return (
     <div className="flex flex-col gap-3">
       {patient.requiresDataVerification && <DataVerificationBanner />}
-      <Tabs value={activeTab} onValueChange={onActiveTabChange}>
+      <Tabs value={shownTab} onValueChange={onActiveTabChange}>
       <TabsList>
         <TabsTrigger value="overview">Overview</TabsTrigger>
         <TabsTrigger value="visits">Visits</TabsTrigger>
         <TabsTrigger value="medical-information">Medical Information</TabsTrigger>
         <TabsTrigger value="documents">Documents</TabsTrigger>
-        <TabsTrigger value="billing">Billing</TabsTrigger>
+        {canViewBills && <TabsTrigger value="billing">Billing</TabsTrigger>}
         <TabsTrigger value="timeline">Timeline</TabsTrigger>
         <TabsTrigger value="next-schedule">Next Schedule</TabsTrigger>
         {canSearchDocuments && (
@@ -901,9 +907,11 @@ export function PatientDetails({ patient, activeTab, onActiveTabChange }: Patien
         <PatientDocumentsTab patient={patient} />
       </TabsContent>
 
-      <TabsContent value="billing" className="pt-2.5">
-        <PatientBillingPanel patientId={patient.id} />
-      </TabsContent>
+      {canViewBills && (
+        <TabsContent value="billing" className="pt-2.5">
+          <PatientBillingPanel patientId={patient.id} />
+        </TabsContent>
+      )}
 
       <TabsContent value="timeline" className="pt-2.5">
         <PatientTimelineTab patient={patient} onNavigateToTab={onActiveTabChange} />

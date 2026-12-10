@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-235: Fixes from the 10 Dec permission check of Admin, Receptionist, Lab Technician and OP Staff
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Before production the user asked for every permission to be switched on and off for Admin, Receptionist, Lab Technician and OP Staff and checked, both at the API and on screen. No switch let a role do more than it should, but eight things did not work as the Roles page suggested. Since ADR-213 the Admin and OP Staff roles sign in as "staff", which two older login-type lists did not know.
+
+**Decision**
+1. Patient documents: the document rules (DocumentAccessPolicy) give the "staff" sign-in Patient documents, and the Lab Technician sign-in Patient documents beside Lab and Radiology. The endpoints' permissions (ADR-130) still decide view, upload and delete.
+2. OPD Scheduled Visits and Marked Patients: "staff" joins the login types these lists are for, on the server and the OPD page. clinical-care.view still gates both.
+3. Approve cancellation requests needs "Open billing and bills": the Roles page says so under the switch while it is off, and the Tasks menu only asks for cancellation requests when the role has both.
+4. Billing's test and scan lists: reading diagnostic services, packages and categories takes diagnostics.view or finance-billing.view, so a role that bills but has no Diagnostics View can still pick lab tests and scans. Changing them still needs the Diagnostics permissions.
+5. Without finance-billing.view the patient page has no Billing tab, its Total Bills and Outstanding show a dash, the Timeline leaves bills out, and the OPD list asks for no bills (its payment badge reads as before).
+6. The Roles page no longer shows the six keys nothing checks: Reports and Analytics (all four), Support Services Delete and Pharmacy Delete. Roles that hold them keep them.
+7. Each sidebar menu's page checks what the sidebar checks, the menu's feature and its View permission, and a patient's page, edit page and new-visit page check patient-management.view, so a typed address shows "This feature isn't available for your hospital" or "You don't have permission to access this" rather than a page whose requests all fail. Hospital Inventory is the one exception: its product list is read on pharmacy.view and Pharmacy Setup links to it, so its page checks pharmacy.view.
+8. The dashboard's Calendar card asks for events only when the Calendar feature is on and the role has engagement.view, the same rule as the header's calendar button.
+
+**Consequences**
+- API and web. No database change and no Migrate. A signed-in user gets the API changes at once; the web changes on the next page load.
+- The local permission check is what found these; it was run against a local copy of the LHS data.
+
 ### ADR-234: The Roles page lists every permission, in sections, across the full page width
 **Date:** 2026-12-09
 **Status:** Accepted (replaces the 12-module matrix and the Menus card on the role form)

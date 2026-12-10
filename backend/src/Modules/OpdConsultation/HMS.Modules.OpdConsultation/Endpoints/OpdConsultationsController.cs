@@ -79,8 +79,9 @@ public class OpdConsultationsController : ControllerBase
 
     /// <summary>The login types (HMS.Modules.Identity's LoginTypes) the OPD page's Scheduled
     /// Visits and Marked Patients lists are for: the front desk and administrators see every
-    /// consultant's, a Consultant only their own.</summary>
-    private static readonly HashSet<string> OpdListLoginTypes = new(StringComparer.OrdinalIgnoreCase) { "superAdmin", "admin", "receptionist", "doctor" };
+    /// consultant's, a Consultant only their own. ADR-235: "staff" is the Admin role's sign-in
+    /// since ADR-213 (and OP Staff's), so it is here too; clinical-care.view still gates both lists.</summary>
+    private static readonly HashSet<string> OpdListLoginTypes = new(StringComparer.OrdinalIgnoreCase) { "superAdmin", "admin", "staff", "receptionist", "doctor" };
 
     /// <summary>The OPD page's Scheduled Visits list — every patient's upcoming review dates
     /// (set on their OPD consultations), soonest first. For Receptionists, Admins, Super Admins
