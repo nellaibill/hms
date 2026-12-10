@@ -37,6 +37,18 @@ _To be documented._
 
 ## Decisions
 
+### ADR-242: Consultation OP Report filters by Service (Regular / Priority)
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Decision**
+- The Consultation OP Report's filter bar has a Service dropdown next to Search: All services, then each name the Service column shows for a consultation (Regular, Priority…), in Consultation Types order, each name once. A name found only on the report's own lines (a type no longer in Masters) is listed after them.
+- Picking one lists only those lines, and the heading, the printout and Print Consultant Cost name it ("Service: Priority"). Export takes the same lines.
+- The choice is kept with the OP Report's other filters, but only the Consultation sub-report applies it. All Services and the other sub-reports ignore it.
+
+**Consequences**
+- Web only. No migration.
+
 ### ADR-241: HR cards per role, with a switch per group
 **Date:** 2026-12-10
 **Status:** Accepted

@@ -3,13 +3,14 @@ import { useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
-import { useInvoicesForReportQuery } from '@/features/billing';
+import { consultationTypeReportLabel, useInvoicesForReportQuery } from '@/features/billing';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache, useScanCategoryOptions } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   billingTypesSummary,
   consultantCostPrintColumns,
+  consultationServiceOptions,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -107,6 +108,18 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
       diagnosticPackages,
     ],
   );
+  // The Consultation OP Report's Service filter (ADR-242): Regular, Priority… by the name the
+  // Service column shows, so the report can be printed for one of them.
+  const serviceOptions = useMemo(
+    () =>
+      subReport.showServiceFilter
+        ? consultationServiceOptions(
+            (consultationTypeOptions ?? []).map((type) => consultationTypeReportLabel(type.id)),
+            rows,
+          ).map((label) => ({ value: label, label }))
+        : undefined,
+    [subReport.showServiceFilter, consultationTypeOptions, rows],
+  );
   const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
   const totals = useMemo(() => getProfitTotals(filteredRows), [filteredRows]);
   // Head by head only when the list can hold more than one kind of service (ADR-171) — every
@@ -156,6 +169,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
     appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
     appliedFilters.scanCategoryId &&
       `Category: ${scanCategoryOptions?.find((option) => option.value === appliedFilters.scanCategoryId)?.label ?? appliedFilters.scanCategoryId}`,
+    appliedFilters.serviceLabel && `Service: ${appliedFilters.serviceLabel}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
 
@@ -178,6 +192,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
             showDepartment={subReport.showDepartment}
             showConsultant={subReport.showConsultant}
             scanCategoryOptions={scanCategoryOptions}
+            serviceOptions={serviceOptions}
             exportSlot={
               <>
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()} disabled={filteredRows.length === 0}>

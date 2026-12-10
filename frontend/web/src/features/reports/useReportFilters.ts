@@ -49,6 +49,7 @@ function readStoredFilters(storageKey: string): ReportFilterValues | null {
         billingTypes: normalizeBillingTypes(billingTypes),
         departmentId: text('departmentId'),
         consultantId: text('consultantId'),
+        serviceLabel: text('serviceLabel'),
         search: text('search'),
       },
     };

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Building2, CalendarRange, ChevronDown, Layers, RotateCcw, ScanLine, Search, User } from 'lucide-react';
+import { Building2, CalendarRange, ChevronDown, Layers, ListFilter, RotateCcw, ScanLine, Search, User } from 'lucide-react';
 import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery, type MasterRecord } from '@/features/masters';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -116,6 +116,9 @@ interface ReportFilterBarProps {
    * Ultrasound… as `{ value: categoryId, label: name }`, led by the bar's own "All categories".
    * Left out when not given. */
   scanCategoryOptions?: SearchableSelectOption[];
+  /** The Consultation OP Report's Service dropdown (ADR-242): Regular, Priority… as
+   * `{ value: name, label: name }`, led by the bar's own "All services". Left out when not given. */
+  serviceOptions?: SearchableSelectOption[];
   /** Rendered after Reset, in the same row — each page supplies its own export control
    * (or omits this entirely, like Consultant Profit Report, which has none yet) rather than this
    * shared bar owning export behavior itself. */
@@ -145,6 +148,7 @@ export function ReportFilterBar({
   showConsultant = true,
   showDepartment = true,
   scanCategoryOptions,
+  serviceOptions,
   exportSlot,
   searchPlaceholder = 'Search by service, package, patient or invoice…',
 }: ReportFilterBarProps) {
@@ -200,6 +204,25 @@ export function ReportFilterBar({
           className="w-64"
         />
       </div>
+
+      {serviceOptions && (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="report-filter-service" className="flex items-center gap-1.5">
+            <ListFilter className="h-4 w-4 text-muted-foreground" />
+            Service
+          </Label>
+          <SearchableSelect
+            id="report-filter-service"
+            value={filters.serviceLabel ?? ''}
+            onValueChange={(value) => onFiltersChange({ ...filters, serviceLabel: value || undefined })}
+            options={[{ value: '', label: 'All services' }, ...serviceOptions]}
+            placeholder="All services"
+            searchPlaceholder="Search by name…"
+            ariaLabel="Filter by service"
+            className="w-44"
+          />
+        </div>
+      )}
 
       {showBillingType && (
         <div className="flex flex-col gap-1">
