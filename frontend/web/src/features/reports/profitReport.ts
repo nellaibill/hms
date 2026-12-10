@@ -154,6 +154,8 @@ export interface OpSubReport {
   showToken?: boolean;
   /** The Category filter (ADR-200): Digital X-ray, Cardiology, Ultrasound… Radiology only. */
   showScanCategory?: boolean;
+  /** The Service filter (ADR-242): Regular, Priority… Consultation only. */
+  showServiceFilter?: boolean;
 }
 
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
@@ -180,6 +182,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     showDepartment: true,
     showConsultant: true,
     showToken: true,
+    showServiceFilter: true,
   },
   laboratory: {
     title: 'Lab OP Report',
@@ -232,7 +235,17 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
     departmentId: subReport.showDepartment ? filters.departmentId : undefined,
     consultantId: subReport.showConsultant ? filters.consultantId : undefined,
     scanCategoryId: subReport.showScanCategory ? filters.scanCategoryId : undefined,
+    serviceLabel: subReport.showServiceFilter ? filters.serviceLabel : undefined,
   };
+}
+
+/** The Consultation OP Report's Service filter choices (ADR-242): the Service names the report
+ * shows for a consultation ("Regular", "Priority"…), each once — the consultation types' names in
+ * Masters order first, then any other name on the report's own lines (a type no longer listed in
+ * Masters). */
+export function consultationServiceOptions(typeLabels: readonly string[], rows: readonly Pick<ProfitReportRow, 'billingType' | 'serviceLabel'>[]): string[] {
+  const rowLabels = rows.filter((row) => row.billingType === 'Consultation').map((row) => row.serviceLabel);
+  return [...new Set([...typeLabels, ...rowLabels])].filter(Boolean);
 }
 
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
@@ -632,6 +645,9 @@ export interface ProfitReportFilterState {
   /** The Radiology OP Report's Category (ADR-200): only scans of this Diagnostic Category
    * (Digital X-ray, Cardiology, Ultrasound…). */
   scanCategoryId?: string;
+  /** The Consultation OP Report's Service (ADR-242): only lines whose Service reads this
+   * ("Regular", "Priority"…). */
+  serviceLabel?: string;
   /** Case-insensitive substring match against service/package name, patient name, or invoice
    * number — one box standing in for a formal per-catalog service/package picker, since
    * diagnostic tests/services/consultation types live in separate Masters catalogs with no
@@ -692,6 +708,7 @@ export function filterProfitRows<T extends FilterableReportRow>(rows: T[], filte
     if (filters.departmentId && row.departmentId !== filters.departmentId) return false;
     if (filters.consultantId && row.billedConsultantId !== filters.consultantId) return false;
     if (filters.scanCategoryId && row.serviceCategoryId !== filters.scanCategoryId) return false;
+    if (filters.serviceLabel && row.serviceLabel !== filters.serviceLabel) return false;
     if (search) {
       const haystack = `${row.serviceLabel} ${row.patientName} ${row.invoiceNumber ?? ''}`.toLowerCase();
       if (!haystack.includes(search)) return false;
