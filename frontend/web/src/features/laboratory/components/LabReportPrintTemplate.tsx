@@ -57,8 +57,8 @@ function reportSections(order: LabOrder, entryOnly: boolean): ReportSection[] {
 const LETTERHEAD_SPACE_MM = 40.9;
 
 /** Space left at the bottom of every printed page for the letterhead's footer, on top of the
- * hospital's page margin: 120 px (31.8 mm), asked for by the lab on 7 Dec. */
-const LETTERHEAD_FOOTER_SPACE_MM = 31.8;
+ * hospital's page margin: 100 px (26.5 mm), asked for on 12 Dec (was 120 px / 31.8 mm from 7 Dec). */
+const LETTERHEAD_FOOTER_SPACE_MM = 26.5;
 
 const REPORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 const REPORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...REPORT_DATE, hour: 'numeric', minute: '2-digit' };
@@ -239,9 +239,6 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
 
       {/* The print time moved up beside Source (ADR-218). */}
       {!entryOnly && <p className="mt-10 border-t border-gray-300 pt-3 text-xs text-gray-600">Every result verified prior to report generation.</p>}
-      <p className={entryOnly ? 'mt-10 text-center text-sm italic text-gray-700' : 'mt-6 text-center text-sm italic text-gray-700'}>
-        This report is generated electronically and is valid without a signature.
-      </p>
       {entryOnly && (
         <div
           className="mt-4 flex items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-400 print:hidden"
