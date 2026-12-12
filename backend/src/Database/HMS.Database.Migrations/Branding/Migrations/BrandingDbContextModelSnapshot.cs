@@ -113,8 +113,8 @@ namespace HMS.Database.Migrations.Branding.Migrations
                         .HasColumnName("logo_path");
 
                     b.Property<string>("PhoneNumber")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
                         .HasColumnName("phone_number");
 
                     b.Property<string>("PrintLogoPath")

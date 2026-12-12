@@ -36,7 +36,7 @@ const identitySchema = z.object({
   hospitalName: z.string().trim().min(1, 'Hospital name is required'),
   appTitle: z.string().trim().min(1, 'App title is required'),
   address: z.string().trim().max(500),
-  phoneNumber: z.string().trim().max(20),
+  phoneNumber: z.string().trim().max(100),
   fontFamily: z.enum(FONT_FAMILIES),
   fontSizeScale: z.enum(FONT_SIZE_SCALES),
   iconSizeScale: z.enum(ICON_SIZE_SCALES),
