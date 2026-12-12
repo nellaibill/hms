@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-246: OP bills print on A4 again
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Context**
+ADR-156 printed OP and Emergency bills on A5. The hospital wants them on A4.
+
+**Decision**
+- OP and Emergency bills print on the paper Theme & Branding → Print sets, like every other bill: the hospital default (A4 portrait unless changed), or Invoices' own paper size when it has one. This reverses ADR-156's "A5 for OP bills". The compact layout from ADR-156 stays.
+- `PrintPageStyle` and `resolvePrintPageSetup` no longer take a fallback paper size; nothing else used it.
+- Checked by printing a copy of the longest LHS OP bill (22 lines) and a 44-line bill to PDF in headless Chrome. Both came out A4 portrait (595 × 842 pt), the first on one page and the second on two.
+
+**Consequences**
+- Web only. No migration.
+- A hospital that still wants OP bills on A5 sets Print → Invoices to A5. That puts IP bills on A5 too.
+
 ### ADR-245: OP Report, Profit Report and Collection Summary open on Consultation
 **Date:** 2026-12-12
 **Status:** Accepted
