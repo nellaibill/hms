@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
-import { accountsPath, isAccountsTabHiddenForRole, isAccountsTabShown, visibleAccountsTabs, type AccountsTab } from '../accountsCategories';
+import { accountsPath, isAccountsTabHiddenForRole, isAccountsTabShown, tabLandingPath, visibleAccountsTabs, type AccountsTab } from '../accountsCategories';
 import { useAccountsReportVisibility } from '../useAccountsReportVisibility';
 import { useAccountsCategory } from '../useAccountsCategory';
 
@@ -48,7 +48,7 @@ export function RequireAccountsReportRoute({ tab }: RequireAccountsReportRoutePr
         </div>
       );
     }
-    return <Navigate to={accountsPath(category.key, firstShown.path)} replace />;
+    return <Navigate to={accountsPath(category.key, tabLandingPath(firstShown))} replace />;
   }
 
   return <Outlet />;

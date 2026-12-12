@@ -1,9 +1,9 @@
-import { matchPath, NavLink, useLocation } from 'react-router-dom';
+import { Link, matchPath, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { usePendingDiscountCountQuery, usePendingRevertCountQuery } from '@/features/billing';
 import { cn } from '@/lib/utils';
-import { accountsPath, subTabPath, visibleAccountsTabs } from '../accountsCategories';
+import { accountsPath, subTabPath, tabLandingPath, visibleAccountsTabs } from '../accountsCategories';
 import { useAccountsReportVisibility } from '../useAccountsReportVisibility';
 import { useAccountsCategory } from '../useAccountsCategory';
 
@@ -34,29 +34,39 @@ export function AccountsNavTabs() {
       <div className="flex flex-wrap items-center gap-1 overflow-x-auto border-b border-border">
         {tabs.map((tab) => {
           const pending = tab.pendingCount ? pendingCounts[tab.pendingCount] : 0;
-          return (
-            <NavLink
-              key={tab.id}
-              to={accountsPath(category.key, tab.path)}
-              end={!tab.subTabs}
-              className={({ isActive }) =>
-                cn(
-                  'inline-flex shrink-0 items-center whitespace-nowrap rounded-t-md border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
-                  // Same tokens TabsTrigger (components/ui/tabs.tsx) and SidebarNav's active nav
-                  // item use — both admin-configurable via Theme & Branding — so this bar's
-                  // active-tab color always matches the rest of the app's tabs.
-                  isActive
-                    ? 'border-primary bg-sidebar-active text-sidebar-active-foreground'
-                    : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                )
-              }
-            >
+          const tabClassName = (isActive: boolean) =>
+            cn(
+              'inline-flex shrink-0 items-center whitespace-nowrap rounded-t-md border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+              // Same tokens TabsTrigger (components/ui/tabs.tsx) and SidebarNav's active nav
+              // item use — both admin-configurable via Theme & Branding — so this bar's
+              // active-tab color always matches the rest of the app's tabs.
+              isActive
+                ? 'border-primary bg-sidebar-active text-sidebar-active-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+            );
+          const content = (
+            <>
               {tab.label}
               {pending > 0 && (
                 <span className="ml-1.5 rounded-full bg-warning px-1.5 text-xs font-semibold text-warning-foreground" aria-label={`${pending} pending`}>
                   {pending}
                 </span>
               )}
+            </>
+          );
+          // A tab with sub-reports links to its first one (ADR-245), so NavLink's own match on
+          // that link would miss the others: it is highlighted on every page under its path.
+          if (tab.subTabs) {
+            const isActive = tab.id === openTabWithSubTabs?.id;
+            return (
+              <Link key={tab.id} to={accountsPath(category.key, tabLandingPath(tab))} aria-current={isActive ? 'page' : undefined} className={tabClassName(isActive)}>
+                {content}
+              </Link>
+            );
+          }
+          return (
+            <NavLink key={tab.id} to={accountsPath(category.key, tab.path)} end className={({ isActive }) => tabClassName(isActive)}>
+              {content}
             </NavLink>
           );
         })}
