@@ -37,6 +37,20 @@ _To be documented._
 
 ## Decisions
 
+### ADR-244: No census chart on the dashboard; All Invoices and All Services move to the end
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Decision**
+- The Executive Dashboard no longer has the Statistical Data section (the Monthly OP / OP-IP Census chart).
+- OP Accounts' tab bar lists All Invoices after Cancelled Bills (it was second, after Recent Bills). IP and Lab Accounts keep their order.
+- The sub-report row of OP Report, Profit Report and Collection Summary lists All Services last: Consultation, Radiology, Procedure, Injection, Lab, All Services. All Services keeps its address, so clicking one of those tabs still opens All Services.
+
+**Consequences**
+- Web only. No migration.
+- When Recent Bills is turned off in Reports Visibility, OP Accounts opens on its first tab that shows (ADR-151), which is no longer All Invoices (at LHS it is now OP Report).
+- The OP tabs' switches on the Roles page follow the same order.
+
 ### ADR-243: OP bills print the hospital logo; hospital phone number up to 100 characters
 **Date:** 2026-12-12
 **Status:** Accepted

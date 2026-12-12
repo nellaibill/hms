@@ -58,15 +58,16 @@ export interface AccountsTab {
 }
 
 /** OP Report's sub-menu (ADR-155), which Profit Report shares (ADR-160): All Services keeps the
- * report's old address; each kind of service has its own sub-report below it. Lab comes last
- * (ADR-159). */
+ * report's old address; each kind of service has its own sub-report below it. Lab comes after
+ * the other services (ADR-159), and All Services last of all (ADR-244) — it is still the page the
+ * tab opens on. */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
-  { key: 'all', path: '', label: 'All Services' },
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
   { key: 'procedure', path: 'procedure', label: 'Procedure' },
   { key: 'injection', path: 'injection', label: 'Injection' },
   { key: 'laboratory', path: 'lab', label: 'Lab' },
+  { key: 'all', path: '', label: 'All Services' },
 ];
 
 /** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */
@@ -117,7 +118,6 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
     collectionEncounterTypes: OP_ENCOUNTER_TYPES,
     tabs: [
       { id: 'recentBills', path: '', label: 'Recent Bills', report: 'recentBills' },
-      { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
       // OP bill cancellation requests (ADR-106) — the Super Admin's approval queue.
       { id: 'revertRequests', path: 'revert-requests', label: 'Cancellation Requests', pendingCount: 'revert', report: 'cancellationRequests' },
       // Bill discount requests (ADR-109) — only OP charges can be discounted.
@@ -133,6 +133,8 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary', subTabs: OP_REPORT_SUB_TABS },
       // Every OP bill cancelled in a period (ADR-188) — only OP bills can be cancelled (ADR-106).
       { id: 'cancelledBills', path: 'reports/cancelled', label: 'Cancelled Bills', report: 'cancelledBills' },
+      // All Invoices sits after Cancelled Bills (ADR-244).
+      { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
       { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },
     ],
   },

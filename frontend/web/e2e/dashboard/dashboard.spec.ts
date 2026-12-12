@@ -49,7 +49,6 @@ test.describe('Dashboard', () => {
     const permissions: string[] = (await readSession(page))?.user?.permissionKeys ?? [];
     // Mirrors DashboardPage.tsx: each section renders exactly when its permission is held.
     const gated: Array<[string, string]> = [
-      ['Statistical Data', 'patient-management.view'],
       ['Department-wise Income & Expenses', 'finance-billing.view'],
       ['Month-wise Income & Expense', 'finance-billing.view'],
       ['Present HR', 'workforce-admin.view'],
