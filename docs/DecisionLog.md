@@ -51,18 +51,16 @@ _To be documented._
 - When Recent Bills is turned off in Reports Visibility, OP Accounts opens on its first tab that shows (ADR-151), which is no longer All Invoices (at LHS it is now OP Report).
 - The OP tabs' switches on the Roles page follow the same order.
 
-### ADR-243: OP bills print the hospital logo; hospital phone number up to 100 characters
+### ADR-243: Hospital phone number up to 100 characters
 **Date:** 2026-12-12
 **Status:** Accepted
 
 **Decision**
-- OP and Emergency bills (the A5 slip, ADR-156) print the hospital's logo at the left of the hospital's name, 52 px high. The name and contact stay centred on the page. This undoes ADR-156's "no logo" for those bills only; other bills keep the plain header.
-- The logo is Theme & Branding → Logos → Print Logo, else the Primary logo when "Use as primary logo (fallback)" is on. With neither, the bill keeps the plain header: the bundled default artwork never prints on a bill.
 - The hospital phone number (Theme & Branding → Hospital Information) takes up to 100 characters, not 20, so several numbers fit.
+- The OP bill logo first shipped with this entry (#555) was reverted the same day: it did not work as the hospital expected. OP bills print without a logo again, as ADR-156 has it.
 
 **Consequences**
 - Branding migration `WidenBrandingPhoneNumber` (varchar 20 → 100): run Migrate on deploy.
-- A hospital that wants a white-background logo on its bills uploads one as its Print Logo. That logo also prints on the patient sheet, the OPD consultation, the lab report (when not on letterhead) and the discharge summary PDF.
 
 ### ADR-242: Consultation OP Report filters by Service (Regular / Priority)
 **Date:** 2026-12-10
