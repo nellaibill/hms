@@ -6,7 +6,6 @@ import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/feature
 import { useMasterOptionsQuery } from '@/features/masters';
 import { usePatientQuery } from '@/features/patients/hooks/usePatientQuery';
 import { usePatientVisitsQuery } from '@/features/patients/hooks/usePatientVisitsQuery';
-import { OP_ENCOUNTER_TYPES } from '@/features/reports/accountsCategories';
 import { todayDateInputValue, toLocalDateInputValue } from '@/lib/reportDateRange';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 import { formatUhid } from '@/lib/uhid';
@@ -33,8 +32,8 @@ interface InvoicePrintTemplateProps {
  * reason: a printed page shouldn't depend on whatever theme happened to be active.
  *
  * Kept compact for a slip handed over at the counter (ADR-156): no logo, small type, the
- * hospital's name and contact on top, and only what the patient needs below it. OP and
- * Emergency bills print on A5 unless Theme & Branding → Print gives invoices a paper size.
+ * hospital's name and contact on top, and only what the patient needs below it. Every bill,
+ * OP included, prints on the paper Theme & Branding → Print sets (A4 by default, ADR-246).
  */
 export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
@@ -60,10 +59,6 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const visitNumber = billing.opNumber ?? visit?.visitNumber ?? undefined;
   // The OPD token the patient is called by (ADR-199) — printed big, beside the visit number.
   const tokens = billTokens(billing, visit);
-  // OP and Emergency bills print on A5 (ADR-156); the list read carries the type, a single read
-  // only through the visit.
-  const visitType = billing.encounterType ?? visit?.visitType;
-  const isOpBill = (OP_ENCOUNTER_TYPES as readonly (string | undefined)[]).includes(visitType);
   const { data: collections } = useCollectionsQuery({ from: toLocalDateInputValue(new Date(billing.createdAt)), to: todayDateInputValue() });
   const payments = (collections ?? []).filter((payment) => payment.invoiceId === billing.id);
   const paidBy = Object.entries(
@@ -92,7 +87,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
       className="print-target hidden bg-white text-black print:block"
       style={{ fontFamily: `Arial, Helvetica, ${RUPEE_FONT_FAMILY}, sans-serif`, fontSize: '11px', lineHeight: 1.35 }}
     >
-      <PrintPageStyle document="invoice" fallbackPaperSize={isOpBill ? 'A5' : undefined} />
+      <PrintPageStyle document="invoice" />
       <div className="border-b border-black pb-1.5 text-center">
         <div className="text-[15px] font-bold leading-tight">{hospitalName}</div>
         {hospitalContact && <div className="text-[10px] text-gray-700">{hospitalContact}</div>}
