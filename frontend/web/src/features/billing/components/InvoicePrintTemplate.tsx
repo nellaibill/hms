@@ -1,4 +1,5 @@
 import { branding } from '@/config/branding';
+import { resolveBrandLogoUrl } from '@/features/branding/brandLogo';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -32,9 +33,10 @@ interface InvoicePrintTemplateProps {
  * Explicit black/white/gray colors throughout, not the app's semantic CSS tokens, for the same
  * reason: a printed page shouldn't depend on whatever theme happened to be active.
  *
- * Kept compact for a slip handed over at the counter (ADR-156): no logo, small type, the
- * hospital's name and contact on top, and only what the patient needs below it. OP and
- * Emergency bills print on A5 unless Theme & Branding → Print gives invoices a paper size.
+ * Kept compact for a slip handed over at the counter (ADR-156): small type, the hospital's
+ * name and contact on top, and only what the patient needs below it. OP and Emergency bills
+ * print on A5 unless Theme & Branding → Print gives invoices a paper size, and carry the
+ * Print logo at the left of the hospital's name (ADR-243). Other bills print no logo.
  */
 export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
@@ -71,6 +73,10 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   ).map(([method, amount]) => `${PAYMENT_METHOD_LABELS[method] ?? method} ${formatCurrency(amount)}`);
   const references = [...new Set(payments.map((payment) => payment.referenceNumber).filter(Boolean))];
   const hospitalContact = [brandingConfig?.address, brandingConfig?.phoneNumber ? `Ph: ${brandingConfig.phoneNumber}` : ''].filter(Boolean).join(' · ');
+  // OP bills carry the hospital's logo (ADR-243): the Print logo, else the Primary one when
+  // Logos says to fall back to it — never the bundled default artwork, so a hospital with no
+  // logo keeps the plain header.
+  const logoUrl = isOpBill ? resolveBrandLogoUrl(brandingConfig, 'print', null) : null;
 
   const statusLabel = billing.isVoided
     ? billing.isReverted
@@ -93,10 +99,23 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
       style={{ fontFamily: `Arial, Helvetica, ${RUPEE_FONT_FAMILY}, sans-serif`, fontSize: '11px', lineHeight: 1.35 }}
     >
       <PrintPageStyle document="invoice" fallbackPaperSize={isOpBill ? 'A5' : undefined} />
-      <div className="border-b border-black pb-1.5 text-center">
-        <div className="text-[15px] font-bold leading-tight">{hospitalName}</div>
-        {hospitalContact && <div className="text-[10px] text-gray-700">{hospitalContact}</div>}
-      </div>
+      {logoUrl ? (
+        // Logo in the left column, the name and contact in the middle one; the empty right column
+        // matches the left so the name stays centred on the page.
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-black pb-1.5">
+          <img src={logoUrl} alt={hospitalName} className="h-[52px] w-auto max-w-[140px] justify-self-start object-contain" />
+          <div className="min-w-0 text-center">
+            <div className="text-[15px] font-bold leading-tight">{hospitalName}</div>
+            {hospitalContact && <div className="text-[10px] text-gray-700">{hospitalContact}</div>}
+          </div>
+          <div aria-hidden="true" />
+        </div>
+      ) : (
+        <div className="border-b border-black pb-1.5 text-center">
+          <div className="text-[15px] font-bold leading-tight">{hospitalName}</div>
+          {hospitalContact && <div className="text-[10px] text-gray-700">{hospitalContact}</div>}
+        </div>
+      )}
 
       <div className="mt-2 flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col">
