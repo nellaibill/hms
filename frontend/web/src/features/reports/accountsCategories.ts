@@ -59,8 +59,8 @@ export interface AccountsTab {
 
 /** OP Report's sub-menu (ADR-155), which Profit Report shares (ADR-160): All Services keeps the
  * report's old address; each kind of service has its own sub-report below it. Lab comes after
- * the other services (ADR-159), and All Services last of all (ADR-244) — it is still the page the
- * tab opens on. */
+ * the other services (ADR-159), and All Services last of all (ADR-244). The tab opens on the
+ * first of them, Consultation (ADR-245; see tabLandingPath). */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
@@ -73,6 +73,13 @@ export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
 /** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */
 export function subTabPath(tab: Pick<AccountsTab, 'path'>, subTab: Pick<AccountsSubTab, 'path'>): string {
   return subTab.path ? `${tab.path}/${subTab.path}` : tab.path;
+}
+
+/** Where a tab opens, under its category: a tab with sub-reports opens on its first one
+ * (ADR-245), any other tab on its own path. */
+export function tabLandingPath(tab: Pick<AccountsTab, 'path' | 'subTabs'>): string {
+  const firstSubTab = tab.subTabs?.[0];
+  return firstSubTab ? subTabPath(tab, firstSubTab) : tab.path;
 }
 
 export interface AccountsCategoryConfig {

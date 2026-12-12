@@ -37,6 +37,18 @@ _To be documented._
 
 ## Decisions
 
+### ADR-245: OP Report, Profit Report and Collection Summary open on Consultation
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Decision**
+- Clicking the OP Report, Profit Report or Collection Summary tab opens its first sub-report, Consultation, not All Services. This reverses ADR-244's "the tabs still open on All Services".
+- When OP Accounts opens on one of these tabs because the tabs before it are hidden (ADR-151), it opens on Consultation too.
+- Addresses don't change: All Services stays at the report's own address, so bookmarks and the dashboard's "Open Profit Report" link (Today's Profit) still open All Services. The tab stays highlighted on every sub-report.
+
+**Consequences**
+- Web only. No migration.
+
 ### ADR-244: No census chart on the dashboard; All Invoices and All Services move to the end
 **Date:** 2026-12-12
 **Status:** Accepted
