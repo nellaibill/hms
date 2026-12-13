@@ -15,6 +15,7 @@ internal class InvoiceLineItemConfiguration : IEntityTypeConfiguration<InvoiceLi
 
         builder.Property(li => li.InvoiceId).HasColumnName("invoice_id").IsRequired();
         builder.Property(li => li.BillingType).HasColumnName("billing_type").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(li => li.LineNumber).HasColumnName("line_number").IsRequired();
         builder.Property(li => li.DepartmentId).HasColumnName("department_id").HasMaxLength(100);
         builder.Property(li => li.ConsultantId).HasColumnName("consultant_id").HasMaxLength(100);
         builder.Property(li => li.BilledConsultantId).HasColumnName("billed_consultant_id").HasMaxLength(100);

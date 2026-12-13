@@ -728,6 +728,44 @@ public class InvoiceServiceEditTests
     }
 
     [Fact]
+    public async Task UpdateAsync_OnAPaidBill_ASwappedLabTestKeepsItsPlaceOnTheBill()
+    {
+        // ADR-247: the new test takes the old one's place, not the end of the bill.
+        var crp = GivenLabTestInMasters("CRP");
+        var cbc = GivenLabTestInMasters("CBC + ESR");
+        var sgpt = GivenLabTestInMasters("S G P T");
+        var hba1c = GivenLabTestInMasters("HbA1C");
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(crp), LabTest(cbc), LabTest(sgpt));
+        var cbcLine = invoice.Items.Single(i => i.ServiceId == cbc.ToString());
+        var request = AsSaved(invoice);
+        request = request with
+        {
+            Items = [.. request.Items.Select(row => row.Id == cbcLine.Id ? row with { ServiceId = hba1c.ToString(), UnitPrice = 450m } : row)],
+        };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.Items.Select(i => i.ServiceId).Should().Equal(null, crp.ToString(), hba1c.ToString(), sgpt.ToString());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAnUnpaidBill_KeepsTheLinesInTheOrderTheEditListsThem()
+    {
+        var crp = GivenLabTestInMasters("CRP");
+        var sgpt = GivenLabTestInMasters("S G P T");
+        var urine = GivenLabTestInMasters("Urine Routine");
+        var invoice = GivenBill(paid: false, Consultation(), LabTest(crp), LabTest(sgpt));
+        var saved = AsSaved(invoice);
+        var request = saved with { Items = [saved.Items[0], saved.Items[1], NewLabRow(urine, 75m), saved.Items[2]] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.Items.Select(i => i.ServiceId).Should().Equal(null, crp.ToString(), urine.ToString(), sgpt.ToString());
+    }
+
+    [Fact]
     public async Task UpdateAsync_OnAPaidBill_AddsALabTestPaidInCashByDefault()
     {
         var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid(), 300m));

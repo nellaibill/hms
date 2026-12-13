@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-247: A bill's lines keep the order they were billed
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The printed bill groups its lines by section (ADR-156), and inside a section it kept the order the server sent. The server sent a bill's lines in no set order: Postgres returns them as stored, and that changes when a line is updated, for example when it is paid. In the local copy of LHS's data, 87 of 109 Laboratory sections with two or more tests came back in a different order from the one they were saved in (3 of 11 Radiology). The save time can't put them back in order on its own: lines saved together often share the same instant, and the line ids (UUIDv7) are only ordered to the millisecond.
+
+**Decision**
+- Each bill line gets a `line_number` (its place on the bill, from 1). A new bill numbers its lines in the order the request lists them, which is the order the billing form shows them.
+- An edit numbers the lines in the order the Edit Bill request lists them. A line added by the edit, or a lab test swapped on a paid bill (ADR-224), takes its row's place instead of going to the end.
+- `Invoice.Items` returns lines by `line_number`, then save time, then id, so every response, the bill page and the printout read them in that order.
+- Migration `AddInvoiceLineNumber` (Billing) numbers existing lines by save time, then id. Lines saved at the same instant can't be told apart, so their order between themselves is a best guess.
+- Laboratory Billing puts each newly picked test at the top (ADR-230), so a new bill lists and prints its lab tests newest first, as the billing screen showed them.
+
+**Consequences**
+- Needs the Billing Migrate on deploy.
+- The sections themselves keep their fixed order (Consultation, Radiology, Laboratory, Procedure, …).
+
 ### ADR-246: OP bills print on A4 again
 **Date:** 2026-12-12
 **Status:** Accepted

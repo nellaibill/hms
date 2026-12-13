@@ -14,6 +14,12 @@ internal class InvoiceLineItem : Entity
     public Guid InvoiceId { get; private set; }
     public BillingType BillingType { get; private set; }
 
+    /// <summary>ADR-247: the line's place on its bill, from 1, in the order it was billed — set by
+    /// <see cref="Invoice"/> when the bill is made or edited. The bill reads its lines in this order,
+    /// so the printed bill lists each section's lines as they were billed. Lines billed before
+    /// ADR-247 were numbered by when they were saved.</summary>
+    public int LineNumber { get; private set; }
+
     /// <summary>Free-text identifiers into the frontend's own billing reference catalog
     /// (frontend/web/src/features/billing/billingCatalog.ts — department/consultant/service
     /// names for consultation and per-category service pricing), not Masters-backed Guid
@@ -194,6 +200,10 @@ internal class InvoiceLineItem : Entity
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>ADR-247: puts the line at <paramref name="lineNumber"/> on its bill. Only
+    /// <see cref="Invoice"/> numbers its lines.</summary>
+    internal void SetLineNumber(int lineNumber) => LineNumber = lineNumber;
 
     private void SetPricingDetails(
         Guid? rateOptionId,

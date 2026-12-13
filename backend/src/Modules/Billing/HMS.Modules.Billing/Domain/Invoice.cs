@@ -61,8 +61,16 @@ internal class Invoice : Entity
     private readonly List<InvoiceLineItem> _items = [];
 
     /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193) or <see cref="RemoveRefundedLine"/> (ADR-224)
-    /// — a removed line stays in the backing list, soft-deleted, until it is saved.</summary>
-    public IReadOnlyCollection<InvoiceLineItem> Items => _items.Where(i => !i.IsDeleted).ToList().AsReadOnly();
+    /// — a removed line stays in the backing list, soft-deleted, until it is saved. In the order
+    /// they were billed (<see cref="InvoiceLineItem.LineNumber"/>, ADR-247): the database hands
+    /// a bill's lines back in no set order.</summary>
+    public IReadOnlyCollection<InvoiceLineItem> Items => _items
+        .Where(i => !i.IsDeleted)
+        .OrderBy(i => i.LineNumber)
+        .ThenBy(i => i.CreatedAt)
+        .ThenBy(i => i.Id)
+        .ToList()
+        .AsReadOnly();
 
     /// <summary>A line of this bill by id, removed ones included — a payment or refund taken on a
     /// lab test later removed from a paid bill (ADR-224) still belongs to its line.</summary>
@@ -146,7 +154,9 @@ internal class Invoice : Entity
 
         foreach (var spec in items)
         {
-            invoice._items.Add(NewLine(invoice.Id, spec, createdBy));
+            var line = NewLine(invoice.Id, spec, createdBy);
+            line.SetLineNumber(invoice._items.Count + 1);
+            invoice._items.Add(line);
         }
 
         invoice.RecalculateTotals();
@@ -222,10 +232,32 @@ internal class Invoice : Entity
     {
         EnsureEditable();
         var line = NewLine(Id, spec, createdBy);
+        // After every line, removed ones included, until ArrangeLines puts it where it was billed.
+        line.SetLineNumber(_items.Count == 0 ? 1 : _items.Max(i => i.LineNumber) + 1);
         _items.Add(line);
         RecalculateTotals();
         MarkUpdated(createdBy);
         return line;
+    }
+
+    /// <summary>
+    /// ADR-247: numbers the bill's lines in <paramref name="lineIdsInOrder"/> — the order an edit
+    /// listed them in — so a line added or swapped in by the edit sits where it was billed, not
+    /// at the end. A line the list leaves out keeps its place after the listed ones.
+    /// </summary>
+    public void ArrangeLines(IReadOnlyList<Guid> lineIdsInOrder)
+    {
+        var position = lineIdsInOrder
+            .Distinct()
+            .Select((id, index) => (id, index))
+            .ToDictionary(entry => entry.id, entry => entry.index);
+        var ordered = Items
+            .OrderBy(line => position.TryGetValue(line.Id, out var index) ? index : int.MaxValue)
+            .ToList();
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            ordered[index].SetLineNumber(index + 1);
+        }
     }
 
     /// <summary>ADR-193: rewrites an unpaid line from an edit — see
