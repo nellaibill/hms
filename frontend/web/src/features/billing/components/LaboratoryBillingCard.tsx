@@ -1,6 +1,6 @@
 import type { DiagnosticPackage } from '@hms/shared';
 import { FlaskConical, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -81,6 +81,22 @@ export function LaboratoryBillingCard({ expanded, onToggle, hasError, defaultCon
   const itemOptions = labItemOptions(services, packages);
 
   const isLoadingItems = isLoadingServices || packagesQuery.isPending;
+
+  // ADR-248: opening Laboratory Billing puts the cursor in the top row's Test box, so the first
+  // test is typed without a click. Only when the receptionist opens it, not when the page loads
+  // with it already open (prefilled tests); it waits for the test list, as the box is disabled
+  // until then.
+  const wasExpanded = useRef(expanded);
+  const focusTestBox = useRef(false);
+  useEffect(() => {
+    if (expanded && !wasExpanded.current) focusTestBox.current = true;
+    wasExpanded.current = expanded;
+  }, [expanded]);
+  useEffect(() => {
+    if (!expanded || isLoadingItems || !focusTestBox.current) return;
+    focusTestBox.current = false;
+    requestAnimationFrame(() => document.getElementById('laboratory.0-item')?.focus());
+  }, [expanded, isLoadingItems]);
 
   // ADR-230: a test picked in the top row is added just under it with the top row's consultant
   // (the newest first, older ones moving down), and the top row stays empty for the next test.
@@ -252,6 +268,8 @@ function LaboratoryBillingRow({
                 placeholder={isLoadingItems ? 'Loading items…' : 'Select a test or package'}
                 searchPlaceholder="Search tests and packages…"
                 disabled={isLoadingItems}
+                openOnType
+                rankMatches
               />
             )}
           />

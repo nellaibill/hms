@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-248: Laboratory Billing's Test box can be used from the keyboard alone
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The lab counter bills many tests in a short time and is used to its old Windows program, where the test box is a text box: type, Enter, type the next. In HMS the Test box is a button. After a test was picked the cursor came back to it, but typing there did nothing (only Enter, Space or a click opened the list), so the receptionist reached for the mouse for every test. Opening Laboratory Billing did not put the cursor anywhere either, and the list kept the catalog order, so when several tests matched, Enter could pick the wrong one.
+
+**Decision**
+- **Type to open.** With the cursor on Laboratory Billing's Test box, typing a letter or number opens the list with that text already in the search. Enter adds the highlighted test as before (just under the top row, ADR-230) and the cursor is back in the Test box for the next one. Enter, Space and clicking still open the list; Esc closes it. This is the shared searchable dropdown's new `openOnType` switch, turned on only for the lab Test boxes.
+- **Cursor in the Test box.** Opening Laboratory Billing puts the cursor in the top row's Test box (once the test list has loaded). Not when the page loads with the section already open for prefilled tests, so the cursor isn't taken from elsewhere.
+- **Best match first.** When text is typed, tests whose name starts with it come first, then those with a word starting with it, then the rest, each group in the catalog order. Which tests match is unchanged. This is the `rankMatches` switch, also only on the lab Test boxes.
+- Unchanged: every other dropdown in the app, the Consultant box, the test list and prices, how picked tests are added, and the wording.
+
+**Consequences**
+- Web only; no API or database change.
+
 ### ADR-247: A bill's lines keep the order they were billed
 **Date:** 2026-12-13
 **Status:** Accepted
