@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-249: The printed bill names each doctor once
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The printed bill put the doctor's name on a second line under every service. A lab bill with 17 tests by one doctor printed the same name 17 times, doubling the bill's length.
+
+**Decision**
+- When every line with a doctor has the same doctor, the bill prints "Consultant: …" once, under the patient's details, and no line repeats it.
+- Otherwise, a section whose lines with a doctor all share one prints the doctor on its heading ("Laboratory — Dr. …").
+- In a section with more than one doctor, the doctor is printed as a small heading above each run of lines with the same doctor. Lines keep their billed order (ADR-247), so a doctor can head more than one run.
+- Lines with no doctor (a file charge) don't count when deciding, print without one, and don't end a run.
+- Print only: the bill page on screen is unchanged.
+
+**Consequences**
+- Web only. No migration.
+
 ### ADR-248: Laboratory Billing's Test box can be used from the keyboard alone
 **Date:** 2026-12-13
 **Status:** Accepted

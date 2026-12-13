@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { branding } from '@/config/branding';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
@@ -13,9 +14,35 @@ import { describeBillingItem, formatCurrency, quantitySuffix } from '../billingC
 import { billTokens, formatBillTokens } from '../billTokens';
 import { groupBillingLines } from '../billingLineGroups';
 import { useCollectionsQuery } from '../hooks/useCollectionsQuery';
-import type { Billing } from '../types';
+import type { Billing, BillingItem } from '../types';
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = { Cash: 'Cash', Card: 'Card', Upi: 'UPI', BankTransfer: 'Bank Transfer' };
+
+/** The doctor a bill line was billed under, by name; null for a line with none (a file charge). */
+function lineDoctor(item: BillingItem): string | null {
+  const { consultantName } = describeBillingItem(item);
+  return consultantName === '—' ? null : consultantName;
+}
+
+/** The one doctor shared by every line that has a doctor (ADR-249); null when they differ or
+ * none has one. Lines with no doctor don't count. */
+function sharedDoctor(items: readonly BillingItem[]): string | null {
+  const doctors = new Set(items.map(lineDoctor).filter((doctor): doctor is string => doctor !== null));
+  return doctors.size === 1 ? [...doctors][0] : null;
+}
+
+/** For a section with several doctors (ADR-249): the doctor to print above each line, set on the
+ * first line of each run of the same doctor and null elsewhere. Lines keep their billed order
+ * (ADR-247); a line with no doctor doesn't end a run. */
+function doctorChanges(items: readonly BillingItem[]): (string | null)[] {
+  let previous: string | null = null;
+  return items.map((item) => {
+    const doctor = lineDoctor(item);
+    if (doctor === null || doctor === previous) return null;
+    previous = doctor;
+    return doctor;
+  });
+}
 
 interface InvoicePrintTemplateProps {
   billing: Billing;
@@ -34,6 +61,10 @@ interface InvoicePrintTemplateProps {
  * Kept compact for a slip handed over at the counter (ADR-156): no logo, small type, the
  * hospital's name and contact on top, and only what the patient needs below it. Every bill,
  * OP included, prints on the paper Theme & Branding → Print sets (A4 by default, ADR-246).
+ *
+ * The doctor is printed once, not under every line (ADR-249): at the top when the whole bill is
+ * one doctor's, else on a section's heading when the section is one doctor's, else above each run
+ * of lines with the same doctor.
  */
 export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
@@ -81,6 +112,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   // straight through, instead of the order the server happened to return them in.
   const lineGroups = groupBillingLines(billing.items);
   const columnCount = hasDiscount ? 5 : 3;
+  const billDoctor = sharedDoctor(billing.items);
 
   return (
     <div
@@ -101,6 +133,11 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
             <span>
               {patient.age} yrs · {patient.gender}
               {patient.primaryPhone ? ` · Ph: ${patient.primaryPhone}` : ''}
+            </span>
+          )}
+          {billDoctor && (
+            <span>
+              Consultant: <span className="font-semibold">{billDoctor}</span>
             </span>
           )}
         </div>
@@ -132,31 +169,45 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
             <th className="py-1 text-right font-semibold">Amount</th>
           </tr>
         </thead>
-        {lineGroups.map((group) => (
-          <tbody key={group.billingType}>
-            <tr>
-              <td colSpan={columnCount} className="pt-1.5 pb-0.5 font-bold">
-                {group.label}
-              </td>
-            </tr>
-            {group.items.map((item, index) => {
-              const { serviceLabel, consultantName } = describeBillingItem(item);
-              return (
-                <tr key={item.id} className="border-b border-gray-300">
-                  <td className="py-1 pr-2 align-top">{group.firstLineNumber + index}</td>
-                  <td className="py-1 pr-2 align-top">
-                    {serviceLabel}
-                    {quantitySuffix(item)}
-                    {consultantName !== '—' && <div className="text-[10px] text-gray-700">{consultantName}</div>}
-                  </td>
-                  {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
-                  {hasDiscount && <td className="py-1 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>}
-                  <td className="py-1 text-right align-top">{formatCurrency(item.total)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        ))}
+        {lineGroups.map((group) => {
+          const sectionDoctor = billDoctor ? null : sharedDoctor(group.items);
+          const doctorAbove = billDoctor || sectionDoctor ? [] : doctorChanges(group.items);
+          return (
+            <tbody key={group.billingType}>
+              <tr>
+                <td colSpan={columnCount} className="pt-1.5 pb-0.5 font-bold">
+                  {group.label}
+                  {sectionDoctor && <span className="font-normal text-gray-700"> — {sectionDoctor}</span>}
+                </td>
+              </tr>
+              {group.items.map((item, index) => {
+                const { serviceLabel } = describeBillingItem(item);
+                const doctor = doctorAbove[index];
+                return (
+                  <Fragment key={item.id}>
+                    {doctor && (
+                      <tr>
+                        <td colSpan={columnCount} className="pt-1 text-[10px] font-semibold text-gray-700">
+                          {doctor}
+                        </td>
+                      </tr>
+                    )}
+                    <tr className="border-b border-gray-300">
+                      <td className="py-1 pr-2 align-top">{group.firstLineNumber + index}</td>
+                      <td className="py-1 pr-2 align-top">
+                        {serviceLabel}
+                        {quantitySuffix(item)}
+                      </td>
+                      {hasDiscount && <td className="py-1 pr-2 text-right align-top">{formatCurrency(item.quantity * item.unitPrice)}</td>}
+                      {hasDiscount && <td className="py-1 pr-2 text-right align-top">{item.discount > 0 ? `− ${formatCurrency(item.discount)}` : '—'}</td>}
+                      <td className="py-1 text-right align-top">{formatCurrency(item.total)}</td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          );
+        })}
       </table>
 
       <div className="mt-1.5 flex justify-end">
