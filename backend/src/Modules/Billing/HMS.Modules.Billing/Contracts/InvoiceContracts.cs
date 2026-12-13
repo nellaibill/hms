@@ -189,6 +189,11 @@ public record InvoiceEditStatusResponse
     /// page keeps its Edit button and shows <see cref="Reason"/> in a popup instead.</summary>
     public bool LockedByCompletedScan { get; init; }
 
+    /// <summary>The only thing stopping the edit is a lab test the lab has completed (ADR-250):
+    /// as with a completed scan, the page keeps its Edit button and shows <see cref="Reason"/> in
+    /// a popup.</summary>
+    public bool LockedByCompletedLab { get; init; }
+
     /// <summary>Something on the bill is paid: only consultants and the patient can change —
     /// except as <see cref="PaidLabTestsEditable"/> says.</summary>
     public bool AmountsLocked { get; init; }

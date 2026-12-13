@@ -71,6 +71,11 @@ public record InvoiceRevertStatusResponse
     /// instead.</summary>
     public bool LockedByCompletedScan { get; init; }
 
+    /// <summary>The only thing stopping a request is a lab test the lab has completed (ADR-250):
+    /// as with a completed scan, the page keeps its Cancel button and shows
+    /// <see cref="IneligibleReason"/> in a popup.</summary>
+    public bool LockedByCompletedLab { get; init; }
+
     /// <summary>The caller is an Admin or a Super Admin (ADR-228): their cancellation applies at
     /// once, with no approval asked for, whatever Settings → Billing Approvals says.</summary>
     public bool CancelsWithoutApproval { get; init; }

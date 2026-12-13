@@ -193,4 +193,37 @@ public class LabOrderServiceSyncTests
 
         started.Should().Equal(_cbcLineId);
     }
+
+    // ADR-250: Billing locks the bill for a receptionist once a test on it is completed.
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_IsNullUntilATestHasItsResults()
+    {
+        var order = GivenOrder();
+        order.Items.First(i => i.InvoiceLineItemId == _cbcLineId).CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+
+        var completedAt = await _sut.GetTestsCompletedAtAsync(_invoiceId, CancellationToken.None);
+
+        completedAt.Should().BeNull("a collected sample is not a completed test");
+    }
+
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_GivesWhenTheResultsWereSaved()
+    {
+        var order = GivenOrder();
+        var cbc = order.Items.First(i => i.InvoiceLineItemId == _cbcLineId);
+        cbc.EnterResults([new LabResultParameterSpec("Haemoglobin", "13.2", "g/dL", "12 - 16", null, null)], LabSampleType.Blood, actorId: null);
+
+        var completedAt = await _sut.GetTestsCompletedAtAsync(_invoiceId, CancellationToken.None);
+
+        completedAt.Should().Be(cbc.VerifiedAt);
+        completedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_ForAnInvoiceWithNoLabOrder_IsNull()
+    {
+        var completedAt = await _sut.GetTestsCompletedAtAsync(Guid.NewGuid(), CancellationToken.None);
+
+        completedAt.Should().BeNull();
+    }
 }

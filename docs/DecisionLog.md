@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-250: A bill whose lab tests are completed is locked for the receptionist
+**Date:** 2026-12-13
+**Status:** Accepted (extends ADR-212's completed-scan lock to the lab)
+
+**Context**
+A lab test is billed and paid at the counter, then the lab does the test and saves its results on the lab's result page; in the lab's results-only mode (ADR-206/207) saving results is what completes the test (it becomes Verified, with who and when). Billing already refused to change, remove or move a test the lab had started, but the rest of the bill could still be edited, and the bill could still be cancelled. The user asked that once the lab has completed the tests, the receptionist can't change the bill at all and is told the tests are already completed, while an Admin can still do whatever is needed, on today's bills and older ones.
+
+**Decision**
+- **Completed** means a test on the bill has its results saved (Verified). No new button: Save Results on the lab's result page is the moment. The Laboratory module answers when the last test on an invoice was completed (`ILabOrderService.GetTestsCompletedAtAsync`).
+- Once any lab test on the bill is completed, a receptionist can't **edit** the bill (Edit Bill) or **cancel** it (Cancel Bill / Request Cancellation). The buttons stay; clicking one shows a "Lab tests already completed" popup: "The lab has already completed the lab tests on this bill (time), so this bill can't be edited. Only an Admin or a Super Admin can edit it now." (or "cancelled … cancel"). The server refuses the edit and the cancellation too.
+- Whoever may edit and cancel bills of any day (Admin and Super Admin by default, the Roles page's any-day switches, ADR-228/232) is not locked, on today's bills and older ones, the same people the completed-scan lock lets through (ADR-212).
+- Checked after the bill's own rules and the completed-scan lock, so a bill those already stop behaves and reads as before.
+- Unchanged: a test the lab has started still can't be changed or removed in Edit Bill, by anyone (ADR-193/224); the lab can still re-enter results; bills with no completed lab test.
+- Best-effort like the started-test check: if the Laboratory module can't be asked, no test counts as completed (logged).
+
+**Consequences**
+- API and web; no database change, no Migrate.
+- Unit tests cover the lock on edit and cancel for a receptionist, Admin / Super Admin let through (an older bill edited by an Admin), the older rules still coming first, bills with no completed test, and the lab's completed time.
+
 ### ADR-249: The printed bill names each doctor once
 **Date:** 2026-12-13
 **Status:** Accepted

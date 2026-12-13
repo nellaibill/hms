@@ -35,12 +35,17 @@ internal partial class InvoiceService
         // page can tell "show the scan popup" apart from every older reason (button hidden).
         var ruleReason = await GetEditBlockReasonAsync(invoice, isAdminOrSuperAdmin, cancellationToken);
         var scanReason = ruleReason is null ? CompletedScanLock.EditReason(invoice, isAdminOrSuperAdmin) : null;
-        var reason = ruleReason ?? scanReason;
+        // ADR-250: likewise a completed lab test, checked last.
+        var labReason = ruleReason is null && scanReason is null
+            ? CompletedLabLock.EditReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin)
+            : null;
+        var reason = ruleReason ?? scanReason ?? labReason;
         return Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse
         {
             CanEdit = reason is null,
             Reason = reason,
             LockedByCompletedScan = scanReason is not null,
+            LockedByCompletedLab = labReason is not null,
             AmountsLocked = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid),
             PaidLabTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid,
             LabStartedLineIds = reason is null ? [.. await LabStartedLinesAsync(invoice, cancellationToken)] : [],
@@ -127,7 +132,13 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        if ((await GetEditBlockReasonAsync(invoice, actor.CanEditAnyDay, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.CanEditAnyDay)) is { } blocked)
+        var blocked = await GetEditBlockReasonAsync(invoice, actor.CanEditAnyDay, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.CanEditAnyDay);
+        if (blocked is null && !actor.CanEditAnyDay)
+        {
+            blocked = CompletedLabLock.EditReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), actor.CanEditAnyDay);
+        }
+
+        if (blocked is not null)
         {
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, blocked);
         }

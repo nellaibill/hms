@@ -15,6 +15,7 @@ import {
 } from '../hooks/useInvoiceRevert';
 import type { Billing } from '../types';
 import { RequestRevertDialog, RevertDecisionDialog } from './RevertRequestDialogs';
+import { LabCompletedDialog } from './LabCompletedDialog';
 import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 function formatDateTime(value: string | null | undefined) {
@@ -48,6 +49,19 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
           {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
         </Button>
         <ScanCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
+
+  // ADR-250: likewise a bill whose lab tests the lab has completed, for a receptionist.
+  if (canCancel && status?.lockedByCompletedLab) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <RotateCcw className="h-4 w-4" />
+          {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        </Button>
+        <LabCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
       </>
     );
   }

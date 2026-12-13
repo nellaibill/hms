@@ -27,6 +27,7 @@ import { labItemOptions, labItemPrice, parseLabOptionValue, toLabOptionValue } f
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type Billing, type BillingItem, type PaymentMethod } from '../types';
 import { DiscountDialog, type DiscountDialogResult } from './DiscountDialog';
 import { PatientPicker } from './PatientPicker';
+import { LabCompletedDialog } from './LabCompletedDialog';
 import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 /** A bill line as the dialog holds it while it's being edited. */
@@ -787,6 +788,19 @@ export function EditBillButton({ billing, onEdited }: { billing: Billing; onEdit
           Edit Bill
         </Button>
         <ScanCompletedDialog open={scanNoticeOpen} message={status.reason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
+
+  // ADR-250: likewise a bill whose lab tests the lab has completed, for a receptionist.
+  if (allowed && status?.lockedByCompletedLab) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <Pencil className="h-4 w-4" />
+          Edit Bill
+        </Button>
+        <LabCompletedDialog open={scanNoticeOpen} message={status.reason} onClose={() => setScanNoticeOpen(false)} />
       </>
     );
   }
