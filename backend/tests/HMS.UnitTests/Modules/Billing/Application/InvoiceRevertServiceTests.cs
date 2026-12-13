@@ -5,9 +5,11 @@ using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Patients.Application;
 using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -21,12 +23,13 @@ public class InvoiceRevertServiceTests
     private readonly FakeClock _clock = new();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
+    private readonly ILabOrderService _labOrderService = Substitute.For<ILabOrderService>();
     private readonly InvoiceRevertService _sut;
     private readonly Guid _actorId = Guid.NewGuid();
 
     public InvoiceRevertServiceTests()
     {
-        _sut = new InvoiceRevertService(_invoiceRepository, _repository, _patientVisitService, _activityLog, _billingSettings, _clock);
+        _sut = new InvoiceRevertService(_invoiceRepository, _repository, _patientVisitService, _activityLog, _billingSettings, _clock, _labOrderService, NullLogger<InvoiceRevertService>.Instance);
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
         _repository.GetByInvoiceIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns([]);
     }
@@ -408,6 +411,73 @@ public class InvoiceRevertServiceTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Status.Should().Be(InvoiceRevertRequestStatus.Approved, "an Admin's or Super Admin's own cancellation applies at once (ADR-228)");
+        invoice.IsReverted.Should().BeTrue();
+    }
+
+    /// <summary>ADR-250: a paid OP bill for a consultation and a lab test whose results the lab has saved.</summary>
+    private Invoice GivenBillWithCompletedLabTest()
+    {
+        var invoice = GivenInvoice(items: [Spec(), Spec(BillingType.Laboratory, 300m)]);
+        _labOrderService.GetTestsCompletedAtAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(_clock.UtcNow.UtcDateTime);
+        return invoice;
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WhenTheLabHasCompletedATest_StopsAReceptionistAndAsksForThePopup()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeFalse();
+        result.Value.LockedByCompletedLab.Should().BeTrue();
+        result.Value.IneligibleReason.Should().Contain("already completed the lab tests").And.Contain("Only an Admin or a Super Admin can cancel it");
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WhenTheLabHasCompletedATest_StillLetsAnAdminOrSuperAdminCancel()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isAdminOrSuperAdmin: true, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeTrue();
+        result.Value.LockedByCompletedLab.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetForInvoiceAsync_WhenNoLabTestIsCompleted_DoesNotAskForThePopup()
+    {
+        var invoice = GivenInvoice(items: [Spec(), Spec(BillingType.Laboratory, 300m)]);
+
+        var result = await _sut.GetForInvoiceAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanRequest.Should().BeTrue();
+        result.Value.LockedByCompletedLab.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheLabHasCompletedATest_RefusesAReceptionist()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Wrong test billed" }, _actorId, "reception1", isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.RevertNotEligible);
+        result.Error.Should().Contain("already completed the lab tests");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<InvoiceRevertRequest>(), Arg.Any<CancellationToken>());
+        invoice.IsVoided.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheLabHasCompletedATest_LetsAnAdminOrSuperAdminCancelIt()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.CreateAsync(invoice.Id, new CreateInvoiceRevertRequest { Reason = "Billed to the wrong patient" }, _actorId, "admin", isAdminOrSuperAdmin: true, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
         invoice.IsReverted.Should().BeTrue();
     }
 

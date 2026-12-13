@@ -669,6 +669,93 @@ public class InvoiceServiceEditTests
         result.IsSuccess.Should().BeTrue(result.Error);
     }
 
+    /// <summary>ADR-250: a paid bill for a consultation and a lab test whose results the lab has saved.</summary>
+    private Invoice GivenBillWithCompletedLabTest()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
+        _labOrderService.GetTestsCompletedAtAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(_clock.UtcNow.UtcDateTime);
+        return invoice;
+    }
+
+    private static UpdateInvoiceRequest WithConsultationConsultant(UpdateInvoiceRequest request, string consultantId) =>
+        request with { Items = [.. request.Items.Select(i => i.BillingType == BillingType.Consultation ? i with { ConsultantId = consultantId } : i)] };
+
+    [Fact]
+    public async Task GetEditStatusAsync_WhenTheLabHasCompletedATest_StopsAReceptionistAndAsksForThePopup()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.LockedByCompletedLab.Should().BeTrue();
+        result.Value.LockedByCompletedScan.Should().BeFalse();
+        result.Value.Reason.Should().Contain("already completed the lab tests").And.Contain("Only an Admin or a Super Admin can edit it");
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_WhenTheLabHasCompletedATest_StillLetsAnAdminOrSuperAdminEdit()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: true, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeTrue();
+        result.Value.LockedByCompletedLab.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_OnAnOlderBillWithACompletedLabTest_GivesTheOlderReasonWithoutThePopup()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+        _clock.UtcNow = _clock.UtcNow.AddDays(1);
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeFalse();
+        result.Value.LockedByCompletedLab.Should().BeFalse("the existing rules come first and keep their behaviour");
+        result.Value.Reason.Should().Contain("Only today's bills");
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_WhenNoLabTestIsCompleted_LeavesTheBillEditable()
+    {
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid()));
+
+        var result = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        result.Value!.CanEdit.Should().BeTrue();
+        result.Value.LockedByCompletedLab.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTheLabHasCompletedATest_RefusesAReceptionist()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+        var request = WithConsultationConsultant(AsSaved(invoice), "dr-ramalakshmi");
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.EditNotAllowed);
+        result.Error.Should().Contain("already completed the lab tests");
+        invoice.Items.First(i => i.BillingType == BillingType.Consultation).BilledConsultantId.Should().Be("dr-karthikeyan");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTheLabHasCompletedATest_LetsAnAdminEditAnOlderBill()
+    {
+        var invoice = GivenBillWithCompletedLabTest();
+        _clock.UtcNow = _clock.UtcNow.AddDays(3);
+        var request = WithConsultationConsultant(AsSaved(invoice), "dr-ramalakshmi");
+        var admin = new BillingActor(Guid.NewGuid(), "admin", IsSuperAdmin: false, EditsAnyDay: true);
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        invoice.Items.First(i => i.BillingType == BillingType.Consultation).BilledConsultantId.Should().Be("dr-ramalakshmi");
+    }
+
     [Fact]
     public async Task GetEditStatusAsync_OnAVoidedBill_SaysWhyItCantBeEdited()
     {

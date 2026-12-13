@@ -46,6 +46,11 @@ public interface ILabOrderService
     /// invoice has no lab order.</summary>
     Task<IReadOnlyCollection<Guid>> GetStartedInvoiceLinesAsync(Guid invoiceId, CancellationToken cancellationToken);
 
+    /// <summary>ADR-250: when the lab last completed a test on this invoice (its results saved,
+    /// so the test is Verified), or null when no test on it is completed or it has no lab order.
+    /// Billing uses it to stop a receptionist editing or cancelling the bill.</summary>
+    Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken);
+
     /// <summary>The IPD counterpart to CreateFromInvoiceAsync — called by
     /// IPD.Application.IPDLabOrderService when a ward doctor places a lab order directly on an
     /// admission, no invoice required (see Domain/LabOrder.cs's CreateForAdmission for why
@@ -345,6 +350,14 @@ internal class LabOrderService : ILabOrderService
                 .Select(i => i.InvoiceLineItemId!.Value)
                 .Distinct()
                 .ToList();
+    }
+
+    public async Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
+        return order?.Items
+            .Where(i => i.Status == LabOrderItemStatus.Verified)
+            .Max(i => i.VerifiedAt);
     }
 
     /// <summary>Mirrors CreateFromInvoiceAsync's service/package resolution, with one

@@ -5,9 +5,11 @@ using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Application.Mapping;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Patients.Application;
 using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
+using Microsoft.Extensions.Logging;
 
 namespace HMS.Modules.Billing.Application;
 
@@ -57,6 +59,8 @@ internal class InvoiceRevertService : IInvoiceRevertService
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
     private readonly TimeProvider _clock;
+    private readonly ILabOrderService _labOrderService;
+    private readonly ILogger<InvoiceRevertService> _logger;
 
     /// <summary>The decision note on a revert approved at the moment it was raised (ADR-136).</summary>
     internal const string AutoApprovedNote = "Approved automatically — bill cancellation approval is switched off.";
@@ -70,7 +74,9 @@ internal class InvoiceRevertService : IInvoiceRevertService
         IPatientVisitService patientVisitService,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILabOrderService labOrderService,
+        ILogger<InvoiceRevertService> logger)
     {
         _invoiceRepository = invoiceRepository;
         _repository = repository;
@@ -78,6 +84,8 @@ internal class InvoiceRevertService : IInvoiceRevertService
         _activityLog = activityLog;
         _billingSettings = billingSettings;
         _clock = clock;
+        _labOrderService = labOrderService;
+        _logger = logger;
     }
 
     /// <summary>The hospital-local calendar day a UTC instant falls on — "today" is judged in
@@ -164,13 +172,18 @@ internal class InvoiceRevertService : IInvoiceRevertService
         // The completed-scan lock (ADR-212) counts only when nothing else stops the request, so
         // the page can tell "show the scan popup" apart from every older reason (button hidden).
         var scanReason = ruleReason is null ? CompletedScanLock.CancelReason(invoice, isAdminOrSuperAdmin) : null;
-        var ineligibleReason = ruleReason ?? scanReason;
+        // ADR-250: likewise a completed lab test, checked last.
+        var labReason = ruleReason is null && scanReason is null
+            ? CompletedLabLock.CancelReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin)
+            : null;
+        var ineligibleReason = ruleReason ?? scanReason ?? labReason;
 
         return Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse
         {
             CanRequest = ineligibleReason is null,
             IneligibleReason = ineligibleReason,
             LockedByCompletedScan = scanReason is not null,
+            LockedByCompletedLab = labReason is not null,
             CancelsWithoutApproval = isAdminOrSuperAdmin,
             Requests = requests.Select(ToRevertResponse).ToList(),
         });
@@ -191,6 +204,11 @@ internal class InvoiceRevertService : IInvoiceRevertService
         }
 
         var ineligibleReason = await GetIneligibleReasonAsync(invoice, isAdminOrSuperAdmin, cancellationToken) ?? CompletedScanLock.CancelReason(invoice, isAdminOrSuperAdmin);
+        if (ineligibleReason is null && !isAdminOrSuperAdmin)
+        {
+            ineligibleReason = CompletedLabLock.CancelReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin);
+        }
+
         if (ineligibleReason is not null)
         {
             return Result<InvoiceRevertRequestResponse>.Failure(BillingErrorCodes.RevertNotEligible, ineligibleReason);
