@@ -247,6 +247,12 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(applied.ErrorCode!, applied.Error!);
         }
 
+        // The bill's lines in the order the edit listed them (ADR-247), new and swapped-in ones included.
+        invoice.ArrangeLines(request.Items
+            .Select(row => rowLines.TryGetValue(row, out var line) ? line.Id : (Guid?)null)
+            .OfType<Guid>()
+            .ToList());
+
         InvoiceDiscountRequest? discountRequest = null;
         if (discountRows.Count > 0)
         {
