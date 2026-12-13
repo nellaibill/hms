@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calculator as CalculatorIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HeaderIconLabel } from '@/components/shell/HeaderIconLabel';
 
@@ -71,6 +72,11 @@ function Calculator() {
     setAwaitingOperand(true);
   }
 
+  function backspace() {
+    if (awaitingOperand) return;
+    setDisplay(display.length > 1 ? display.slice(0, -1) : '0');
+  }
+
   function handleKey(label: string) {
     if (label === '+' || label === '-' || label === '×' || label === '÷') {
       applyOperator(label);
@@ -79,26 +85,49 @@ function Calculator() {
     }
   }
 
+  // While the calculator is open, the keyboard types into it: digits, the decimal point, + - * /,
+  // Enter or = for the result, Backspace to delete a digit, and Delete or C to clear. Listening on
+  // the window means it works wherever focus sits inside the open menu, e.g. on a key just clicked.
+  // Re-attached on every render so the listener always sees the current display state.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key;
+      if (/^[0-9]$/.test(key) || key === '.') inputDigit(key);
+      else if (key === '+' || key === '-') applyOperator(key);
+      else if (key === '*' || key === 'x' || key === 'X') applyOperator('×');
+      else if (key === '/') applyOperator('÷');
+      else if (key === 'Enter' || key === '=') equals();
+      else if (key === 'Backspace') backspace();
+      else if (key === 'Delete' || key === 'c' || key === 'C') clear();
+      else return;
+      // Stops Enter from also clicking whichever calculator key has focus, and '/' from opening
+      // the browser's quick find.
+      event.preventDefault();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   return (
-    <div className="w-56 p-1">
-      <div className="mb-2 rounded-md bg-muted px-3 py-2 text-right text-lg font-mono tabular-nums text-foreground">{display}</div>
-      <div className="grid grid-cols-4 gap-1">
+    <div className="w-[31.5rem] max-w-[calc(100vw-2rem)] p-2">
+      <div className="mb-4 rounded-md bg-muted px-5 py-4 text-right text-4xl font-mono tabular-nums text-foreground">{display}</div>
+      <div className="grid grid-cols-4 gap-2">
         {KEYS.map((key) => (
           <Button
             key={key.label}
             type="button"
             variant="outline"
-            size="sm"
-            className={key.span === 2 ? 'col-span-2' : undefined}
+            className={cn('h-[4.5rem] text-[1.6875rem]', key.span === 2 && 'col-span-2')}
             onClick={() => handleKey(key.label)}
           >
             {key.label}
           </Button>
         ))}
-        <Button type="button" variant="secondary" size="sm" onClick={clear}>
+        <Button type="button" variant="secondary" className="h-[4.5rem] text-[1.6875rem]" onClick={clear}>
           C
         </Button>
-        <Button type="button" variant="default" size="sm" className="col-span-3" onClick={equals}>
+        <Button type="button" variant="default" className="col-span-3 h-[4.5rem] text-[1.6875rem]" onClick={equals}>
           =
         </Button>
       </div>

@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-251: The top bar's calculator types from the keyboard and is bigger; the language menu lists English only
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The calculator under the top bar's Tools menu only worked with mouse clicks: typing numbers on the keyboard did nothing while it was open. It was also small to read and click. The language menu offered Tamil and Hindi, but the app isn't translated, so picking them changed nothing.
+
+**Decision**
+- **Keyboard.** While the calculator is open, the keyboard types into it: digits and `.`, `+ - * /` (also `x` for ×), Enter or `=` for the result, Backspace to remove the last digit, and Delete or C to clear. The numpad works the same. It works wherever the cursor sits in the open calculator, including on a key just clicked, and Enter there gives the result instead of pressing that key again. Esc still closes it. Ctrl/Alt shortcuts are left alone.
+- **Bigger.** Width, key height and text are 2.25 times the old size (two 50% steps the user asked for): 504 px wide, 72 px keys, 27 px key text and 36 px display text. It never gets wider than the screen, so it still fits on a phone.
+- **English only.** The language menu lists English alone. Tamil and Hindi come back once the app is translated.
+- Unchanged: the calculator's arithmetic (left to right, like a basic calculator) and the top bar's design.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+
 ### ADR-250: A bill whose lab tests are completed is locked for the receptionist
 **Date:** 2026-12-13
 **Status:** Accepted (extends ADR-212's completed-scan lock to the lab)
