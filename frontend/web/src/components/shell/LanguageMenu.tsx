@@ -11,11 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HeaderIconLabel } from '@/components/shell/HeaderIconLabel';
 
-const LANGUAGES = [
-  { id: 'en', label: 'English', shortLabel: 'English' },
-  { id: 'ta', label: 'தமிழ் (Tamil)', shortLabel: 'தமிழ்' },
-  { id: 'hi', label: 'हिन्दी (Hindi)', shortLabel: 'हिन्दी' },
-];
+// English only for now; Tamil and Hindi come back here once the app is translated.
+const LANGUAGES = [{ id: 'en', label: 'English', shortLabel: 'English' }];
 
 /** UI-only — selecting a language doesn't translate the app yet, just tracks the preference locally. */
 export function LanguageMenu() {
