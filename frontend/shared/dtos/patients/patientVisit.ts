@@ -1,5 +1,6 @@
 import type { AdmissionType, VisitType } from '../../enums/patients';
 import type { EmergencyType, ReferralColumnCategory } from '../../enums/patientRegistrationUi';
+import type { OpdConsultationStatus } from '../opd/opd';
 
 /** Mirrors HMS.Modules.Patients.Contracts.VisitCategory — a placeholder list until the
  * hospital's real visit categories are decided. */
@@ -36,6 +37,9 @@ export interface VisitConsultation {
   tokenQueue?: OpdTokenQueue | null;
   tokenNumber?: number | null;
   tokenLabel?: string | null;
+  /** Response only: when the doctor sees the patient (UTC), and where the consultation stands. */
+  appointmentTime?: string;
+  status?: OpdConsultationStatus;
 }
 
 /** Mirrors HMS.Modules.Patients.Contracts.OpdTokenQueue (ADR-199). */
