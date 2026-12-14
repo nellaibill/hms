@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-253: The lab report prints its sections as stacked blocks, a little tighter
+**Date:** 2026-12-14
+**Status:** Accepted
+
+**Context**
+A printed lab report (LAB-2026-195) came out with the LIPID PROFILE heading printed over the last row of Liver Function Tests. That was the top of page 2: Liver Function Tests had run onto it, and the browser repeated its Parameter / Result / Unit header there. The report's sections were a flex column inside the absolutely positioned print layer, and some browser versions place a flex column's next section as if the repeated header weren't there, so it lands one header row too high. (Chrome 158 on the development PC did not overlap; the lab PC's browser version is not known.) The same flex column also ignores "keep the heading with its table": a section heading could print alone at the foot of a page with its results on the next. The user also asked for less space between lines, so the report is neat and uses fewer pages.
+
+**Decision**
+- The sections are plain stacked blocks with margins, not a flex column. Each section heading is kept with its table (`break-after: avoid`, never split itself), and a result row is never split across two pages.
+- Spacing, as the user chose: each result row and the column-header row has 4 px above and below its text (was 6 px), sections are 18 px apart (was 24 px), and the first section starts 20 px below the patient details (was 32 px). The heading-to-table gap (8 px), font and sizes are unchanged.
+- The Report tab's on-screen preview is the same template, so it matches the printout.
+- Unchanged: the shared print layer every print uses (`.print-target`), the letterhead spaces (ADR-216/#554), the columns and their wording.
+
+**Consequences**
+- Web only; no API or database change.
+- A stand-in report printed with Chrome went from 3 pages to 2, the continued table's header repeated cleanly at the top of page 2 with the next section below it, and no heading was left alone at a page foot.
+
 ### ADR-252: A returning patient's consultation is checked on today's visit, not the old one
 **Date:** 2026-12-14
 **Status:** Accepted (amends ADR-229's billing-page check)

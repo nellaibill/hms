@@ -189,10 +189,14 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
 
       <PatientBlock order={order} patient={patient} entryOnly={entryOnly} />
 
-      <div className="mt-8 flex flex-col gap-6">
+      {/* ADR-253: plain stacked blocks, not a flex column. Across a page break, browsers place a
+          flex column's next section without the table's repeated header row, so it could print
+          on top of the last rows (LAB-2026-195), and a flex column ignores "keep the heading with
+          its table". 20 px before the first section, 18 px between sections. */}
+      <div className="mt-5 space-y-[18px]">
         {reportSections(order, entryOnly).map((section) => (
-          <div key={section.key} className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between border-b border-black pb-1">
+          <div key={section.key}>
+            <div className="mb-2 flex break-inside-avoid break-after-avoid items-baseline justify-between border-b border-black pb-1">
               <span className="text-base font-bold">{section.title}</span>
               {section.sampleType && !(entryOnly && section.sampleType === 'Other') && (
                 <span className="text-xs text-gray-600">Sample: {section.sampleType}</span>
@@ -209,24 +213,24 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
                 </colgroup>
                 <thead>
                   <tr className="border-b-2 border-black">
-                    <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
-                    <th className="py-1.5 pr-2 text-left font-semibold">Result</th>
-                    <th className="py-1.5 pr-2 text-left font-semibold">Unit</th>
-                    <th className="py-1.5 text-right font-semibold">Reference Range</th>
+                    <th className="py-1 pr-2 text-left font-semibold">Parameter</th>
+                    <th className="py-1 pr-2 text-left font-semibold">Result</th>
+                    <th className="py-1 pr-2 text-left font-semibold">Unit</th>
+                    <th className="py-1 text-right font-semibold">Reference Range</th>
                   </tr>
                 </thead>
                 <tbody>
                   {section.parameters.map((parameter) => {
                     const arrow = outOfRangeArrow(parameter);
                     return (
-                      <tr key={parameter.id} className="border-b border-gray-300">
-                        <td className="break-words py-1.5 pr-2">{parameter.parameterName}</td>
-                        <td className={arrow === null ? 'break-words py-1.5 pr-2' : 'break-words py-1.5 pr-2 font-bold'}>
+                      <tr key={parameter.id} className="break-inside-avoid border-b border-gray-300">
+                        <td className="break-words py-1 pr-2">{parameter.parameterName}</td>
+                        <td className={arrow === null ? 'break-words py-1 pr-2' : 'break-words py-1 pr-2 font-bold'}>
                           {tidyResult(parameter.resultValue)}
                           {arrow && <span className="ml-1">{arrow}</span>}
                         </td>
-                        <td className="break-words py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                        <td className="break-words py-1.5 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                        <td className="break-words py-1 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
+                        <td className="break-words py-1 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
                       </tr>
                     );
                   })}
