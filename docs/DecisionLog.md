@@ -46,7 +46,7 @@ In Edit Invoice, the Laboratory test, File and Consultant boxes open a list with
 
 **Decision**
 - `vite.config.ts` sets `resolve.dedupe: ['@radix-ui/react-focus-scope']`, so the whole app, in development and in the production build, uses one copy. Only that package: no lock file, package or component change.
-- Nothing else changes: the lists, their options, Enter-to-pick and the dialogs behave as before. Escape still closes the whole dialog from a list's search box, as it does today.
+- Nothing else changes: the lists, their options, Enter-to-pick and the dialogs behave as before. Escape pressed in a list's search box closes the whole dialog, not just the list (checked). That is as before: with a list open, Escape already closed the dialog, because the popover's nested copy of `react-dismissable-layer` is still a separate copy, which was left as it is.
 
 **Consequences**
 - Web only; no API or database change. A fresh web build is needed (a Vite config change; the Vite dev server picks it up on its own).
