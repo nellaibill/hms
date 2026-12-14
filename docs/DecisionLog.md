@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-252: A returning patient's consultation is checked on today's visit, not the old one
+**Date:** 2026-12-14
+**Status:** Accepted (amends ADR-229's billing-page check)
+
+**Context**
+At LHS a patient whose consultation with Dr. S. Meena was billed a few days earlier (INV-2026-804) came back. Reception added Dr. Meena's consultation again, and Collect Payment stopped with "Consultation already billed". When no new visit is added, the billing page bills the patient's newest visit, even an old one (ADR-117). The ADR-229 check looked for the doctor on that old visit, found INV-2026-804 and stopped. The server had no objection: a consultation billed on an earlier day's OP visit goes on today's visit with a new token (ADR-204, `PatientVisitService.ResolveCounterVisitAsync`), and the server checks that visit. The page and the server looked at different visits.
+
+**Decision**
+- The billing page checks the visit the server saves the consultation on (`consultationVisitId`, mirroring `ResolveCounterVisitAsync`):
+  - The billing visit when it isn't OP, or when it is current: a doctor on it is seen today or later, or, with no doctor on it, it was recorded today (`isCurrentVisit`, mirroring the server's `IsCurrentVisit`).
+  - Otherwise, today's OP visit that already has one of the bill's doctors seen today.
+  - Otherwise none: the server records today's visit, which has nothing billed yet, so there is no stop.
+- So the same doctor billed again on the same day's visit still stops (the INV-2026-582/583 case), while a patient back on a later day is billed without a stop.
+- The patient's visits are read again with their bills before the check, so a visit another desk added today counts.
+- Visit consultations in `@hms/shared` now declare `appointmentTime` and `status`, which the API already sent.
+- Unchanged: the server's rules, the dialog and what "Remove the consultation" does (it takes the rows off the unsaved bill only), the prefill (a consultation already billed on the billing visit still isn't prefilled), and the "This visit is from …" note on the Billing visit card.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- There is no web unit-test runner, so the rule was checked with a scratch script over the helper (ten cases), plus `tsc` and ESLint.
+
 ### ADR-251: The top bar's calculator types from the keyboard and is bigger; the language menu lists English only
 **Date:** 2026-12-13
 **Status:** Accepted

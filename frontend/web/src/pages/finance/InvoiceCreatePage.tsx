@@ -13,6 +13,7 @@ import {
   BillingVisitCard,
   chooseBillingVisit,
   consultationsAlreadyBilled,
+  consultationVisitId,
   InvoiceDetailCard,
   isConsultationEntryActive,
   LabDetailsCard,
@@ -120,7 +121,7 @@ export default function InvoiceCreatePage() {
   // until the counter picks one: silently taking the newest put one doctor's fee on another
   // doctor's visit. The card always says which visit it is.
   const [searchParams] = useSearchParams();
-  const { data: visits, isPending: visitsPending, isError: visitsFailed } = usePatientVisitsQuery(patient?.id);
+  const { data: visits, isPending: visitsPending, isError: visitsFailed, refetch: refetchVisits } = usePatientVisitsQuery(patient?.id);
   const { data: patientInvoices, isPending: invoicesPending, isError: invoicesFailed, refetch: refetchInvoices } = usePatientInvoicesQuery(patient?.id);
   const requestedVisitId = searchParams.get('visitId');
   const [chosenVisitId, setChosenVisitId] = useState<string | null>(null);
@@ -297,7 +298,9 @@ export default function InvoiceCreatePage() {
   // through. The visit's bills are read again first, so a screen opened before another desk
   // billed the visit stops too; the server refuses it either way
   // (InvoiceService.EnsureConsultationsNotBilledAsync). A different doctor on the same visit is
-  // still billed as before.
+  // still billed as before. ADR-252: the check looks at the visit the server saves the
+  // consultation on (consultationVisitId) — for a patient back on a later day that's today's
+  // visit, not the old one, so a doctor billed days ago is billed again without a stop.
   const [alreadyBilled, setAlreadyBilled] = useState<BilledConsultation[] | null>(null);
   // One save at a time: the bills are read again before saving, and a second click meanwhile
   // must not start a second save.
@@ -337,8 +340,9 @@ export default function InvoiceCreatePage() {
       // Keep billing this visit while its bills are read again — the default choice can move on
       // once they show it paid, and that would start the form again.
       setChosenVisitId(billingVisit.visitId);
-      const { data: freshInvoices } = await refetchInvoices();
-      const billed = consultationsAlreadyBilled(freshInvoices ?? patientInvoices ?? [], billingVisit.visitId, consultantIds);
+      const [{ data: freshInvoices }, { data: freshVisits }] = await Promise.all([refetchInvoices(), refetchVisits()]);
+      const checkedVisitId = consultationVisitId(freshVisits ?? visits ?? [], billingVisit, consultantIds, today);
+      const billed = checkedVisitId ? consultationsAlreadyBilled(freshInvoices ?? patientInvoices ?? [], checkedVisitId, consultantIds) : [];
       if (billed.length > 0) {
         setAlreadyBilled(billed);
         return;

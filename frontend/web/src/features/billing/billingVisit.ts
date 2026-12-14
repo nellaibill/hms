@@ -1,4 +1,4 @@
-import type { PatientVisit } from '@hms/shared';
+import type { PatientVisit, VisitConsultation } from '@hms/shared';
 import { toLocalDateInputValue } from '@/lib/reportDateRange';
 import { getOverallPaymentStatus } from './billingCalculations';
 import type { Billing } from './types';
@@ -44,6 +44,41 @@ export function consultationsAlreadyBilled(invoices: Billing[], visitId: string,
 /** The local calendar day a visit was recorded on (YYYY-MM-DD), to compare with today's. */
 export function visitDay(visit: Pick<PatientVisit, 'createdAt'>): string {
   return toLocalDateInputValue(new Date(visit.createdAt));
+}
+
+/** The local calendar day a doctor sees the patient on the visit (YYYY-MM-DD); the visit's own
+ * day when the appointment time isn't known. */
+function appointmentDay(visit: PatientVisit, consultation: VisitConsultation): string {
+  return consultation.appointmentTime ? toLocalDateInputValue(new Date(consultation.appointmentTime)) : visitDay(visit);
+}
+
+/**
+ * ADR-252: whether a new consultation billed on `visit` stays on it — the server's
+ * PatientVisitService.IsCurrentVisit. Yes when a doctor on it is seen today or later, or, with no
+ * doctor on it, when it was recorded today. An earlier day's visit doesn't take it, even with
+ * the same doctor: a returning patient's consultation is today's.
+ */
+export function isCurrentVisit(visit: PatientVisit, today: string): boolean {
+  const live = visit.consultations.filter((consultation) => consultation.status !== 'Cancelled');
+  return live.length > 0 ? live.some((consultation) => appointmentDay(visit, consultation) >= today) : visitDay(visit) === today;
+}
+
+/**
+ * ADR-252: the visit the server saves this bill's consultations on, so the ADR-229 check looks
+ * at the same visit — the server's PatientVisitService.ResolveCounterVisitAsync. The billing
+ * visit when it isn't OP or is current. Otherwise (a patient back on a later day) today's OP
+ * visit that already has one of these doctors seen today; undefined when there's none, since the
+ * server then records today's visit, with nothing billed on it yet.
+ */
+export function consultationVisitId(visits: PatientVisit[], billingVisit: PatientVisit, consultantIds: readonly string[], today: string): string | undefined {
+  if (billingVisit.visitType !== 'OP' || isCurrentVisit(billingVisit, today)) return billingVisit.visitId;
+  return visits.find(
+    (visit) =>
+      visit.visitType === 'OP' &&
+      visit.consultations.some(
+        (consultation) => consultation.status !== 'Cancelled' && consultantIds.includes(consultation.consultantId) && appointmentDay(visit, consultation) === today,
+      ),
+  )?.visitId;
 }
 
 export interface BillingVisitChoice {
