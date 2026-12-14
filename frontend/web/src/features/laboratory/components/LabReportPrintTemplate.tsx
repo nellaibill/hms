@@ -189,53 +189,64 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
 
       <PatientBlock order={order} patient={patient} entryOnly={entryOnly} />
 
-      <div className="mt-8 flex flex-col gap-6">
-        {reportSections(order, entryOnly).map((section) => (
-          <div key={section.key} className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between border-b border-black pb-1">
-              <span className="text-base font-bold">{section.title}</span>
-              {section.sampleType && !(entryOnly && section.sampleType === 'Other') && (
-                <span className="text-xs text-gray-600">Sample: {section.sampleType}</span>
-              )}
-            </div>
+      {/* ADR-253: one table for every section, so the column headings print once, at the top of
+          the results and again at the top of each new page (the browser repeats a table's
+          header row), instead of under every section heading. Each section is a heading row kept
+          with its first result row, and a result row never splits across pages. One table also
+          means no separate block follows a table that ran onto the next page, which some browsers
+          printed over its last rows (LAB-2026-195). 20 px before the results, 18 px between
+          sections, 4 px above and below each row. */}
+      <table className="mt-5 w-full table-fixed border-collapse text-sm">
+        <colgroup>
+          {REPORT_COLUMNS.map((column) => (
+            <col key={column.key} style={{ width: column.width }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="border-b-2 border-black">
+            <th className="py-1 pr-2 text-left font-semibold">Parameter</th>
+            <th className="py-1 pr-2 text-left font-semibold">Result</th>
+            <th className="py-1 pr-2 text-left font-semibold">Unit</th>
+            <th className="py-1 text-right font-semibold">Reference Range</th>
+          </tr>
+        </thead>
+        {reportSections(order, entryOnly).map((section, index) => (
+          <tbody key={section.key}>
+            <tr className="break-inside-avoid break-after-avoid">
+              <td colSpan={REPORT_COLUMNS.length} className={index === 0 ? 'pb-1 pt-2' : 'pb-1 pt-[18px]'}>
+                <div className="flex items-baseline justify-between border-b border-black pb-1">
+                  <span className="text-base font-bold">{section.title}</span>
+                  {section.sampleType && !(entryOnly && section.sampleType === 'Other') && (
+                    <span className="text-xs text-gray-600">Sample: {section.sampleType}</span>
+                  )}
+                </div>
+              </td>
+            </tr>
             {section.parameters.length === 0 ? (
-              <p className="text-sm text-gray-600">No result parameters recorded.</p>
+              <tr>
+                <td colSpan={REPORT_COLUMNS.length} className="py-1 text-gray-600">
+                  No result parameters recorded.
+                </td>
+              </tr>
             ) : (
-              <table className="w-full table-fixed border-collapse text-sm">
-                <colgroup>
-                  {REPORT_COLUMNS.map((column) => (
-                    <col key={column.key} style={{ width: column.width }} />
-                  ))}
-                </colgroup>
-                <thead>
-                  <tr className="border-b-2 border-black">
-                    <th className="py-1.5 pr-2 text-left font-semibold">Parameter</th>
-                    <th className="py-1.5 pr-2 text-left font-semibold">Result</th>
-                    <th className="py-1.5 pr-2 text-left font-semibold">Unit</th>
-                    <th className="py-1.5 text-right font-semibold">Reference Range</th>
+              section.parameters.map((parameter) => {
+                const arrow = outOfRangeArrow(parameter);
+                return (
+                  <tr key={parameter.id} className="break-inside-avoid border-b border-gray-300">
+                    <td className="break-words py-1 pr-2">{parameter.parameterName}</td>
+                    <td className={arrow === null ? 'break-words py-1 pr-2' : 'break-words py-1 pr-2 font-bold'}>
+                      {tidyResult(parameter.resultValue)}
+                      {arrow && <span className="ml-1">{arrow}</span>}
+                    </td>
+                    <td className="break-words py-1 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
+                    <td className="break-words py-1 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {section.parameters.map((parameter) => {
-                    const arrow = outOfRangeArrow(parameter);
-                    return (
-                      <tr key={parameter.id} className="border-b border-gray-300">
-                        <td className="break-words py-1.5 pr-2">{parameter.parameterName}</td>
-                        <td className={arrow === null ? 'break-words py-1.5 pr-2' : 'break-words py-1.5 pr-2 font-bold'}>
-                          {tidyResult(parameter.resultValue)}
-                          {arrow && <span className="ml-1">{arrow}</span>}
-                        </td>
-                        <td className="break-words py-1.5 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                        <td className="break-words py-1.5 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                );
+              })
             )}
-          </div>
+          </tbody>
         ))}
-      </div>
+      </table>
 
       {/* The print time moved up beside Source (ADR-218). */}
       {!entryOnly && <p className="mt-10 border-t border-gray-300 pt-3 text-xs text-gray-600">Every result verified prior to report generation.</p>}
