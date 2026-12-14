@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-254: A search box in a popup list works inside a dialog (one copy of Radix's focus code)
+**Date:** 2026-12-14
+**Status:** Accepted
+
+**Context**
+In Edit Invoice, the Laboratory test, File and Consultant boxes open a list with a search box, but nothing could be typed into it: the cursor stayed on the box, and even clicking into the search box didn't take it. The cause was the installed packages, not the dialog's code. The lock file installs `@radix-ui/react-popover` with its own nested copy of `@radix-ui/react-focus-scope`, the same version (1.1.16) as the hoisted copy `@radix-ui/react-dialog` uses. Each copy keeps its own list of open focus areas. So when a list opened from inside a dialog (the list is drawn outside the dialog, on `<body>`), the dialog's focus trap never learned of it and pulled focus straight back into the dialog. Production builds carried both copies (two `createFocusScopesStack` in the bundle). The same applied to every searchable list inside a dialog: Upload Document and New Leave Request too. Outside dialogs (e.g. the billing pages) the search always worked.
+
+**Decision**
+- `vite.config.ts` sets `resolve.dedupe: ['@radix-ui/react-focus-scope']`, so the whole app, in development and in the production build, uses one copy. Only that package: no lock file, package or component change.
+- Nothing else changes: the lists, their options, Enter-to-pick and the dialogs behave as before. Escape still closes the whole dialog from a list's search box, as it does today.
+
+**Consequences**
+- Web only; no API or database change. A fresh web build is needed (a Vite config change; the Vite dev server picks it up on its own).
+- Checked on a temporary page with the real Dialog and SearchableSelect: before, opening a list left focus on the box and typing did nothing; after, the cursor is in the search box at once, "vit" narrows the tests to 25-OH-Vitamin D2, "meena" narrows the consultants to Dr. S. Meena, Enter picks each and the dialog stays open. The production bundle went from two copies of the focus stack to one.
+
 ### ADR-253: The lab report prints as one table: column headings once per page, a little tighter
 **Date:** 2026-12-14
 **Status:** Accepted
