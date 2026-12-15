@@ -4,13 +4,13 @@ import { flushSync } from 'react-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
 import { consultationTypeReportLabel, useInvoicesForReportQuery } from '@/features/billing';
+import { useDiagnosticTestServices } from '@/features/billing/hooks/useDiagnosticTestServices';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache, useScanCategoryOptions } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   billingTypesSummary,
   consultantCostPrintColumns,
-  consultationServiceOptions,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -32,7 +32,9 @@ import {
   ProfitTotalsBar,
   ReportFilterBar,
   AccountsNavTabs,
+  serviceFilterOptions,
   useReportFilters,
+  withOwnServiceChoice,
   type OpReportKey,
   type ProfitHeadGroup,
 } from '@/features/reports';
@@ -62,14 +64,14 @@ const ROWS_PER_PAGE = 10;
  * and a totals bar stays at the foot of the screen through scrolling and paging (ADR-171).
  *
  * Print Consultant Cost (ADR-226) prints the same report less Charge and Hospital Cost: only the
- * Consultant Cost and the Discount are left of the money. Not on Lab, which pays no consultant.
+ * Consultant Cost and the Discount are left of the money. Not on Lab or File, which pay no consultant.
  */
 export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { subReport?: OpReportKey }) {
   const subReport = OP_SUB_REPORTS[subReportKey];
   const { title, labels } = subReport;
   const [page, setPage] = useState(1);
   const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters('profit', () => setPage(1));
-  const appliedFilters = useMemo(() => opSubReportFilters(subReport, storedFilters), [subReport, storedFilters]);
+  const subReportFilters = useMemo(() => opSubReportFilters(subReport, storedFilters), [subReport, storedFilters]);
 
   const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
 
@@ -88,6 +90,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const { services: radiologyServices } = useDiagnosticServices('Radiology');
   const { services: laboratoryServices } = useDiagnosticServices('Laboratory');
   const diagnosticPackages = usePrimeDiagnosticPackageCache();
+  // The File OP Report's Service filter (ADR-259) lists the active File services.
+  const { services: fileServices } = useDiagnosticTestServices('File');
 
   // The Radiology OP Report's Category filter (ADR-200): the categories that hold a scan, in the
   // Price List's order (see useScanCategoryOptions).
@@ -108,18 +112,19 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
       diagnosticPackages,
     ],
   );
-  // The Consultation OP Report's Service filter (ADR-242): Regular, Priority… by the name the
-  // Service column shows, so the report can be printed for one of them.
-  const serviceOptions = useMemo(
-    () =>
-      subReport.showServiceFilter
-        ? consultationServiceOptions(
-            (consultationTypeOptions ?? []).map((type) => consultationTypeReportLabel(type.id)),
-            rows,
-          ).map((label) => ({ value: label, label }))
-        : undefined,
-    [subReport.showServiceFilter, consultationTypeOptions, rows],
-  );
+  // The Service filter, by the name the Service column shows, so the report can be printed for
+  // one of them: Regular, Priority… on Consultation (ADR-242); each File service on File (ADR-259).
+  const serviceLabels = useMemo(() => {
+    const { billingType } = subReport;
+    if (!subReport.showServiceFilter || !billingType) return undefined;
+    const masterLabels =
+      billingType === 'File'
+        ? fileServices.map((service) => resolveRecordLabel('diagnosticTest', service.id))
+        : (consultationTypeOptions ?? []).map((type) => consultationTypeReportLabel(type.id));
+    return serviceFilterOptions(billingType, masterLabels, rows);
+  }, [subReport, fileServices, consultationTypeOptions, rows]);
+  const serviceOptions = useMemo(() => serviceLabels?.map((label) => ({ value: label, label })), [serviceLabels]);
+  const appliedFilters = useMemo(() => withOwnServiceChoice(subReportFilters, serviceLabels), [subReportFilters, serviceLabels]);
   const filteredRows = useMemo(() => filterProfitRows(rows, appliedFilters), [rows, appliedFilters]);
   const totals = useMemo(() => getProfitTotals(filteredRows), [filteredRows]);
   // Head by head only when the list can hold more than one kind of service (ADR-171) — every

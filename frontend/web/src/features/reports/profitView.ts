@@ -209,4 +209,10 @@ export const PROFIT_SUB_REPORTS: Record<OpReportKey, ProfitSubReport> = {
       "Lab tests and packages billed on OP and Emergency visits — the running cost (an outside lab's charge included) and the profit, per test.",
     grouping: 'service',
   },
+  file: {
+    title: 'File Profit Report',
+    subtitle:
+      'File charges billed on OP and Emergency visits — the running cost and the profit, per file.',
+    grouping: 'service',
+  },
 };
