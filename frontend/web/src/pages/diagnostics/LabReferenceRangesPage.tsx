@@ -243,15 +243,20 @@ const RangeLine = memo(function RangeLine({ line, draft, changed, unsaved, expan
           )}
         </td>
         <td className="px-3 py-1.5 align-top">
-          <Input
+          {/* ADR-256: several lines, as typed: Enter starts a new line and each line prints on its
+              own line (e.g. "Male: 1.24 - 8.68", then "Female Follicular: 1.90 - 12.50"). The box
+              grows to show all of it. */}
+          <textarea
             aria-label={`${line.label} printed text`}
+            title="Enter starts a new line; each line prints on its own line"
             placeholder={line.numeric ? 'Blank: prints the range' : 'e.g. Negative'}
             value={draft.text}
             disabled={readOnly}
+            rows={Math.max(1, draft.text.split('\n').length)}
             onChange={(event) => change({ text: event.target.value })}
-            className="h-8 w-full min-w-40 text-sm"
+            className="flex w-full resize-none rounded-md border border-input bg-background px-3 text-foreground shadow-sm transition-colors [field-sizing:content] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 min-h-8 min-w-40 py-1 text-sm"
           />
-          {preview && <div className="mt-0.5 text-[11px] text-muted-foreground">Prints: {preview}</div>}
+          {preview && <div className="mt-0.5 whitespace-pre-line text-[11px] text-muted-foreground">Prints: {preview}</div>}
         </td>
         {RANGES_BY_SEX_AND_AGE && (
           <td className="px-3 py-1.5 align-top">

@@ -147,7 +147,7 @@ export function ResultEntryForm({
                     <td className="px-3 py-2 font-medium text-foreground">{parameter.parameterName}</td>
                     <td className="px-3 py-2 text-foreground">{parameter.resultValue}</td>
                     <td className="px-3 py-2 text-muted-foreground">{parameter.unit ?? '—'}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{parameter.referenceRange ?? '—'}</td>
+                    <td className="whitespace-pre-line px-3 py-2 text-muted-foreground">{parameter.referenceRange ?? '—'}</td>
                     <td className="px-3 py-2">
                       {parameter.flag ? (
                         <Badge variant={parameter.flag === 'Normal' ? 'secondary' : parameter.flag === 'Critical' ? 'destructive' : 'warning'}>
@@ -210,11 +210,14 @@ export function ResultEntryForm({
               <Label htmlFor={`param-range-${row.key}`} className="text-[11px]">
                 Reference Range
               </Label>
-              <Input
+              {/* ADR-256: several lines, so a range typed on Reference Ranges one per line keeps
+                  its line breaks here and on the report. */}
+              <textarea
                 id={`param-range-${row.key}`}
                 value={row.referenceRange ?? ''}
+                rows={Math.max(1, (row.referenceRange ?? '').split('\n').length)}
                 onChange={(event) => updateRow(row.key, { referenceRange: event.target.value })}
-                className="h-8 text-xs"
+                className="flex w-full resize-none rounded-md border border-input bg-background px-3 text-foreground shadow-sm transition-colors [field-sizing:content] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 min-h-8 py-1.5 text-xs"
               />
             </div>
             <div className="flex flex-col gap-1 sm:col-span-2 xl:col-span-2">

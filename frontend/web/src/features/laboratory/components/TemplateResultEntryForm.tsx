@@ -304,7 +304,7 @@ export function TemplateResultEntryForm({ match, patient, canEnter, isSaving, on
                         )}
                       </td>
                       <td className="px-3 py-1.5 text-muted-foreground">{unit ?? ''}</td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{range.text}</td>
+                      <td className="whitespace-pre-line px-3 py-1.5 text-muted-foreground">{range.text}</td>
                       <td className="px-3 py-1.5 text-center">
                         {flagLetter(flag) && (
                           <Badge variant="warning" className="px-1.5">

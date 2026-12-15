@@ -86,7 +86,7 @@ export function VerificationPanel({ item, isVerifying, isRejecting, onVerify, on
                   <td className="px-3 py-2 font-medium text-foreground">{parameter.parameterName}</td>
                   <td className="px-3 py-2 text-foreground">{parameter.resultValue}</td>
                   <td className="px-3 py-2 text-muted-foreground">{parameter.unit ?? '—'}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{parameter.referenceRange ?? '—'}</td>
+                  <td className="whitespace-pre-line px-3 py-2 text-muted-foreground">{parameter.referenceRange ?? '—'}</td>
                   <td className="px-3 py-2">
                     {parameter.flag ? (
                       <Badge variant={parameter.flag === 'Normal' ? 'secondary' : parameter.flag === 'Critical' ? 'destructive' : 'warning'}>
