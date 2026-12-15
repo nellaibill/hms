@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-255: The lab report's digits sit level, and every column starts at the top left
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+On a printed lab report (LAB-2026-256), the user found numbers "going up and down" and asked when the font was changed. It wasn't. The report has used Georgia since the Laboratory module was first built (3 Sep 2026). Georgia's digits are old-style figures by default: 3, 4, 5, 7 and 9 drop below the line, and 6 and 8 rise above the others. The user also found that a long reference range (Beta HCG's runs to ten lines) printed right-aligned, while the other columns of that row sat at the middle of its height, and asked that every column start at the top left, as their old reports did.
+
+**Decision**
+- The report sets `font-variant-numeric: lining-nums` (Tailwind `lining-nums`) on its root, so Georgia prints level digits everywhere: patient details, results, units and ranges. The font itself is unchanged. Georgia on Windows 11 supports this.
+- Every result cell (Parameter, Result, Unit, Reference Range) is `align-top`, and the Reference Range column and its heading are left-aligned (they were right-aligned).
+- Unchanged: spacing (ADR-253), column widths, wording, the arrows, the section headings with "Sample: …" on the right, and the reference range text. The stored ranges have no line breaks (none of the 1,195 in the local copy), so a long range still wraps where the column ends.
+
+**Consequences**
+- Web only; no API or database change.
+- A test page with the report's own classes, printed with Chrome, showed level digits, and Beta HCG's range starting at the top left beside its result.
+
 ### ADR-254: A search box in a popup list works inside a dialog (one copy of Radix's focus code)
 **Date:** 2026-12-14
 **Status:** Accepted

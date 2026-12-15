@@ -155,8 +155,10 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
 
   return (
     // Result-entry-only flow: also shown on screen, as the Report tab's preview of what prints.
+    // ADR-255: lining-nums: Georgia's digits otherwise rise and drop (old-style figures, e.g. the
+    // 3, 5 and 9 below the line); every number on the report sits level on the line instead.
     <div
-      className={entryOnly ? 'print-target bg-white p-10 text-black print:py-0' : 'print-target hidden bg-white p-10 text-black print:block'}
+      className={entryOnly ? 'print-target bg-white p-10 text-black lining-nums print:py-0' : 'print-target hidden bg-white p-10 text-black lining-nums print:block'}
       style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
     >
       <PrintPageStyle document="labReport" />
@@ -207,7 +209,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
             <th className="py-1 pr-2 text-left font-semibold">Parameter</th>
             <th className="py-1 pr-2 text-left font-semibold">Result</th>
             <th className="py-1 pr-2 text-left font-semibold">Unit</th>
-            <th className="py-1 text-right font-semibold">Reference Range</th>
+            <th className="py-1 text-left font-semibold">Reference Range</th>
           </tr>
         </thead>
         {reportSections(order, entryOnly).map((section, index) => (
@@ -232,14 +234,16 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
               section.parameters.map((parameter) => {
                 const arrow = outOfRangeArrow(parameter);
                 return (
+                  // ADR-255: every column starts at the top left of its cell, so a long reference
+                  // range (e.g. Beta HCG's) reads from the top beside its parameter, not centred.
                   <tr key={parameter.id} className="break-inside-avoid border-b border-gray-300">
-                    <td className="break-words py-1 pr-2">{parameter.parameterName}</td>
-                    <td className={arrow === null ? 'break-words py-1 pr-2' : 'break-words py-1 pr-2 font-bold'}>
+                    <td className="break-words py-1 pr-2 align-top">{parameter.parameterName}</td>
+                    <td className={arrow === null ? 'break-words py-1 pr-2 align-top' : 'break-words py-1 pr-2 align-top font-bold'}>
                       {tidyResult(parameter.resultValue)}
                       {arrow && <span className="ml-1">{arrow}</span>}
                     </td>
-                    <td className="break-words py-1 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                    <td className="break-words py-1 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                    <td className="break-words py-1 pr-2 align-top text-gray-600">{parameter.unit ?? '—'}</td>
+                    <td className="break-words py-1 text-left align-top text-gray-600">{parameter.referenceRange ?? '—'}</td>
                   </tr>
                 );
               })
