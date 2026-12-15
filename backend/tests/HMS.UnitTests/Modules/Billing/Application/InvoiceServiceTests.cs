@@ -38,6 +38,7 @@ public class InvoiceServiceTests
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
     private readonly ILogger<InvoiceService> _logger = Substitute.For<ILogger<InvoiceService>>();
+    private readonly IIpAdvanceReceipts _ipAdvances = Substitute.For<IIpAdvanceReceipts>();
     private readonly InvoiceService _sut;
     private readonly Guid _patientId = Guid.NewGuid();
     private readonly Guid _visitId = Guid.NewGuid();
@@ -61,8 +62,10 @@ public class InvoiceServiceTests
             _consultationTypeService,
             _activityLog,
             _billingSettings,
-            _logger);
+            _logger,
+            ipAdvances: _ipAdvances);
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
+        _ipAdvances.GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns([]);
 
         _patientService.GetByIdAsync(_patientId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientResponse>.Success(new PatientResponse()));
@@ -881,6 +884,54 @@ public class InvoiceServiceTests
     }
 
     [Fact]
+    public async Task PayLineFromAdvanceAsync_PaysTheLineByTheAdvancesModeAndLinksItToTheAdvance()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-000001",
+            _patientId,
+            Guid.NewGuid(),
+            "Aravind Nadar",
+            "NH20260001",
+            [new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+
+        var advanceId = Guid.NewGuid();
+
+        var result = await _sut.PayLineFromAdvanceAsync(
+            invoice.Id,
+            invoice.Items.Single().Id,
+            new AdvancePaymentRequest { AdvanceId = advanceId, Method = PaymentMethod.Upi, ReferenceNumber = " IP advance 13/12/2026 · UPI-4471 " },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Single().PaymentStatus.Should().Be(PaymentStatus.Paid);
+        await _paymentRepository.Received(1).AddAsync(
+            Arg.Is<Payment>(p => p.Method == PaymentMethod.Upi && p.Amount == 1000m && p.ReferenceNumber == "IP advance 13/12/2026 · UPI-4471" && p.AdvanceId == advanceId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RecordPaymentAsync_AtTheCounter_IsNotLinkedToAnAdvance()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-000001",
+            _patientId,
+            Guid.NewGuid(),
+            "Aravind Nadar",
+            "NH20260001",
+            [new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+
+        var result = await _sut.RecordPaymentAsync(invoice.Id, invoice.Items.Single().Id, new RecordPaymentRequest { Method = PaymentMethod.Cash }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _paymentRepository.Received(1).AddAsync(Arg.Is<Payment>(p => p.AdvanceId == null && p.ReferenceNumber == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task RecordPaymentAsync_WithValidLineItem_WritesAPaymentActivityLogEntry()
     {
         var invoice = Invoice.Create(
@@ -1061,6 +1112,67 @@ public class InvoiceServiceTests
         result.Value![1].ReferenceNumber.Should().Be("UTR123");
         result.Value![0].InvoiceNumber.Should().Be("INV-2026-000020");
         result.Value![0].LineItem.Id.Should().Be(consultationLine.Id);
+        result.Value!.Should().OnlyContain(r => r.Source == CollectionSource.Counter);
+    }
+
+    [Fact]
+    public async Task GetCollectionsAsync_ListsEachIpAdvanceOnTheDayItWasTaken_AndMarksTheBillLinesItLaterPaid()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-001183",
+            _patientId,
+            _patientId,
+            "Selvi Ramasamy",
+            "41221",
+            [
+                new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "NursingCharge: Nursing care", null, 1, 600m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null),
+            ],
+            createdBy: null);
+        var advanceId = Guid.NewGuid();
+        var fromAdvance = Payment.Create(invoice.Id, invoice.Items.First().Id, 600m, PaymentMethod.Cash, "IP advance 13/12/2026", null, advanceId);
+        var atCounter = Payment.Create(invoice.Id, invoice.Items.Last().Id, 1000m, PaymentMethod.Upi, null, null);
+        _repository.GetPaymentsTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns([(fromAdvance, invoice), (atCounter, invoice)]);
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType> { [invoice.VisitId] = VisitType.IP });
+        var takenAt = DateTime.UtcNow.AddDays(-2);
+        _ipAdvances.GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns([
+            new IpAdvanceReceipt
+            {
+                AdvanceId = advanceId,
+                TakenAt = takenAt,
+                Amount = 600m,
+                Method = PaymentMethod.Cash,
+                ReferenceNumber = "Paid by husband",
+                PatientId = _patientId,
+                PatientName = "Selvi Ramasamy",
+                PatientUhid = "41221",
+                AdmissionNumber = "ADM-2026-2",
+            },
+        ]);
+        var from = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(5.5));
+
+        var result = await _sut.GetCollectionsAsync(new CollectionListQuery { From = from, To = from.AddDays(31) }, null, CancellationToken.None);
+
+        await _ipAdvances.Received(1).GetTakenAsync(
+            new DateTime(2026, 11, 30, 18, 30, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 31, 18, 30, 0, DateTimeKind.Utc),
+            Arg.Any<CancellationToken>());
+        // Oldest first: the advance on the day it was taken, then the bill's two payments.
+        result.Value!.Select(r => (r.Source, r.Amount, r.Method)).Should().Equal(
+            (CollectionSource.IpAdvance, 600m, PaymentMethod.Cash),
+            (CollectionSource.FromIpAdvance, 600m, PaymentMethod.Cash),
+            (CollectionSource.Counter, 1000m, PaymentMethod.Upi));
+        var advance = result.Value![0];
+        advance.PaidAt.Should().Be(takenAt);
+        advance.PaymentId.Should().Be(advanceId);
+        advance.InvoiceId.Should().BeEmpty();
+        advance.InvoiceNumber.Should().Be("ADM-2026-2");
+        advance.PatientName.Should().Be("Selvi Ramasamy");
+        advance.ReferenceNumber.Should().Be("Paid by husband");
+        advance.EncounterType.Should().Be(VisitType.IP);
+        advance.LineItem.Should().BeEquivalentTo(new { BillingType = BillingType.InpatientCharge, ServiceId = "IP advance", Total = 600m, PaymentStatus = PaymentStatus.Paid });
     }
 
     [Fact]
@@ -1089,6 +1201,8 @@ public class InvoiceServiceTests
 
         result.Value!.Should().ContainSingle().Which.Amount.Should().Be(400m);
         result.Value![0].EncounterType.Should().BeNull();
+        // An IP advance names no consultant (ADR-257).
+        await _ipAdvances.DidNotReceive().GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

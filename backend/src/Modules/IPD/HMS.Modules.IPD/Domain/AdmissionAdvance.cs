@@ -6,10 +6,10 @@ namespace HMS.Modules.IPD.Domain;
 /// <summary>
 /// A single advance/deposit payment collected from the patient's family during an inpatient
 /// stay (typically at admission, sometimes topped up later) — posted against an Admission.
-/// Append-only, same convention as every log-shaped IPD entity (no update/delete). Deliberately
-/// NOT reconciled against HMS.Modules.Billing's Invoice/Payment model: that model is
-/// all-or-nothing per invoice with no partial-payment or credit/refund concept, so this ledger
-/// only tracks collection and lets staff see the computed balance — see ADR-067.
+/// Append-only, same convention as every log-shaped IPD entity (no update/delete). Not a
+/// Billing payment while the patient is in (ADR-067): when the final bill is generated, the
+/// advances pay its lines by their own mode, so only the balance is collected — ADR-257.
+/// Billing's collections count it as money taken on the day it was taken (IpAdvanceReceipts).
 /// </summary>
 internal class AdmissionAdvance : Entity
 {

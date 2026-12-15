@@ -51,7 +51,10 @@ export interface CollectionsToday {
   byMethod: { method: PaymentMethod; amount: number }[];
 }
 
-export function sumCollectionsToday(payments: CollectionPaymentResponse[]): CollectionsToday {
+/** A final-bill line paid from an IP advance is left out: that money was taken, and counted, on
+ * the advance's own day (ADR-257). */
+export function sumCollectionsToday(allPayments: CollectionPaymentResponse[]): CollectionsToday {
+  const payments = allPayments.filter((payment) => payment.source !== 'FromIpAdvance');
   const byMethod = new Map<PaymentMethod, number>();
   let total = 0;
   for (const payment of payments) {

@@ -41,6 +41,52 @@ public record CollectionPaymentResponse
     /// visit can't be found.</summary>
     public PatientsContracts.VisitType? EncounterType { get; init; }
 
-    /// <summary>The bill line this payment was for.</summary>
+    /// <summary>The bill line this payment was for. On an IP advance's own row (no bill yet), an
+    /// "IP advance" Inpatient Charge line for its amount.</summary>
     public InvoiceLineItemResponse LineItem { get; init; } = new();
+
+    /// <summary>Where the money came from (ADR-257).</summary>
+    public CollectionSource Source { get; init; }
+}
+
+/// <summary>Where a collection row's money came from (ADR-257).</summary>
+public enum CollectionSource
+{
+    /// <summary>Taken at the counter against a bill line.</summary>
+    Counter,
+
+    /// <summary>Taken as an IP advance, on the day it was taken. There is no bill yet:
+    /// InvoiceId is empty and InvoiceNumber is the admission number.</summary>
+    IpAdvance,
+
+    /// <summary>A final-bill line paid from an IP advance. That money was taken, and counted, on
+    /// the advance's own day, so a report of money taken leaves this row out; the bill's own
+    /// print still shows it as how the bill was paid.</summary>
+    FromIpAdvance,
+}
+
+/// <summary>
+/// The IP advances taken in a period, for the collections list (ADR-257). IPD keeps advances in
+/// its own ledger (ADR-067) and Billing can't reference IPD, so IPD implements this.
+/// </summary>
+public interface IIpAdvanceReceipts
+{
+    /// <summary>Advances taken in [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), oldest first.</summary>
+    Task<IReadOnlyList<IpAdvanceReceipt>> GetTakenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+}
+
+/// <summary>One IP advance as money taken (ADR-257).</summary>
+public record IpAdvanceReceipt
+{
+    public Guid AdvanceId { get; init; }
+
+    /// <summary>When it was taken (UTC).</summary>
+    public DateTime TakenAt { get; init; }
+    public decimal Amount { get; init; }
+    public PaymentMethod Method { get; init; }
+    public string? ReferenceNumber { get; init; }
+    public Guid PatientId { get; init; }
+    public string PatientName { get; init; } = string.Empty;
+    public string PatientUhid { get; init; } = string.Empty;
+    public string AdmissionNumber { get; init; } = string.Empty;
 }

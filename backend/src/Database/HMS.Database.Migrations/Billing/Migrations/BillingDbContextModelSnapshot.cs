@@ -858,6 +858,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AdvanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("advance_id");
+
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("amount");

@@ -1,4 +1,4 @@
-import type { InvoiceDiscountRequestStatus, OpdToken, OpdTokenQueue } from '@hms/shared';
+import type { CollectionSource, InvoiceDiscountRequestStatus, OpdToken, OpdTokenQueue } from '@hms/shared';
 
 export const BILLING_TYPES = ['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File'] as const;
 export type BillingType = (typeof BILLING_TYPES)[number];
@@ -145,6 +145,8 @@ export interface CollectionPayment {
   encounterType?: string;
   /** The bill line this payment was for. */
   item: BillingItem;
+  /** Counter, IP advance, or a bill line paid from an IP advance (ADR-257). */
+  source: CollectionSource;
 }
 
 /** The bill for one visit — totals are always derived from `items`, never stored independently. */
