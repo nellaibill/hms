@@ -37,6 +37,47 @@ _To be documented._
 
 ## Decisions
 
+### ADR-259: File OP Report filters by Service
+**Date:** 2026-12-15
+**Status:** Accepted (extends ADR-242 to File)
+
+**Context**
+The new File OP Report (ADR-258) lists General Blue File, ANC File and the other file charges together. The user asked for a dropdown of the File lines' Service names under OP Report → File, as Consultation has one (ADR-242).
+
+**Decision**
+- **OP Report → File's filter bar has a Service dropdown** next to Search: All services, then the active File services in Masters, by name (locally: ANC File, General Blue File, Green File, Neonatal File), then any other name found on the report's File lines (a service since made inactive). The names are the ones the Service column shows.
+- **Picking one** lists only those lines. The heading and the printout name it ("Service: ANC File"), and Export takes the same lines.
+- **One stored choice, applied only where it fits.** Consultation and File keep the Service choice with OP Report's other filters, as ADR-242 did. A sub-report now applies it only when it is one of its own choices. Otherwise it lists every service, and its dropdown reads "All services". So "Regular" picked on Consultation doesn't empty File, and "ANC File" doesn't empty Consultation, and each choice is still there on returning to its own tab.
+- `consultationServiceOptions` became `serviceFilterOptions(billingType, masterLabels, rows)`, used by both sub-reports. `withOwnServiceChoice` drops a choice the sub-report doesn't offer.
+- Profit Report and Collection Summary have no Service dropdown, on File as on Consultation.
+
+**Consequences**
+- Web only; no API or database change.
+- On Consultation, a stored name that is no longer a choice (not in Consultation Types and on no consultation in the picked dates) now lists every line instead of none, matching what its dropdown already showed ("All services").
+- Checked in the local app (Super Admin, 14–15 Dec 2026): File's dropdown listed the four File services. ANC File gave 1 line (Manohari, ₹50), with "Service: ANC File" on the heading and the printout. With ANC File stored, Consultation listed all 134 lines. Consultation → Regular gave 128 lines. File then still listed all 30, its dropdown reading "All services". `tsc --noEmit` and eslint on the changed files are clean (the one existing warning in `ProfitReportPage.tsx`).
+
+### ADR-258: OP Report has a File sub-tab, after Lab
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+OP Report's sub-tabs (ADR-155/159/244) list one kind of service each: Consultation, Radiology, Procedure, Injection and Lab, then All Services. File charges (case sheet, ANC file and the like, added under a consultation) were only seen in All Services, as their own head after Lab (ADR-171). The user asked for a File tab right after Lab that shows the file reports.
+
+**Decision**
+- **OP Report → File** (`/finance/accounts/op/reports/profit/file`) sits between Lab and All Services. It is the generic sub-report: File lines only, one row per line, latest first, with the same filters, summary cards, totals, Print and Excel/CSV/PDF export as Consultation, Radiology, Procedure and Injection. Lab's by-bill layout (ADR-231) stays Lab's own.
+- **Its columns follow what a file line carries.** A file line is billed with no consultant and no department, and pays no doctor anything (ADR-166). So, as on Lab: no Consultant Cost column and no Print Consultant Cost (its cost is only the running cost, which OP Report doesn't show), and Hospital Cost is the whole amount. Unlike Lab, it also has no Consultant column or filter: every line would read "No consultant", and picking a consultant would empty the list.
+- **The one sub-tab list is shared.** Profit Report (ADR-160) and OP Collection Summary (ADR-164) use the same sub-tabs, so each gains a File tab too, at `…/reports/day-wise/file` and `…/reports/collection/file`:
+  - Profit Report's File: the File lines' running cost and profit, per file (Super Admin only, as the rest of Profit Report).
+  - Collection Summary's File: money received for file charges, by day, with the hospital's amount only. No Consultant Amount and no consultant summary, as there is no consultant.
+- IP Collection Summary has no sub-tabs and is unchanged.
+
+**Consequences**
+- Web only; no API or database change. All Services still lists File as its own head after Lab.
+- Checked: `tsc --noEmit` and eslint on the changed files are clean (one existing warning in `ProfitReportPage.tsx`). In the local app, signed in as Super Admin, for 14–15 Dec 2026:
+  - OP Report → File: 30 file lines (General Blue File, ANC File), ₹2,950 charged and as Hospital Cost, the same as All Services' File head. Columns Date, Invoice, Patient, Service, Qty, Charge, Hospital Cost, Discount; Print and Export, no Print Consultant Cost. The printout is titled "File OP Report" and lists all 30 lines in invoice order with the totals.
+  - Profit Report → File: ₹2,950 billed, ₹802 running cost, ₹2,148 profit (73%), by file.
+  - Collection Summary → File: ₹2,950 collected from 30 bills, all cash, day by day, Hospital Amount only.
+
 ### ADR-257: The IP advance pays the final bill's lines, so only the balance is collected
 **Date:** 2026-12-15
 **Status:** Accepted (changes ADR-067's "never reconciled into the Invoice")

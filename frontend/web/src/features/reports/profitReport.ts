@@ -154,7 +154,8 @@ export interface OpSubReport {
   showToken?: boolean;
   /** The Category filter (ADR-200): Digital X-ray, Cardiology, Ultrasound… Radiology only. */
   showScanCategory?: boolean;
-  /** The Service filter (ADR-242): Regular, Priority… Consultation only. */
+  /** The Service filter: Regular, Priority… on Consultation (ADR-242); General Blue File, ANC
+   * File… on File (ADR-259). */
   showServiceFilter?: boolean;
 }
 
@@ -163,7 +164,9 @@ export interface OpSubReport {
  * - Consultation and Procedure: the consultant's share (ADR-124);
  * - Lab: none; its only cost is the running cost, which OP Report doesn't show (ADR-158/166);
  * - Radiology: the reporting doctor's share (ADR-140), and Injection: the share of the doctor who
- *   gives it (ADR-172; most have none), each without the running cost (ADR-158).
+ *   gives it (ADR-172; most have none), each without the running cost (ADR-158);
+ * - File: none, as Lab; a file line is billed without a consultant, so it has no Consultant
+ *   column or filter either (ADR-258).
  * What's left after the doctor's part is the hospital's ("Hospital Cost", ADR-166) in every one.
  * No sub-report shows Revenue. */
 export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
@@ -223,6 +226,17 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     showDepartment: false,
     showConsultant: true,
   },
+  file: {
+    title: 'File OP Report',
+    subtitle: "File charges billed on OP and Emergency visits — the hospital's share for the selected period.",
+    billingType: 'File',
+    labels: { cost: 'Running Cost', profit: 'Hospital Cost', hospitalShare: true },
+    hideCost: true,
+    showDepartment: false,
+    showConsultant: false,
+    hideConsultantAmount: true,
+    showServiceFilter: true,
+  },
 };
 
 /** The filters a sub-report applies (ADR-155). OP Report's sub-reports share one set of stored
@@ -239,13 +253,25 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
   };
 }
 
-/** The Consultation OP Report's Service filter choices (ADR-242): the Service names the report
- * shows for a consultation ("Regular", "Priority"…), each once — the consultation types' names in
- * Masters order first, then any other name on the report's own lines (a type no longer listed in
- * Masters). */
-export function consultationServiceOptions(typeLabels: readonly string[], rows: readonly Pick<ProfitReportRow, 'billingType' | 'serviceLabel'>[]): string[] {
-  const rowLabels = rows.filter((row) => row.billingType === 'Consultation').map((row) => row.serviceLabel);
-  return [...new Set([...typeLabels, ...rowLabels])].filter(Boolean);
+/** A sub-report's Service filter choices: the Service names the report shows for its kind of
+ * service, each once — the Masters names first (on Consultation the consultation types in Masters
+ * order, "Regular", "Priority"…, ADR-242; on File the active File services by name, ADR-259), then
+ * any other name on the report's own lines of that kind (one no longer listed in Masters). */
+export function serviceFilterOptions(
+  billingType: BillingType,
+  masterLabels: readonly string[],
+  rows: readonly Pick<ProfitReportRow, 'billingType' | 'serviceLabel'>[],
+): string[] {
+  const rowLabels = rows.filter((row) => row.billingType === billingType).map((row) => row.serviceLabel);
+  return [...new Set([...masterLabels, ...rowLabels])].filter(Boolean);
+}
+
+/** OP Report's sub-reports keep one Service choice among their shared filters, so one picked on
+ * Consultation is still stored when File opens, and the other way round. A sub-report applies it
+ * only when it is one of its own choices (ADR-259); otherwise it lists every service, as its
+ * dropdown then reads "All services". */
+export function withOwnServiceChoice(filters: ProfitReportFilterState, serviceOptions: readonly string[] | undefined): ProfitReportFilterState {
+  return filters.serviceLabel && !serviceOptions?.includes(filters.serviceLabel) ? { ...filters, serviceLabel: undefined } : filters;
 }
 
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose

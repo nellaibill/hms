@@ -116,8 +116,9 @@ interface ReportFilterBarProps {
    * Ultrasound… as `{ value: categoryId, label: name }`, led by the bar's own "All categories".
    * Left out when not given. */
   scanCategoryOptions?: SearchableSelectOption[];
-  /** The Consultation OP Report's Service dropdown (ADR-242): Regular, Priority… as
-   * `{ value: name, label: name }`, led by the bar's own "All services". Left out when not given. */
+  /** The Service dropdown of the Consultation OP Report (ADR-242: Regular, Priority…) and the
+   * File OP Report (ADR-259: General Blue File, ANC File…) as `{ value: name, label: name }`, led
+   * by the bar's own "All services". Left out when not given. */
   serviceOptions?: SearchableSelectOption[];
   /** Rendered after Reset, in the same row — each page supplies its own export control
    * (or omits this entirely, like Consultant Profit Report, which has none yet) rather than this

@@ -28,7 +28,7 @@ export type AccountsTabId =
   | 'patientReports';
 
 /** OP Report's sub-reports (ADR-155): every OP service together, or one kind of service. */
-export type OpReportKey = 'all' | 'consultation' | 'laboratory' | 'radiology' | 'procedure' | 'injection';
+export type OpReportKey = 'all' | 'consultation' | 'laboratory' | 'radiology' | 'procedure' | 'injection' | 'file';
 
 /** One entry of a tab's sub-menu — its own route under the tab's path. */
 export interface AccountsSubTab {
@@ -59,14 +59,15 @@ export interface AccountsTab {
 
 /** OP Report's sub-menu (ADR-155), which Profit Report shares (ADR-160): All Services keeps the
  * report's old address; each kind of service has its own sub-report below it. Lab comes after
- * the other services (ADR-159), and All Services last of all (ADR-244). The tab opens on the
- * first of them, Consultation (ADR-245; see tabLandingPath). */
+ * the other services (ADR-159), File right after Lab (ADR-258), and All Services last of all
+ * (ADR-244). The tab opens on the first of them, Consultation (ADR-245; see tabLandingPath). */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
   { key: 'procedure', path: 'procedure', label: 'Procedure' },
   { key: 'injection', path: 'injection', label: 'Injection' },
   { key: 'laboratory', path: 'lab', label: 'Lab' },
+  { key: 'file', path: 'file', label: 'File' },
   { key: 'all', path: '', label: 'All Services' },
 ];
 
