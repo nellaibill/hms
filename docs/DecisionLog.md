@@ -37,6 +37,56 @@ _To be documented._
 
 ## Decisions
 
+### ADR-256: Reference ranges can be typed on several lines and print that way, in a wider, larger column
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+Long ranges (LH, FSH, Estradiol, Beta HCG) printed as one run-on paragraph wrapped in a narrow column, e.g. "F: Follicular 2.4 - 12.6; Mid-cycle 14.0 - 95.6; Luteal 1.0 - 11.4; …". The Printed Text box on Laboratory Workflow → Reference Ranges is a single-line box, so the lab could not put each range on its own line, and the report ran lines together anyway. The user showed an older report from another lab with each sub-range on its own line ("Male: 1.24 - 8.68", "Adult female Follicular: 1.90 - 12.50", …) in a wide column. They asked for multi-line text boxes, a bigger printed text, and rows aligned properly.
+
+**Decision**
+- **Reference Ranges → Printed Text** is a multi-line box. Enter starts a new line, and the box grows to show all of it. The "Prints:" preview shows the lines.
+- **Result entry for a test without a template** (mostly sent-out tests) uses a multi-line Reference Range box too, so a range keeps its line breaks when edited there.
+- **Read-only range displays** (template result entry, the plain results table, Verification) show the lines.
+- **The report** prints each line of a range on its own line (`white-space: pre-line`).
+- **Report columns:**
+  - Reference Range: 37% (was 30%).
+  - Parameter: 29% (was 32%).
+  - Result: 19% (was 24%).
+  - Unit: 15% (was 14%).
+- **Report text:** 15 px (was 14 px), line height 1.4.
+- **Measured in Georgia 15 px on A4 with the default 12 mm margins,** these each stay on one line:
+  - "No crystals seen" (Result)
+  - "lakhs/cumm" (Unit)
+  - "C-Reactive Protein (CRP)" (Parameter)
+  - a range line up to about 35 characters
+- **No server or database change:** the server already keeps line breaks inside the text (it trims only the ends), and the 2,000-character limit counts them.
+
+**Consequences**
+- Existing ranges were typed on one line (no stored range has a line break). They print as before until the lab retypes them one per line on Reference Ranges.
+- A report already saved keeps the range it was saved with. Re-saving its results takes the current one.
+- A range of several lines never gives an H / L guess: the arrow logic reads only a single "low - high", "Up to", "<" or ">" range, as before.
+- Web only.
+- Checked:
+  - A test report printed with Chrome, with LH, FSH and Prolactin typed one per line, matched the old report's layout: each line on its own line, starting at the top left beside its result.
+  - The new Printed Text box, rendered with its own classes, grew to fit four lines.
+
+### ADR-255: The lab report's digits sit level, and every column starts at the top left
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+On a printed lab report (LAB-2026-256), the user found numbers "going up and down" and asked when the font was changed. It wasn't. The report has used Georgia since the Laboratory module was first built (3 Sep 2026). Georgia's digits are old-style figures by default: 3, 4, 5, 7 and 9 drop below the line, and 6 and 8 rise above the others. The user also found that a long reference range (Beta HCG's runs to ten lines) printed right-aligned, while the other columns of that row sat at the middle of its height, and asked that every column start at the top left, as their old reports did.
+
+**Decision**
+- The report sets `font-variant-numeric: lining-nums` (Tailwind `lining-nums`) on its root, so Georgia prints level digits everywhere: patient details, results, units and ranges. The font itself is unchanged. Georgia on Windows 11 supports this.
+- Every result cell (Parameter, Result, Unit, Reference Range) is `align-top`, and the Reference Range column and its heading are left-aligned (they were right-aligned).
+- Unchanged: spacing (ADR-253), column widths, wording, the arrows, the section headings with "Sample: …" on the right, and the reference range text. The stored ranges have no line breaks (none of the 1,195 in the local copy), so a long range still wraps where the column ends.
+
+**Consequences**
+- Web only; no API or database change.
+- A test page with the report's own classes, printed with Chrome, showed level digits, and Beta HCG's range starting at the top left beside its result.
+
 ### ADR-254: A search box in a popup list works inside a dialog (one copy of Radix's focus code)
 **Date:** 2026-12-14
 **Status:** Accepted

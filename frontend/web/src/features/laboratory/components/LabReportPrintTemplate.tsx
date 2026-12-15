@@ -86,14 +86,16 @@ function outOfRangeArrow(parameter: LabResultParameter): string | null {
 
 /** ADR-221: every section's table shares these column widths (a fixed table layout), so Result,
  * Unit and Reference Range start at the same place down the whole report and the table uses the
- * page's full width, instead of each section sizing its columns to its own values. Reference
- * Range is right-aligned, so its values end at the right edge instead of leaving empty space
- * there; Result is wide enough for "No crystals seen" on one line. */
+ * page's full width, instead of each section sizing its columns to its own values.
+ * ADR-256: Reference Range is the widest column (it was 30%), so a range typed one per line
+ * ("Adult female Follicular: 1.90-12.50") fits on its line. At the report's 15 px on A4 with the
+ * default 12 mm margins, Result still fits "No crystals seen", Unit "lakhs/cumm" and Parameter
+ * "C-Reactive Protein (CRP)" on one line. */
 const REPORT_COLUMNS = [
-  { key: 'parameter', width: '32%' },
-  { key: 'result', width: '24%' },
-  { key: 'unit', width: '14%' },
-  { key: 'range', width: '30%' },
+  { key: 'parameter', width: '29%' },
+  { key: 'result', width: '19%' },
+  { key: 'unit', width: '15%' },
+  { key: 'range', width: '37%' },
 ] as const;
 
 /** The patient and order details as two label : value columns, like the lab's own reports. */
@@ -155,8 +157,10 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
 
   return (
     // Result-entry-only flow: also shown on screen, as the Report tab's preview of what prints.
+    // ADR-255: lining-nums: Georgia's digits otherwise rise and drop (old-style figures, e.g. the
+    // 3, 5 and 9 below the line); every number on the report sits level on the line instead.
     <div
-      className={entryOnly ? 'print-target bg-white p-10 text-black print:py-0' : 'print-target hidden bg-white p-10 text-black print:block'}
+      className={entryOnly ? 'print-target bg-white p-10 text-black lining-nums print:py-0' : 'print-target hidden bg-white p-10 text-black lining-nums print:block'}
       style={{ fontFamily: `Georgia, "Times New Roman", ${RUPEE_FONT_FAMILY}, serif` }}
     >
       <PrintPageStyle document="labReport" />
@@ -196,7 +200,8 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
           means no separate block follows a table that ran onto the next page, which some browsers
           printed over its last rows (LAB-2026-195). 20 px before the results, 18 px between
           sections, 4 px above and below each row. */}
-      <table className="mt-5 w-full table-fixed border-collapse text-sm">
+      {/* ADR-256: 15 px (was 14 px), a little bigger to read. */}
+      <table className="mt-5 w-full table-fixed border-collapse text-[15px] leading-[1.4]">
         <colgroup>
           {REPORT_COLUMNS.map((column) => (
             <col key={column.key} style={{ width: column.width }} />
@@ -207,7 +212,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
             <th className="py-1 pr-2 text-left font-semibold">Parameter</th>
             <th className="py-1 pr-2 text-left font-semibold">Result</th>
             <th className="py-1 pr-2 text-left font-semibold">Unit</th>
-            <th className="py-1 text-right font-semibold">Reference Range</th>
+            <th className="py-1 text-left font-semibold">Reference Range</th>
           </tr>
         </thead>
         {reportSections(order, entryOnly).map((section, index) => (
@@ -232,14 +237,18 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
               section.parameters.map((parameter) => {
                 const arrow = outOfRangeArrow(parameter);
                 return (
+                  // ADR-255: every column starts at the top left of its cell, so a long reference
+                  // range (e.g. Beta HCG's) reads from the top beside its parameter, not centred.
+                  // ADR-256: the range keeps the lines it was typed on (Reference Ranges' Printed
+                  // Text, or the result form's Reference Range box).
                   <tr key={parameter.id} className="break-inside-avoid border-b border-gray-300">
-                    <td className="break-words py-1 pr-2">{parameter.parameterName}</td>
-                    <td className={arrow === null ? 'break-words py-1 pr-2' : 'break-words py-1 pr-2 font-bold'}>
+                    <td className="break-words py-1 pr-2 align-top">{parameter.parameterName}</td>
+                    <td className={arrow === null ? 'break-words py-1 pr-2 align-top' : 'break-words py-1 pr-2 align-top font-bold'}>
                       {tidyResult(parameter.resultValue)}
                       {arrow && <span className="ml-1">{arrow}</span>}
                     </td>
-                    <td className="break-words py-1 pr-2 text-gray-600">{parameter.unit ?? '—'}</td>
-                    <td className="break-words py-1 text-right text-gray-600">{parameter.referenceRange ?? '—'}</td>
+                    <td className="break-words py-1 pr-2 align-top text-gray-600">{parameter.unit ?? '—'}</td>
+                    <td className="whitespace-pre-line break-words py-1 text-left align-top text-gray-600">{parameter.referenceRange ?? '—'}</td>
                   </tr>
                 );
               })
