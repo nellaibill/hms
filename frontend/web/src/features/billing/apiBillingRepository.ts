@@ -268,6 +268,7 @@ export async function getCollections(from: string, to: string): Promise<Collecti
     patientUhid: row.patientUhid,
     encounterType: row.encounterType ?? undefined,
     item: fromItemDto(row.lineItem),
+    source: row.source ?? 'Counter',
   }));
 }
 

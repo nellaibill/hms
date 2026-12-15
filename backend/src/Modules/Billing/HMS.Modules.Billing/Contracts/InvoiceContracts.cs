@@ -214,6 +214,22 @@ public record RecordPaymentRequest
     public PaymentMethod Method { get; init; }
 }
 
+/// <summary>
+/// One line of an IPD final bill paid from an IP advance (ADR-257) — no endpoint takes this;
+/// only IPD sends it, when it generates the final bill.
+/// </summary>
+public record AdvancePaymentRequest
+{
+    /// <summary>The IPD advance (AdmissionAdvance) the money came from.</summary>
+    public Guid AdvanceId { get; init; }
+
+    /// <summary>The advance's own mode.</summary>
+    public PaymentMethod Method { get; init; }
+
+    /// <summary>"IP advance {date}", kept to the column's 100 characters.</summary>
+    public string? ReferenceNumber { get; init; }
+}
+
 public record VoidInvoiceRequest
 {
     public string Reason { get; init; } = string.Empty;

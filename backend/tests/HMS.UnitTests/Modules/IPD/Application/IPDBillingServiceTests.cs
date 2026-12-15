@@ -8,8 +8,11 @@ using HMS.Modules.IPD.Domain;
 using HMS.Modules.Patients.Application;
 using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
+using AdvanceMethod = HMS.Modules.IPD.Contracts.PaymentMethod;
+using BillingPaymentMethod = HMS.Modules.Billing.Contracts.PaymentMethod;
 
 namespace HMS.UnitTests.Modules.IPD.Application;
 
@@ -17,6 +20,7 @@ public class IPDBillingServiceTests
 {
     private readonly IAdmissionRepository _admissionRepository = Substitute.For<IAdmissionRepository>();
     private readonly IAdmissionChargeService _admissionChargeService = Substitute.For<IAdmissionChargeService>();
+    private readonly IAdmissionAdvanceRepository _advanceRepository = Substitute.For<IAdmissionAdvanceRepository>();
     private readonly IInvoiceService _invoiceService = Substitute.For<IInvoiceService>();
     private readonly IPatientService _patientService = Substitute.For<IPatientService>();
     private readonly IPDBillingService _sut;
@@ -25,11 +29,38 @@ public class IPDBillingServiceTests
 
     public IPDBillingServiceTests()
     {
-        _sut = new IPDBillingService(_admissionRepository, _admissionChargeService, _invoiceService, _patientService);
+        _sut = new IPDBillingService(_admissionRepository, _admissionChargeService, _advanceRepository, _invoiceService, _patientService, NullLogger<IPDBillingService>.Instance);
 
         _patientService.GetByIdAsync(_patientId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientResponse>.Success(new PatientResponse { Id = _patientId, FirstName = "Aravind", LastName = "Nadar", Uhid = "NH20260001" }));
+        _advanceRepository.GetByAdmissionIdAsync(_admissionId, Arg.Any<CancellationToken>()).Returns([]);
+        _invoiceService.PayLineFromAdvanceAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceResponse>.Success(new InvoiceResponse()));
     }
+
+    /// <summary>Discharged, with these charges and advances, and an invoice service that bills
+    /// back exactly the lines it was sent, in order — as HMS.Modules.Billing does.</summary>
+    private List<InvoiceLineItemResponse> ArrangeBill(decimal[] charges, params AdmissionAdvance[] advances)
+    {
+        _admissionRepository.GetByIdAsync(_admissionId, Arg.Any<CancellationToken>()).Returns(DischargedAdmission());
+        _admissionChargeService.GetByAdmissionIdAsync(_admissionId, Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<AdmissionChargeResponse>>.Success(
+                charges.Select((amount, index) => new AdmissionChargeResponse { ChargeType = ChargeType.BedCharge, Amount = amount, Remarks = $"Bed charge - day {index + 1}" }).ToList()));
+        _advanceRepository.GetByAdmissionIdAsync(_admissionId, Arg.Any<CancellationToken>()).Returns(advances);
+
+        var billed = new List<InvoiceLineItemResponse>();
+        _invoiceService.CreateAsync(Arg.Any<CreateInvoiceRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var request = call.Arg<CreateInvoiceRequest>();
+                billed.AddRange(request.Items.Select(item => new InvoiceLineItemResponse { Id = Guid.NewGuid(), ServiceId = item.ServiceId, UnitPrice = item.UnitPrice, Total = item.UnitPrice }));
+                return Result<InvoiceResponse>.Success(new InvoiceResponse { Id = Guid.NewGuid(), InvoiceNumber = "INV-2026-1182", NetAmount = billed.Sum(i => i.Total), Items = billed });
+            });
+        return billed;
+    }
+
+    private AdmissionAdvance Advance(decimal amount, AdvanceMethod method = AdvanceMethod.Cash, string? reference = null)
+        => AdmissionAdvance.Create(_admissionId, amount, method, reference, null, null);
 
     private Admission DischargedAdmission()
     {
@@ -209,5 +240,109 @@ public class IPDBillingServiceTests
         result.ErrorCode.Should().Be("BILLING.EMPTY_INVOICE");
         admission.FinalInvoiceId.Should().BeNull();
         await _admissionRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WithNoAdvance_LeavesEveryLineDue()
+    {
+        var billed = ArrangeBill([500m, 600m]);
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        billed.Select(i => i.Total).Should().Equal(500m, 600m);
+        await _invoiceService.DidNotReceive().PayLineFromAdvanceAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WhenTheAdvanceCoversWholeLines_PaysThemByItsModeWithoutSplitting()
+    {
+        // The reference's date must read dd/MM/yyyy whatever the server's culture ("-" in some).
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("nl-NL");
+        try
+        {
+            await AssertWholeLinesPaidByAdvanceAsync();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    private async Task AssertWholeLinesPaidByAdvanceAsync()
+    {
+        var advance = Advance(1100m);
+        var billed = ArrangeBill([500m, 600m, 1000m], advance);
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TotalAmount.Should().Be(2100m);
+        billed.Select(i => i.ServiceId).Should().Equal("BedCharge: Bed charge - day 1", "BedCharge: Bed charge - day 2", "BedCharge: Bed charge - day 3");
+        var takenOn = HospitalTimeZone.Today.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        await _invoiceService.Received(1).PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[0].Id, Arg.Is<AdvancePaymentRequest>(r => r.AdvanceId == advance.Id && r.Method == BillingPaymentMethod.Cash && r.ReferenceNumber == $"IP advance {takenOn}"), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        await _invoiceService.Received(1).PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[1].Id, Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        await _invoiceService.DidNotReceive().PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[2].Id, Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WhenTheAdvanceRunsOutPartWayThroughALine_SplitsThatLine()
+    {
+        // ₹4,100 of charges, ₹2,000 advance: the third line (₹1,000) gets ₹900 from the advance.
+        var billed = ArrangeBill([500m, 600m, 1000m, 1000m, 1000m], Advance(2000m));
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        billed.Select(i => i.Total).Should().Equal(500m, 600m, 900m, 100m, 1000m, 1000m);
+        billed[2].ServiceId.Should().Be("BedCharge: Bed charge - day 3 (₹900 of ₹1,000 from advance)");
+        billed[3].ServiceId.Should().Be("BedCharge: Bed charge - day 3 (₹100 of ₹1,000 balance)");
+        foreach (var paidLine in billed.Take(3))
+        {
+            await _invoiceService.Received(1).PayLineFromAdvanceAsync(Arg.Any<Guid>(), paidLine.Id, Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        }
+
+        await _invoiceService.Received(3).PayLineFromAdvanceAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WithAdvancesInTwoModes_PaysEachPartByItsOwnModeAndReference()
+    {
+        var billed = ArrangeBill([1000m], Advance(600m), Advance(300m, AdvanceMethod.Upi, "UPI-4471"));
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        billed.Select(i => i.Total).Should().Equal(600m, 300m, 100m);
+        billed[2].ServiceId.Should().EndWith("(₹100 of ₹1,000 balance)");
+        await _invoiceService.Received(1).PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[0].Id, Arg.Is<AdvancePaymentRequest>(r => r.Method == BillingPaymentMethod.Cash), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        await _invoiceService.Received(1).PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[1].Id, Arg.Is<AdvancePaymentRequest>(r => r.Method == BillingPaymentMethod.Upi && r.ReferenceNumber!.EndsWith(" · UPI-4471")), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        await _invoiceService.DidNotReceive().PayLineFromAdvanceAsync(Arg.Any<Guid>(), billed[2].Id, Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WhenTheAdvanceExceedsTheBill_PaysEveryLine()
+    {
+        var billed = ArrangeBill([500m, 300m], Advance(2000m));
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        billed.Select(i => i.Total).Should().Equal(500m, 300m);
+        await _invoiceService.Received(2).PayLineFromAdvanceAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GenerateFinalBillAsync_WhenALineCannotBePaidFromTheAdvance_StillReturnsTheLinkedBill()
+    {
+        ArrangeBill([500m], Advance(500m));
+        _invoiceService.PayLineFromAdvanceAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<AdvancePaymentRequest>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<InvoiceResponse>.Failure("BILLING.INVOICE_VOIDED", "voided"));
+
+        var result = await _sut.GenerateFinalBillAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _admissionRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 }

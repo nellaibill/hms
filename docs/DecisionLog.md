@@ -37,6 +37,55 @@ _To be documented._
 
 ## Decisions
 
+### ADR-257: The IP advance pays the final bill's lines, so only the balance is collected
+**Date:** 2026-12-15
+**Status:** Accepted (changes ADR-067's "never reconciled into the Invoice")
+
+**Context**
+Reproduced on localhost: a ₹4,100 stay with a ₹2,000 cash advance. The admission's Billing tab showed "Balance due ₹2,100", but the generated final bill (INV-2026-1182) asked for ₹4,100. Its Collect Payment refused ₹2,100 ("The amounts must add up to ₹4,100"). Under ADR-067 the advance lived only in IPD's own ledger and never reached the bill, so the counter had to take the full amount again or work around the system.
+
+A Billing bill line is either Pending or Paid, and paid by one payment mode, with no part-paid state. The user chose:
+- the advance pays the bill's lines, splitting the line where it runs out (rather than a new "Less: Advance" amount inside Billing);
+- each advance keeps its own payment mode (Cash/Card/UPI/Bank Transfer);
+- an advance counts as money collected on the day it was actually taken, as soon as it's taken, not on the day the final bill is made.
+
+**Decision**
+- **Generate Final Bill** builds the lines as before (one per charge, pharmacy as one net line), then lets the admission's advances, oldest first, pay them in bill order.
+- **A split line:** where an advance runs out part-way through a line, that line goes on the bill as two:
+  - "… (₹900 of ₹1,000 from advance)", paid from the advance;
+  - "… (₹100 of ₹1,000 balance)", left due, or paid by the next advance.
+  - A line one advance covers whole keeps its own name. A long name is shortened with "…" so the note fits the 100-character column.
+- **Each advance-paid line** is recorded as paid through `IInvoiceService.PayLineFromAdvanceAsync`, which makes the same checks as Record Payment but is no endpoint (only IPD calls it):
+  - mode: the advance's own;
+  - reference: "IP advance dd/MM/yyyy" (the day it was taken, India time), plus the advance's own reference (a UPI or card number) if it had one;
+  - linked to the advance: Billing's `payments` table gains a nullable `advance_id` (migration `AddPaymentAdvanceId`; existing payments stay null).
+- **Collections (the Collection Summary, the front desk's "collected today"):** the money is counted once, on the day it was taken.
+  - Every IP advance is listed on the day it was taken, under its own mode, as IP money with no bill yet. IPD supplies them through `IIpAdvanceReceipts`, a Billing contract that IPD implements, because Billing can't reference IPD.
+  - It shows under the Inpatient Charge head as "IP advance", with the admission number in place of a bill number.
+  - A final-bill line paid from an advance is listed as `FromIpAdvance`. The Collection Summary and "collected today" leave it out; the bill's own print still shows it as how the bill was paid.
+  - A consultant's own login doesn't see advances, which name no consultant.
+  - The Total Collected card reads "from N bills and M IP advances".
+- **The bill is saved and linked to the admission before the advance is applied.** A line that can't be paid is logged and left due; it never fails the final bill.
+- **An advance larger than the bill** pays every line. The excess stays a "Refund due (not processed by this system)" on the Billing tab, as before.
+- **The Accounts bill page's Collect Payment** already asks only for unpaid lines, so it now asks for the balance.
+
+**Consequences**
+- **Reports:** a day's IP collection total is the money actually taken that day: the advances taken that day plus the balances collected. A closed day's total doesn't change when a final bill is later made. Its head split does not show what an advance was spent on, only that it was an IP advance.
+- **An advance taken after the final bill was made** isn't applied to that bill. It still counts as money taken on its day.
+- **Bills already generated** keep asking for the full amount: they were made before this change, and nothing is re-billed. On such a bill the advance is now also listed on its own day, so collecting the full amount there counts that money twice. Check for discharged admissions with an advance and a final bill made before this change before deploying. LHS had none: its first admission was a local test on 15 Dec 2026.
+- **Deploy:** a Billing Migrate (the `advance_id` column).
+- **Voiding:** a final bill with any advance applied can't be voided (Billing blocks voiding a bill with payments), the same as any part-paid bill.
+- **Checked:** unit tests cover:
+  - no advance;
+  - an advance covering whole lines;
+  - an advance splitting a line;
+  - two advances in different modes;
+  - an advance larger than the bill;
+  - a payment that fails;
+  - Billing storing the reference and the advance link (a counter payment has neither);
+  - collections listing an advance on its day, marking the bill line it paid, and hiding advances from a consultant's own login;
+  - IPD listing the advances taken in a period, by their own mode, with admission and patient.
+
 ### ADR-256: Reference ranges can be typed on several lines and print that way, in a wider, larger column
 **Date:** 2026-12-15
 **Status:** Accepted

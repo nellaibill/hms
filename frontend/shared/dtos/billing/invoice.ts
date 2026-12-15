@@ -224,7 +224,14 @@ export interface CollectionPaymentResponse {
   patientUhid: string;
   encounterType?: VisitType | null;
   lineItem: InvoiceLineItemResponse;
+  source: CollectionSource;
 }
+
+/** Mirrors HMS.Modules.Billing.Contracts.CollectionSource (ADR-257) — where a collection row's
+ * money came from: taken at the counter; taken as an IP advance, on its own day, before any
+ * bill (no invoiceId; invoiceNumber is the admission number); or a final-bill line paid from an
+ * IP advance, already counted on the advance's day, so totals of money taken skip it. */
+export type CollectionSource = 'Counter' | 'IpAdvance' | 'FromIpAdvance';
 
 /** Mirrors HMS.Modules.Billing.Contracts.AccountCategory — the Accounts and Finance category a
  * bill is listed under (ADR-134). OP and IP split bills by encounter type; Lab is every bill with

@@ -54,6 +54,8 @@ public static class IPDModule
 
         services.AddScoped<IAdmissionAdvanceRepository, AdmissionAdvanceRepository>();
         services.AddScoped<IAdmissionAdvanceService, AdmissionAdvanceService>();
+        // Billing's collections list asks IPD for the advances taken (ADR-257).
+        services.AddScoped<HMS.Modules.Billing.Contracts.IIpAdvanceReceipts, IpAdvanceReceipts>();
 
         services.AddScoped<IVitalsReadingRepository, VitalsReadingRepository>();
         services.AddScoped<IVitalsReadingService, VitalsReadingService>();

@@ -37,9 +37,9 @@ export function FinalBillCard({ admissionId, finalInvoiceId }: FinalBillCardProp
 
   const chargesTotal = (chargesQuery.data ?? []).reduce((sum, charge) => sum + charge.amount, 0);
   const advanceTotal = (advancesQuery.data ?? []).reduce((sum, advance) => sum + advance.amount, 0);
-  // Display-only — the generated Invoice is never adjusted by the advance (HMS.Modules.Billing
-  // has no partial-payment/credit concept to net it against, see ADR-067). This just tells
-  // staff how much more (or how much refund, unhandled by this system) is actually owed.
+  // What the counter will collect: generating the bill pays its lines from the advance
+  // (ADR-257), leaving this balance due on the bill. A negative balance is a refund, which
+  // this system doesn't process.
   const balance = chargesTotal - advanceTotal;
   const isPending = chargesQuery.isPending || advancesQuery.isPending;
   const apiError = generateMutation.error instanceof ApiError ? generateMutation.error : null;

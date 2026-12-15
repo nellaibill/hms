@@ -53,6 +53,12 @@ public interface IInvoiceService
 
     Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>ADR-257: pays one line of an IPD final bill, in full, from an IP advance — by the
+    /// advance's own mode and linked to it, so collections count that money once, on the day the
+    /// advance was taken. The same checks as <see cref="RecordPaymentAsync"/>. Not an endpoint:
+    /// only IPD calls it.</summary>
+    Task<Result<InvoiceResponse>> PayLineFromAdvanceAsync(Guid invoiceId, Guid itemId, AdvancePaymentRequest request, Guid? actorId, CancellationToken cancellationToken);
+
     /// <summary>Collects everything still owed on a bill in one go — the counter's Collect
     /// Payment for a bill saved unpaid, e.g. once its discount request is decided (ADR-109).</summary>
     Task<Result<InvoiceResponse>> PayAsync(Guid invoiceId, PayInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
@@ -123,6 +129,7 @@ internal partial class InvoiceService : IInvoiceService
     private readonly IBillingSettingsService _billingSettings;
     private readonly ILogger<InvoiceService> _logger;
     private readonly TimeProvider _clock;
+    private readonly IIpAdvanceReceipts? _ipAdvances;
 
     /// <summary>Shared with InvoiceDiscountService.</summary>
     internal const string DiscountsDisabledMessage = "Discounts are switched off for this hospital.";
@@ -145,7 +152,8 @@ internal partial class InvoiceService : IInvoiceService
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
         ILogger<InvoiceService> logger,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IIpAdvanceReceipts? ipAdvances = null)
     {
         _repository = repository;
         _paymentRepository = paymentRepository;
@@ -165,6 +173,7 @@ internal partial class InvoiceService : IInvoiceService
         _billingSettings = billingSettings;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
+        _ipAdvances = ipAdvances;
     }
 
     /// <summary>"Created invoice INV-2026-000288 for Ramesh Anandh (P-2026-040148) — ₹1,300.00, paid"
@@ -1175,7 +1184,13 @@ internal partial class InvoiceService : IInvoiceService
         return Result<IReadOnlyList<RecentPatientBillResponse>>.Success(rows);
     }
 
-    public async Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+    public Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+        => PayLineAsync(invoiceId, itemId, request.Method, null, actorId, cancellationToken);
+
+    public Task<Result<InvoiceResponse>> PayLineFromAdvanceAsync(Guid invoiceId, Guid itemId, AdvancePaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+        => PayLineAsync(invoiceId, itemId, request.Method, request, actorId, cancellationToken);
+
+    private async Task<Result<InvoiceResponse>> PayLineAsync(Guid invoiceId, Guid itemId, PaymentMethod method, AdvancePaymentRequest? advance, Guid? actorId, CancellationToken cancellationToken)
     {
         var invoice = await _repository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -1212,13 +1227,17 @@ internal partial class InvoiceService : IInvoiceService
         var before = invoice.ToResponse();
 
         var paidItem = invoice.MarkItemPaid(itemId, actorId);
-        var payment = Payment.Create(invoice.Id, paidItem.Id, paidItem.Total, request.Method, null, actorId);
+        var reference = advance?.ReferenceNumber?.Trim();
+        var payment = Payment.Create(invoice.Id, paidItem.Id, paidItem.Total, method, reference is { Length: > 100 } ? reference[..100] : reference, actorId, advance?.AdvanceId);
 
         await _paymentRepository.AddAsync(payment, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = invoice.ToResponse();
-        await LogAsync(ActivityLogActions.Payment, invoice, $"Recorded {request.Method} payment of {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber}", before, after, actorId, cancellationToken);
+        var summary = advance is null
+            ? $"Recorded {method} payment of {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber}"
+            : $"Paid {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber} from the IP advance ({method})";
+        await LogAsync(ActivityLogActions.Payment, invoice, summary, before, after, actorId, cancellationToken);
 
         var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
@@ -1625,11 +1644,47 @@ internal partial class InvoiceService : IInvoiceService
                 PatientUhid = r.Invoice.PatientUhid,
                 EncounterType = r.Invoice.EncounterType ?? (visitTypes.TryGetValue(r.Invoice.VisitId, out var visitType) ? visitType : null),
                 LineItem = r.Line.ToResponse(),
+                Source = r.Payment.AdvanceId is null ? CollectionSource.Counter : CollectionSource.FromIpAdvance,
             })
             .ToList();
 
+        // ADR-257: an IP advance is money taken on the day it's taken, so it's listed then, before
+        // there's a bill; the final-bill lines it later pays are FromIpAdvance, not counted again.
+        // It names no consultant, so a consultant's own login doesn't see it.
+        if (_ipAdvances is not null && scopedConsultantId is null)
+        {
+            var advances = await _ipAdvances.GetTakenAsync(from.UtcDateTime, to.UtcDateTime, cancellationToken);
+            responses.AddRange(advances.Select(ToCollection));
+            responses = [.. responses.OrderBy(r => r.PaidAt)];
+        }
+
         return Result<IReadOnlyList<CollectionPaymentResponse>>.Success(responses);
     }
+
+    private static CollectionPaymentResponse ToCollection(IpAdvanceReceipt advance) => new()
+    {
+        PaymentId = advance.AdvanceId,
+        PaidAt = advance.TakenAt,
+        Amount = advance.Amount,
+        Method = advance.Method,
+        ReferenceNumber = advance.ReferenceNumber,
+        InvoiceNumber = advance.AdmissionNumber,
+        PatientId = advance.PatientId,
+        PatientName = advance.PatientName,
+        PatientUhid = advance.PatientUhid,
+        EncounterType = VisitType.IP,
+        LineItem = new InvoiceLineItemResponse
+        {
+            Id = advance.AdvanceId,
+            BillingType = BillingType.InpatientCharge,
+            ServiceId = "IP advance",
+            Quantity = 1,
+            UnitPrice = advance.Amount,
+            Total = advance.Amount,
+            PaymentStatus = Contracts.PaymentStatus.Paid,
+        },
+        Source = CollectionSource.IpAdvance,
+    };
 
     private async Task<string?> ResolveServiceNameAsync(string? serviceId, CancellationToken cancellationToken)
     {
