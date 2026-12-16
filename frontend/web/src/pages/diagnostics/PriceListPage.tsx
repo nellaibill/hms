@@ -215,6 +215,9 @@ export default function PriceListPage() {
             ? "Every billable service: what the patient pays, the doctor's share, the running cost and the profit the hospital keeps."
             : "Every billable service: what the patient pays and the doctor's share."
         }
+        // ADR-261: opened from Settings → Hospital Reference Data, its only way in.
+        backTo="/admin/masters"
+        backLabel="Back to Hospital Reference Data"
       />
 
       <div className="flex w-full flex-1 flex-col gap-5 p-4 sm:p-6 lg:p-8">

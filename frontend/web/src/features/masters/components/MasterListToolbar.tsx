@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { MasterEntityConfig } from '../engine/types';
+import type { BackLink } from '@/hooks/useBackLinkFrom';
 import { MasterListFilterControl } from './MasterListFilterControl';
 
 interface MasterListToolbarProps {
@@ -18,6 +19,8 @@ interface MasterListToolbarProps {
   config?: MasterEntityConfig;
   filters?: Record<string, string | undefined>;
   onFilterChange?: (key: string, value: string | undefined) => void;
+  /** ADR-260: the page the list was opened from, passed on to the new record's form. */
+  linkState?: BackLink;
 }
 
 export function MasterListToolbar({
@@ -30,6 +33,7 @@ export function MasterListToolbar({
   config,
   filters,
   onFilterChange,
+  linkState,
 }: MasterListToolbarProps) {
   const statusValue = isActive === undefined ? 'all' : isActive ? 'active' : 'inactive';
 
@@ -75,7 +79,7 @@ export function MasterListToolbar({
       })}
 
       <Button asChild className="ml-auto gap-1.5">
-        <Link to={`/admin/masters/${entityKey}/new`}>
+        <Link to={`/admin/masters/${entityKey}/new`} state={linkState}>
           <Plus className="h-4 w-4" />
           Add {entityLabel}
         </Link>

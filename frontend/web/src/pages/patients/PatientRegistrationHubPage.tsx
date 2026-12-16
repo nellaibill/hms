@@ -4,6 +4,7 @@ import { RECEPTION_BILLING_PATH } from '@/config/navigation';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { RECEPTION_BACK } from '@/hooks/useBackLinkFrom';
 
 const sections = [
   {
@@ -19,6 +20,8 @@ const sections = [
     icon: UserSearch,
     path: '/patients/enquiry',
     permission: 'patient-management.view',
+    // ADR-261: Patient Enquiry is a sidebar page with no Back; opened from here, it goes Back here.
+    state: RECEPTION_BACK,
   },
 ];
 
@@ -73,7 +76,7 @@ export default function PatientRegistrationHubPage() {
         >
           {visibleSections.map((section) => (
             <div key={section.title} className="flex items-center justify-center px-0 py-0 sm:px-10">
-              <HubCard to={section.path} title={section.title} description={section.description} icon={section.icon} />
+              <HubCard to={section.path} state={section.state} title={section.title} description={section.description} icon={section.icon} />
             </div>
           ))}
         </div>

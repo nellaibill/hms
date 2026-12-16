@@ -2,7 +2,7 @@ import { ApiError, type ProductProfileFormValues } from '@hms/shared';
 import { Loader2, Settings2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
-import { ProductForm, toDrugProfileFormValues, toDrugProfileRequest, useProductQuery, useUpdateProductMutation } from '@/features/products';
+import { ProductForm, toDrugProfileFormValues, toDrugProfileRequest, useProductQuery, useProductsOrigin, useUpdateProductMutation } from '@/features/products';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 
 export default function ProductEditPage() {
@@ -10,6 +10,8 @@ export default function ProductEditPage() {
   const navigate = useNavigate();
   const { data: product, isPending, isError } = useProductQuery(id);
   const mutation = useUpdateProductMutation();
+  // ADR-261: carried on so the Products list's Back still returns to Pharmacy Setup.
+  const origin = useProductsOrigin();
 
   if (isPending) {
     return (
@@ -61,7 +63,7 @@ export default function ProductEditPage() {
         },
       },
       {
-        onSuccess: () => navigate(`/support/inventory/${id}`),
+        onSuccess: () => navigate(`/support/inventory/${id}`, { state: origin }),
       },
     );
   }
@@ -75,6 +77,7 @@ export default function ProductEditPage() {
         subtitle="Update this product's details."
         backTo={`/support/inventory/${id}`}
         backLabel="Back to product"
+        backState={origin}
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">

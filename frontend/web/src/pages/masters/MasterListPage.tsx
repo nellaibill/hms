@@ -4,11 +4,14 @@ import { Link, useParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Card, CardContent } from '@/components/ui/card';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { getMasterConfig, MasterListToolbar, MasterTable, Pagination, useMastersQuery } from '@/features/masters';
+import { getMasterConfig, MASTERS_BACK, MasterListToolbar, MasterTable, Pagination, useMasterOrigin, useMastersQuery } from '@/features/masters';
 
 export default function MasterListPage() {
   const { entityKey } = useParams<{ entityKey: string }>();
   const config = getMasterConfig(entityKey);
+  // ADR-260: opened from HR or Pharmacy Setup, Back returns there; the record links carry it on.
+  const origin = useMasterOrigin();
+  const back = origin ?? MASTERS_BACK;
 
   const [search, setSearch] = useState('');
   const [isActive, setIsActive] = useState<boolean | undefined>(undefined);
@@ -68,8 +71,8 @@ export default function MasterListPage() {
         icon={Icon}
         title={config.labelPlural}
         subtitle={config.description}
-        backTo="/admin/masters"
-        backLabel="Back to Masters"
+        backTo={back.backTo}
+        backLabel={back.backLabel}
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
@@ -83,6 +86,7 @@ export default function MasterListPage() {
           config={config}
           filters={filters}
           onFilterChange={handleFilterChange}
+          linkState={origin}
         />
 
         {isPending && (
@@ -111,7 +115,7 @@ export default function MasterListPage() {
 
         {!isPending && !isError && data && data.items.length > 0 && (
           <div className="flex flex-col gap-3">
-            <MasterTable config={config} records={data.items} sort={sort} onSortChange={handleSortChange} />
+            <MasterTable config={config} records={data.items} sort={sort} onSortChange={handleSortChange} linkState={origin} />
             <Pagination meta={data.meta} onPageChange={setPage} />
           </div>
         )}
