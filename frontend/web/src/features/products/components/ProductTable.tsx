@@ -4,12 +4,15 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { useAuth } from '@/features/auth/AuthContext';
+import type { BackLink } from '@/hooks/useBackLinkFrom';
 import { StatusBadge } from './StatusBadge';
 
 interface ProductTableProps {
   products: Product[];
   sort: string;
   onSortChange: (sort: string) => void;
+  /** ADR-261: the page the list was opened from, passed on to each product's view and edit page. */
+  linkState?: BackLink;
 }
 
 const columns: Array<{ field: string; label: string }> = [
@@ -17,7 +20,7 @@ const columns: Array<{ field: string; label: string }> = [
   { field: 'sku', label: 'SKU' },
 ];
 
-export function ProductTable({ products, sort, onSortChange }: ProductTableProps) {
+export function ProductTable({ products, sort, onSortChange, linkState }: ProductTableProps) {
   // Primes the Masters reference cache for the two entities this table's columns resolve
   // labels from (see engine/registry.ts's resolveRecordLabel) — same technique Masters'
   // own MasterTable uses for reference-type columns.
@@ -62,7 +65,7 @@ export function ProductTable({ products, sort, onSortChange }: ProductTableProps
           {products.map((product) => (
             <tr key={product.id} className="hover:bg-muted/30">
               <td className="whitespace-nowrap px-4 py-3">
-                <Link to={`/support/inventory/${product.id}`} className="font-medium text-foreground hover:text-primary hover:underline">
+                <Link to={`/support/inventory/${product.id}`} state={linkState} className="font-medium text-foreground hover:text-primary hover:underline">
                   {product.productName}
                 </Link>
                 <div className="text-xs text-muted-foreground">{product.productCode}</div>
@@ -77,11 +80,11 @@ export function ProductTable({ products, sort, onSortChange }: ProductTableProps
               <td className="px-4 py-3">
                 <div className="flex justify-end gap-1.5">
                   <Button asChild variant="ghost" size="sm">
-                    <Link to={`/support/inventory/${product.id}`}>View</Link>
+                    <Link to={`/support/inventory/${product.id}`} state={linkState}>View</Link>
                   </Button>
                   {canEdit && (
                     <Button asChild variant="ghost" size="sm">
-                      <Link to={`/support/inventory/${product.id}/edit`}>Edit</Link>
+                      <Link to={`/support/inventory/${product.id}/edit`} state={linkState}>Edit</Link>
                     </Button>
                   )}
                 </div>

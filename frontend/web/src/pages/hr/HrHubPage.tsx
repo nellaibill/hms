@@ -21,6 +21,7 @@ import { useAttendanceQuery } from '@/features/attendance';
 import { useEmployeesQuery } from '@/features/employees';
 import { useLeaveRequestsQuery } from '@/features/leaveRequests';
 import { useLeaveTypesQuery } from '@/features/leaveTypes';
+import { type BackLink, HR_BACK } from '@/hooks/useBackLinkFrom';
 import { useShiftAssignmentsQuery } from '@/features/shiftAssignments';
 import { useShiftsQuery } from '@/features/shifts';
 import { useSwapRequestsQuery } from '@/features/shiftSwapRequests';
@@ -38,6 +39,8 @@ interface HubCard {
   count?: number;
   /** The tenant feature (ADR-145) a Platform Admin can switch this card's area off with. */
   feature: string;
+  /** ADR-260: a Masters page's Back returns here, not to Masters. */
+  state?: BackLink;
 }
 
 export default function HrHubPage() {
@@ -160,6 +163,7 @@ export default function HrHubPage() {
       description: 'Hospital department directory — shared with Patients and Masters.',
       icon: UsersRound,
       path: '/admin/masters/department',
+      state: HR_BACK,
     },
     {
       key: 'designations',
@@ -168,13 +172,14 @@ export default function HrHubPage() {
       description: 'Employee designation/job-title directory.',
       icon: UsersRound,
       path: '/admin/masters/designation',
+      state: HR_BACK,
     },
   ];
 
   function renderCard(card: HubCard) {
     const Icon = card.icon;
     return (
-      <Link key={card.key} to={card.path} className="block">
+      <Link key={card.key} to={card.path} state={card.state} className="block">
         <Card className="h-full transition-all hover:border-primary/40 hover:bg-accent/40 hover:shadow-soft-lg">
           <CardHeader>
             <div className="flex items-center justify-between">

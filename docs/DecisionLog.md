@@ -37,6 +37,46 @@ _To be documented._
 
 ## Decisions
 
+### ADR-261: Back buttons for four pages reached with no way back
+**Date:** 2026-12-16
+**Status:** Accepted (extends ADR-260)
+
+**Context**
+The user found that the Price List (`/diagnostics/price-list`) has no Back button, and asked for every such page. Of 143 routes, plus the Accounts report pages, the pages with no Back are the sidebar pages, which have none by design (`PageBanner`'s note), and the top-bar pages (Documents, Calendar, Messages). The 27 pharmacy screens have none either: their frame shows the pharmacy menu and section links instead. Sign-in, Change password, the Platform landing page and the old Lab worklist address (a redirect) don't need one. That leaves four pages that are opened from another page and had no way back but the sidebar.
+
+**Decision**
+- **Price List** (opened only from Settings → Hospital Reference Data): "Back to Hospital Reference Data" → `/admin/masters`, as Diagnostic Categories and External Labs on the same page already have.
+- **New indent** (`/pharmacy/indents/new`): ward staff have no pharmacy menu and only had "Send to pharmacy". Opened from an admission's Medication tab (`?admission=`), "Back to admission" → `/clinical/ipd/admissions/:id`. Opened by the pharmacy from its indent list, "All indents" → `/pharmacy/indents`, like Purchase detail's "All purchases".
+- **Products** (`/support/inventory`), opened from Pharmacy Setup's Products card: "Back to Pharmacy setup". It's a sidebar page, so from the sidebar it still has no Back. The origin is carried through New Product, View, Edit, their Back links and the page after Save, as for Masters (ADR-260).
+- **Patient Enquiry** (`/patients/enquiry`), opened from Reception & Registration's "Old Patient Registration" card: "Back to Reception & Registration". From the sidebar or the header's patient search, no Back, as before. A patient opened from it already goes Back to Reception for a receptionist.
+- **One shared hook.** `useBackLinkFrom(origins)` (`hooks/useBackLinkFrom.ts`) reads the opening page from router state, accepting only the pages listed. Masters (`useMasterOrigin`), Products (`useProductsOrigin`) and Patient Enquiry use it. `HR_BACK`, `PHARMACY_SETUP_BACK` and `RECEPTION_BACK` live there. `HubCard` takes an optional `state` for its link.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- "Back to admission" opens the admission on its Overview tab. The admission page keeps its tab in page state, not the address, so it doesn't reopen on Medication.
+- As in ADR-260, a bookmark, copied address or new tab carries no origin, so Products and Patient Enquiry show no Back then.
+- Checked in the local app (Super Admin, 16 Dec 2026): Hospital Reference Data → Price List → "Back to Hospital Reference Data" went to `/admin/masters`. Pharmacy Setup → Products showed "Back to Pharmacy setup", still there after View → Back to products; from the sidebar, no Back. Reception → Old Patient Registration → "Back to Reception & Registration" went to `/patients/registration`; from the sidebar, no Back. IP indents → New indent showed "All indents". Admission ADM-2026-1 → Medication → Request medicines from pharmacy showed "Back to admission", which opened the admission. HR → Departments still showed "Back to HR". `tsc --noEmit` and eslint on the changed files are clean. Not checked with a ward-staff sign-in (no pharmacy menu); the button doesn't depend on it.
+
+### ADR-260: A Masters page opened from HR or Pharmacy Setup goes Back there
+**Date:** 2026-12-16
+**Status:** Accepted (follows the Lab pages' back link)
+
+**Context**
+The HR page's Departments and Designations cards open the shared Masters list (`/admin/masters/department`, `/admin/masters/designation`). That list's Back always went to the Masters page, so Back from Departments left HR for Masters. A role allowed to open Departments but not the Masters page could be refused there (going by the route guards; not checked with such a role). Pharmacy Setup's Suppliers and Manufacturers cards had the same problem.
+
+**Decision**
+- **The card says where it came from.** HR's Departments and Designations cards, and Pharmacy Setup's Suppliers and Manufacturers cards, pass their own page as router state, as the Lab worklist does for lab pages.
+- **The Masters list's Back goes there:** "Back to HR" (`/admin/hr`) or "Back to Pharmacy setup" (`/pharmacy/setup`). With no origin, it stays "Back to Masters".
+- **The origin travels with the user** through Add, View, Edit, the form's Back and Cancel, and the page after Save. A Department opened from HR and saved still returns to the Departments list, whose Back still says "Back to HR".
+- **Only those two pages are accepted** (`useMasterOrigin`). Router state belongs to a browser history entry and could hold anything, so any other value falls back to Masters.
+- `PageBanner` takes an optional `backState` for the router state its back link carries.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Router state is kept by the browser tab, so a reload keeps it. A bookmark, a copied address or a new tab has none, and Back goes to Masters as before.
+- Other pages that open a Masters record directly (the Price List's consultant links, the doctor search, Price List's "Add injection or file") are unchanged.
+- Checked in the local app (Super Admin, 16 Dec 2026): HR → Departments showed "Back to HR"; after View → Edit → Cancel → Back to departments the list still showed "Back to HR", and it went to `/admin/hr`. HR → Designations → Add → Back to designations kept "Back to HR". Pharmacy Setup → Suppliers showed "Back to Pharmacy setup" and went to `/pharmacy/setup`. Masters → Departments still showed "Back to Masters". `tsc --noEmit` and eslint on the changed files are clean.
+
 ### ADR-259: File OP Report filters by Service
 **Date:** 2026-12-15
 **Status:** Accepted (extends ADR-242 to File)

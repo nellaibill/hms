@@ -22,6 +22,9 @@ interface PageBannerProps {
    * pages reached straight from the sidebar, not drilled into from another page). */
   backTo?: string;
   backLabel?: string;
+  /** Router state the back link carries — e.g. a Masters form's origin, so its list still knows
+   * where its own Back goes (ADR-260). */
+  backState?: unknown;
   className?: string;
 }
 
@@ -39,7 +42,7 @@ interface PageBannerProps {
  * whenever the content area (viewport minus the sidebar) was narrower than the viewport-based
  * `sm:`/`md:` breakpoints assumed.
  */
-export function PageBanner({ icon: Icon, leading, title, subtitle, titleExtra, rightActions, backTo, backLabel = 'Back', className }: PageBannerProps) {
+export function PageBanner({ icon: Icon, leading, title, subtitle, titleExtra, rightActions, backTo, backLabel = 'Back', backState, className }: PageBannerProps) {
   const hasSideSlots = Boolean(backTo || rightActions);
 
   const centerBlock = (
@@ -76,6 +79,7 @@ export function PageBanner({ icon: Icon, leading, title, subtitle, titleExtra, r
           <>
             <Link
               to={backTo}
+              state={backState}
               title={backLabel}
               aria-label={backLabel}
               className="inline-flex items-center gap-1.5 rounded-md bg-page-banner-foreground/15 px-3 py-2 text-sm font-semibold text-page-banner-foreground hover:bg-page-banner-foreground/25"

@@ -7,6 +7,7 @@ export * from './components/Pagination';
 export * from './engine/registry';
 export * from './engine/types';
 export * from './formatConsultantAvailability';
+export * from './masterBackLink';
 export * from './hooks/useMasterMutations';
 export * from './hooks/useMasterQuery';
 export * from './hooks/useMastersQuery';
