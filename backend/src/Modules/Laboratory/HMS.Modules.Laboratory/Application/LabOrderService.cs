@@ -36,8 +36,9 @@ public interface ILabOrderService
     /// consultant changed passes that on. The order moves with the bill to another patient. An
     /// order left with no tests is deleted, and a bill with no order yet gets one (as
     /// CreateFromInvoiceAsync). A test the lab has started on is never taken off — Billing
-    /// refuses that edit first (see GetStartedInvoiceLinesAsync). Best-effort for Billing, like
-    /// CreateFromInvoiceAsync.
+    /// refuses that edit first (see GetStartedInvoiceLinesAsync) — unless
+    /// <see cref="CreateLabOrderFromInvoiceRequest.RemoveStartedTests"/> says an Admin or Super
+    /// Admin made it (ADR-262). Best-effort for Billing, like CreateFromInvoiceAsync.
     /// </summary>
     Task<Result> SyncFromInvoiceAsync(CreateLabOrderFromInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
 
@@ -288,6 +289,16 @@ internal class LabOrderService : ILabOrderService
             // The line is gone from the bill, or now bills another test.
             foreach (var item in items)
             {
+                if (item.IsStarted && request.RemoveStartedTests)
+                {
+                    // ADR-262: an Admin or Super Admin changed or removed the line.
+                    _logger.LogInformation(
+                        "Laboratory: '{TestName}' on lab order '{LabOrderNumber}' was already started ({Status}); taken off with its results because an Admin or Super Admin changed or removed invoice line '{InvoiceLineItemId}'.",
+                        item.TestName, order.LabOrderNumber, item.Status, lineId);
+                    order.RemoveItem(item.Id, actorId, evenIfStarted: true);
+                    continue;
+                }
+
                 if (item.IsStarted)
                 {
                     _logger.LogWarning(

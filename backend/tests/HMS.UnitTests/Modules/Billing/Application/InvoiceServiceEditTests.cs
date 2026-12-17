@@ -535,6 +535,79 @@ public class InvoiceServiceEditTests
     }
 
     [Fact]
+    public async Task UpdateAsync_AnAdminRemovesALabLineWhoseSampleIsCollected_AndItsTestComesOffTheLabList()
+    {
+        // ADR-262: whoever edits any day's bill can; the lab order is told to drop the started test.
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, EditsAnyDay: true);
+        var invoice = GivenBill(paid: false, Consultation(), LabTest(Guid.NewGuid()));
+        var labLine = invoice.Items.Single(i => i.BillingType == BillingType.Laboratory);
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([labLine.Id]);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(i => i.Id != labLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        invoice.Items.Should().ContainSingle(i => i.BillingType == BillingType.Consultation);
+        await _labOrderService.Received(1).SyncFromInvoiceAsync(
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.InvoiceId == invoice.Id && r.Lines.Count == 0 && r.RemoveStartedTests),
+            admin.UserId,
+            Arg.Any<CancellationToken>());
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r => r.Description.Contains("sample was already collected taken off the lab's list")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_AnAdminChangingOnlyAConsultant_LeavesStartedTestsOnTheLabList()
+    {
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, EditsAnyDay: true);
+        var invoice = GivenBill(paid: false, LabTest(Guid.NewGuid()), LabTest(Guid.NewGuid()));
+        var started = invoice.Items.First();
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([started.Id]);
+        var removed = invoice.Items.Last();
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(i => i.Id != removed.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        await _labOrderService.Received(1).SyncFromInvoiceAsync(
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && !r.RemoveStartedTests),
+            admin.UserId,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_StillRefusesAnAdminMovingABillWhoseSampleIsCollected()
+    {
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, EditsAnyDay: true);
+        var invoice = GivenBill(paid: false, LabTest(Guid.NewGuid()));
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([invoice.Items.Single().Id]);
+        var otherPatientId = Guid.NewGuid();
+        GivenVisit(otherPatientId, otherPatientId);
+        var request = AsSaved(invoice) with { PatientId = otherPatientId, VisitId = otherPatientId, PatientName = "Mary Jebakani", PatientUhid = "41013" };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.LabAlreadyStarted);
+    }
+
+    [Fact]
+    public async Task GetEditStatusAsync_TellsWhoeverEditsAnyDayThatStartedLabLinesCanChange()
+    {
+        var invoice = GivenBill(paid: false, LabTest(Guid.NewGuid()));
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([invoice.Items.Single().Id]);
+
+        var admin = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: true, CancellationToken.None);
+        var receptionist = await _sut.GetEditStatusAsync(invoice.Id, isAdminOrSuperAdmin: false, CancellationToken.None);
+
+        admin.Value!.StartedLabLinesEditable.Should().BeTrue();
+        admin.Value.LabStartedLineIds.Should().ContainSingle();
+        receptionist.Value!.StartedLabLinesEditable.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task UpdateAsync_MovingABillToAPatientWithNoVisit_SavesItAsOp()
     {
         // ADR-203: a bill with no visit is an OP bill, not one with no encounter type.
@@ -902,6 +975,28 @@ public class InvoiceServiceEditTests
         result.ErrorCode.Should().Be(BillingErrorCodes.LabAlreadyStarted);
         _recordedPayments.Should().BeEmpty();
         await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OnAPaidBill_AnAdminRemovesALabTestWhoseSampleIsCollected_WithARefund()
+    {
+        // ADR-262.
+        var admin = new BillingActor(Guid.NewGuid(), "lakshmanan", IsSuperAdmin: false, EditsAnyDay: true);
+        var invoice = GivenBill(paid: true, Consultation(), LabTest(Guid.NewGuid(), 300m), LabTest(Guid.NewGuid(), 100m));
+        var removedLine = invoice.Items.Last();
+        _labOrderService.GetStartedInvoiceLinesAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns([removedLine.Id]);
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items.Where(row => row.Id != removedLine.Id)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, admin, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.NetAmount.Should().Be(800m);
+        _recordedPayments.Should().ContainSingle().Which.Should().Match<Payment>(p => p.InvoiceLineItemId == removedLine.Id && p.Amount == -100m);
+        await _labOrderService.Received(1).SyncFromInvoiceAsync(
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && r.RemoveStartedTests),
+            admin.UserId,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -49,6 +49,7 @@ internal partial class InvoiceService
             AmountsLocked = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid),
             PaidLabTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid,
             LabStartedLineIds = reason is null ? [.. await LabStartedLinesAsync(invoice, cancellationToken)] : [],
+            StartedLabLinesEditable = isAdminOrSuperAdmin,
         });
     }
 
@@ -227,6 +228,18 @@ internal partial class InvoiceService
                 "The lab has already collected a sample for this bill, so it can't be moved to another patient. Cancel it and bill the right patient instead.");
         }
 
+        // ADR-262: whoever edits any day's bill (a Super Admin, or a role with "Edit any day's
+        // bills", as an Admin's) can change and remove a lab test the lab has started on too; its
+        // test then comes off the lab's list, results and all (SyncLabOrderAsync). Everyone else
+        // still can't.
+        var startedLabLinesTouched = actor.CanEditAnyDay
+            ? labStarted
+                .Where(savedLines.ContainsKey)
+                .Where(lineId => request.Items.FirstOrDefault(i => i.Id == lineId) is not { } row || !IsBilledAsSaved(savedLines[lineId], row))
+                .ToList()
+            : [];
+        IReadOnlyCollection<Guid> labLocked = actor.CanEditAnyDay ? [] : labStarted;
+
         // ADR-229: an edit can't put a consultant's consultation on a visit that already has it
         // billed — a consultant changed, a consultation added, or the bill moved to another visit.
         // Only the consultants the edit brings to the visit are checked, so a bill doubled before
@@ -251,8 +264,8 @@ internal partial class InvoiceService
         // The bill line each row became, for the rows' discounts (ADR-238).
         var rowLines = new Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem>(ReferenceEqualityComparer.Instance);
         var applied = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid)
-            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labStarted, changes, rowLines, actorId, cancellationToken)
-            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labStarted, changes, rowLines, actorId, cancellationToken);
+            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labLocked, changes, rowLines, actorId, cancellationToken)
+            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labLocked, changes, rowLines, actorId, cancellationToken);
         if (!applied.IsSuccess)
         {
             return Result<InvoiceResponse>.Failure(applied.ErrorCode!, applied.Error!);
@@ -292,6 +305,13 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Success(before);
         }
 
+        if (startedLabLinesTouched.Count > 0)
+        {
+            changes.Add(startedLabLinesTouched.Count == 1
+                ? "a lab test whose sample was already collected taken off the lab's list, with its results"
+                : $"{startedLabLinesTouched.Count} lab tests whose samples were already collected taken off the lab's list, with their results");
+        }
+
         if (invoice.NetAmount != before.NetAmount)
         {
             changes.Add($"total {ActivityLogMoney.Format(before.NetAmount)} → {ActivityLogMoney.Format(invoice.NetAmount)}");
@@ -327,7 +347,7 @@ internal partial class InvoiceService
 
         if (hadLabLines || invoice.Items.Any(RaisesLabOrder))
         {
-            await SyncLabOrderAsync(invoice, actorId, cancellationToken);
+            await SyncLabOrderAsync(invoice, actorId, removeStartedTests: startedLabLinesTouched.Count > 0, cancellationToken);
         }
 
         return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
@@ -440,7 +460,8 @@ internal partial class InvoiceService
     /// a payment of minus its total — and a test added is paid, both by
     /// <see cref="UpdateInvoiceRequest.SettlementMethod"/> and dated now, so the day the bill was
     /// paid keeps its collection and today's shows the difference. A changed test is the old one
-    /// refunded and the new one paid. A test the lab has started on can't change. A part-paid bill
+    /// refunded and the new one paid. A test the lab has started on can't change (ADR-262: except
+    /// for whoever edits any day's bill, who gets an empty <c>labStarted</c>). A part-paid bill
     /// keeps the older rule, so nothing unpaid is ever refunded.
     /// </para>
     /// <para>
@@ -655,7 +676,8 @@ internal partial class InvoiceService
     /// (CreateAsync). A saved line that comes back changed is rewritten and costed again from
     /// today's Masters; one that comes back as it was keeps its cost. New lines are added first
     /// and missing ones removed last, so the bill always has a line. A Laboratory line the lab
-    /// has started on can't be changed or removed — its consultant still can.
+    /// has started on can't be changed or removed — its consultant still can (ADR-262: except for
+    /// whoever edits any day's bill, who gets an empty <c>labStarted</c>).
     /// </summary>
     private async Task<Result> ApplyUnpaidBillEditAsync(
         Invoice invoice,
@@ -843,8 +865,10 @@ internal partial class InvoiceService
     }
 
     /// <summary>Keeps the bill's lab order in step with the edited bill. Best-effort, like
-    /// raising it in CreateAsync: the edit is already saved and never fails because of this.</summary>
-    private async Task SyncLabOrderAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
+    /// raising it in CreateAsync: the edit is already saved and never fails because of this.
+    /// <paramref name="removeStartedTests"/>: an Admin or Super Admin changed or removed a line the
+    /// lab had started on (ADR-262), so its test comes off the order too.</summary>
+    private async Task SyncLabOrderAsync(Invoice invoice, Guid? actorId, bool removeStartedTests, CancellationToken cancellationToken)
     {
         try
         {
@@ -865,6 +889,7 @@ internal partial class InvoiceService
                     VisitId = invoice.VisitId,
                     Source = source,
                     Lines = LabOrderLines(invoice),
+                    RemoveStartedTests = removeStartedTests,
                 },
                 actorId,
                 cancellationToken);

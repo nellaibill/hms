@@ -159,6 +159,37 @@ public class LabOrderServiceSyncTests
     }
 
     [Fact]
+    public async Task SyncFromInvoiceAsync_WhenAnAdminRemovedTheLine_TakesOffATestTheLabHasStarted()
+    {
+        // ADR-262: an Admin or Super Admin removed a line whose sample was collected.
+        var order = GivenOrder();
+        order.Items.Single().CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+
+        var result = await _sut.SyncFromInvoiceAsync(Bill() with { RemoveStartedTests = true }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().BeEmpty();
+        order.IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SyncFromInvoiceAsync_WhenAnAdminChangedTheLine_ReplacesATestTheLabHasStarted()
+    {
+        // ADR-262: the started CBC line now bills TSH.
+        var order = GivenOrder();
+        order.Items.Single().CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+        GivenService(_tshId, "Thyroid Stimulating Hormone");
+
+        var result = await _sut.SyncFromInvoiceAsync(
+            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = _cbcLineId, ServiceId = _tshId }) with { RemoveStartedTests = true },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().ContainSingle().Which.TestName.Should().Be("Thyroid Stimulating Hormone");
+    }
+
+    [Fact]
     public async Task SyncFromInvoiceAsync_WithNoOrderYet_RaisesOne()
     {
         _repository.GetByInvoiceIdAsync(_invoiceId, Arg.Any<CancellationToken>()).Returns((LabOrder?)null);
