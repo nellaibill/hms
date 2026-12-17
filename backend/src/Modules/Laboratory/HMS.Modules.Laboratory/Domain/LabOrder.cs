@@ -321,12 +321,13 @@ internal class LabOrder : Entity
     /// ADR-193: takes a test off the order when its bill line is removed or changed to another
     /// test. Soft-deleted, so it drops out of every list but stays on record. Only a test the lab
     /// hasn't started on — once a sample is collected it's real work, and Billing refuses the
-    /// edit before it gets here.
+    /// edit before it gets here. ADR-262: except <paramref name="evenIfStarted"/>, when an Admin
+    /// or Super Admin removed or changed that bill line: the test goes, its results with it.
     /// </summary>
-    public void RemoveItem(Guid itemId, Guid? deletedBy)
+    public void RemoveItem(Guid itemId, Guid? deletedBy, bool evenIfStarted = false)
     {
         var item = _items.First(i => i.Id == itemId && !i.IsDeleted);
-        if (item.IsStarted)
+        if (item.IsStarted && !evenIfStarted)
         {
             throw new InvalidOperationException($"'{item.TestName}' has already been started by the lab and can't be removed.");
         }

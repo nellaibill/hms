@@ -156,6 +156,8 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
   const consultants = useActiveConsultants();
   const typeAmounts = useConsultationTypeAmounts();
   const labStarted = useMemo(() => new Set(status.labStartedLineIds), [status.labStartedLineIds]);
+  // ADR-262: an Admin or a Super Admin can still change and remove a lab test whose sample is collected.
+  const startedLinesEditable = status.startedLabLinesEditable === true;
   const amountsLocked = status.amountsLocked;
   // ADR-224: lab tests can change on an unpaid bill, and on a fully paid one with the difference settled.
   const labTestsEditable = !amountsLocked || status.paidLabTestsEditable === true;
@@ -280,7 +282,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
 
   /** A lab line whose test can be swapped or removed now (ADR-224). */
   function testEditable(line: EditableLine) {
-    return labTestsEditable && line.billingType === 'Laboratory' && !(line.item && labStarted.has(line.item.id));
+    return labTestsEditable && line.billingType === 'Laboratory' && !(line.item && labStarted.has(line.item.id) && !startedLinesEditable);
   }
 
   /** A File line that can be removed now, or was added in this edit (ADR-229). */
@@ -501,7 +503,7 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                   {lines.map((line) => {
                     const { item } = line;
                     const started = item !== null && labStarted.has(item.id);
-                    const lineLocked = amountsLocked || started;
+                    const lineLocked = amountsLocked || (started && !startedLinesEditable);
                     const editableTest = testEditable(line);
                     const canRemove = item === null || ((!lineLocked || editableTest || fileEditable(line)) && (line.removed || keptLines.length > 1));
                     const typeLabel = line.billingType;
@@ -546,7 +548,12 @@ export function EditBillDialog({ billing, status, onClose, onSaved }: EditBillDi
                               <span className="font-medium text-foreground">{typeLabel}</span> — {item ? describeBillingItem(item).serviceLabel : ''}
                             </div>
                           )}
-                          {started && <span className="text-xs text-muted-foreground">Sample collected — only the consultant can change</span>}
+                          {started && !startedLinesEditable && <span className="text-xs text-muted-foreground">Sample collected — only the consultant can change</span>}
+                          {started && startedLinesEditable && (
+                            <span className="text-xs text-muted-foreground">
+                              {line.removed || testChanged(line) ? "Sample collected — taken off the lab's list, with any results, when saved" : 'Sample collected'}
+                            </span>
+                          )}
                           {item?.paymentStatus === 'Paid' && !testChanged(line) && <span className="text-xs text-muted-foreground">{line.removed && amountsLocked ? 'Paid — refunded when saved' : 'Paid'}</span>}
                         </td>
                         <td className="px-3 py-2 align-middle">

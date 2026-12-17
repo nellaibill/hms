@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-262: An Admin or Super Admin can change and remove a lab test after its sample is collected
+**Date:** 2026-12-17
+**Status:** Accepted (extends ADR-224, ADR-228, ADR-250)
+
+**Context**
+On Edit Invoice (bill of Sadachammal, P-2026-41257) an Admin could change and remove only the one lab test the lab hadn't started on (CRP). Every test whose sample was collected showed "Sample collected — only the consultant can change", with no test picker and no remove icon. The user: an Admin should have all the access, and should be able to change, delete and add lab tests even after the sample is collected or the report is made. The rule came from ADR-193/224: Billing refused to change or remove a started line for everyone, and Laboratory (`SyncFromInvoiceAsync`) never took a started test off its order.
+
+**Decision**
+- **Who.** Whoever edits any day's bill (`BillingActor.CanEditAnyDay`: a Super Admin, or a role with "Edit any day's bills", as an Admin's, ADR-228/232) can change and remove a lab line whose sample is collected or whose results are saved, on an unpaid bill and on a fully paid one (refund and new payment as ADR-224). Adding tests was already open to them. Everyone else keeps the lock and its message.
+- **Lab side.** When such an edit changes or removes a started line, Billing tells Laboratory (`CreateLabOrderFromInvoiceRequest.RemoveStartedTests`). The started test comes off the order with its results (soft-deleted, like any removed test, so it stays on record), and a changed line gets its new test added. `LabOrder.RemoveItem` takes `evenIfStarted` for this. The edit's Activity Log entry says a test whose sample was collected was taken off the lab's list.
+- **Still refused.** Moving the bill to another patient while any test on it is started, for an Admin too (the sample belongs to this patient).
+- **Edit status** gives `StartedLabLinesEditable` (true for the same people). The dialog then shows the test picker and the remove icon on those lines, with "Sample collected", or "Sample collected — taken off the lab's list, with any results, when saved" once changed or removed.
+
+**Consequences**
+- API and web; no database change, no Migrate.
+- A removed test's results are gone from the lab's list and the report. If the report was already printed, the lab prints it again. An order left with no tests is deleted, as before.
+- Unit tests: Admin removes a started line (unpaid and paid, with refund), consultant-only edit leaves started tests alone, Admin still can't move such a bill, edit status flag, and Laboratory removing/replacing a started test only when asked. `tsc --noEmit` and eslint on the dialog are clean. Not checked in the running app.
+
 ### ADR-261: Back buttons for four pages reached with no way back
 **Date:** 2026-12-16
 **Status:** Accepted (extends ADR-260)

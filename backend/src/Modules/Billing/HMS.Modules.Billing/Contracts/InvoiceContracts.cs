@@ -207,6 +207,12 @@ public record InvoiceEditStatusResponse
     /// can't be changed or removed, and while there are any the bill can't move to another
     /// patient. Their consultant can still change.</summary>
     public IReadOnlyList<Guid> LabStartedLineIds { get; init; } = [];
+
+    /// <summary>ADR-262: the caller edits any day's bill (a Super Admin, or a role with "Edit any
+    /// day's bills", as an Admin's), so the lines in <see cref="LabStartedLineIds"/> can still be
+    /// changed and removed: their tests come off the lab's list too, results and all. The bill
+    /// still can't move to another patient while any are there.</summary>
+    public bool StartedLabLinesEditable { get; init; }
 }
 
 public record RecordPaymentRequest

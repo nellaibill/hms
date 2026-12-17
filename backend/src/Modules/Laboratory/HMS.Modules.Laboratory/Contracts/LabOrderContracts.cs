@@ -35,6 +35,11 @@ public record CreateLabOrderFromInvoiceRequest
     public string? Source { get; init; }
 
     public IReadOnlyList<CreateLabOrderLineRequest> Lines { get; init; } = [];
+
+    /// <summary>ADR-262: for SyncFromInvoiceAsync. An Admin or Super Admin changed or removed a
+    /// bill line whose test the lab had already started on (Billing allows only them): its test
+    /// comes off the order too, results and all, instead of staying on with no bill line.</summary>
+    public bool RemoveStartedTests { get; init; }
 }
 
 /// <summary>One line IPD's IPDLabOrderService supplies per test/package a ward doctor placed

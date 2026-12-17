@@ -130,6 +130,10 @@ export interface InvoiceEditStatusResponse {
   /** Lines whose sample the lab has collected: they can't be changed or removed, and the bill
    * can't move to another patient. Their consultant can still change. */
   labStartedLineIds: string[];
+  /** ADR-262: the caller edits any day's bill (an Admin or a Super Admin), so the lines in
+   * `labStartedLineIds` can still be changed and removed — their tests come off the lab's list,
+   * results and all. The bill still can't move to another patient. Missing from an older API: false. */
+  startedLabLinesEditable?: boolean;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceLineItemResponse. */
