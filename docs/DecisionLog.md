@@ -48,12 +48,13 @@ The Price List edits lab tests, packages, radiology and procedures on their own 
 - **Injections and files:** Back, Cancel and Save go to the Price List's Injections & files tab, for a new item too. This goes by the master itself, not by where the user came from: only the Price List opens it, so a typed address or a new tab also returns there.
 - **A doctor opened from the Consultations tab** (the name, or the link in the charges box) returns to that tab. Doctors are opened from Masters too, so the link passes the Price List as router state (ADR-260's way). Opened from Masters, nothing changes.
 - After Save the user lands on the Price List, not the record's page, as procedures already do (ADR-169). A save that is refused stays on the form.
+- **"Add injection or file" starts with Service Type on Injection**, not Laboratory. An item saved as Laboratory from that form appears on no Price List tab, so after Save it would look lost. For a file, staff pick File. Existing items keep their own type.
 
 **Consequences**
 - Web only; no API or database change, no Migrate.
 - The tab is restored, but not the Price List's search, section or quick filter: they are not in its address.
 - Still unchanged: a doctor opened from the top bar's search goes back to the Consultants list.
-- Checked on a temporary page with the real Price List, Masters list and form and made-up data (removed after): 18 click-through paths, including Back, Cancel and Save for an injection, a file, a new item and a doctor, a refused save, and the unchanged Masters and HR paths. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+- Checked on a temporary page with the real Price List, Masters list and form and made-up data (removed after): 18 click-through paths, including Back, Cancel and Save for an injection, a file, a new item and a doctor, a refused save, and the unchanged Masters and HR paths. Also that a new item starts on Injection and shows in the list after Save, and that existing items open with their own type. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
 
 ### ADR-264: A bill's "Billed by" is whoever made it, not whoever prints it
 **Date:** 2026-12-19
