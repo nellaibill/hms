@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { formatRupees } from '@/features/diagnostics/tariff';
 import { useUpdateMasterMutation, type MasterRecord } from '@/features/masters';
+import { CONSULTATIONS_TAB_BACK } from '../priceListBackLink';
 import type { ConsultationTypeColumn } from '../priceListRows';
 
 interface ConsultantChargesDialogProps {
@@ -95,7 +96,7 @@ export function ConsultantChargesDialog({ consultant, columns, onClose }: Consul
         {!canSave && (
           <p role="alert" className="rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
             This doctor has no available days or visiting hours yet, which a save needs.{' '}
-            <Link to={`/admin/masters/consultant/${consultant.id}/edit`} className="font-semibold underline">
+            <Link to={`/admin/masters/consultant/${consultant.id}/edit`} state={CONSULTATIONS_TAB_BACK} className="font-semibold underline">
               Set them on the consultant&apos;s page
             </Link>{' '}
             first.

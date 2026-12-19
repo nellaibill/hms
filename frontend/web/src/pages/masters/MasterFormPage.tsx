@@ -22,6 +22,7 @@ import {
   useUpdateMasterMutation,
   useUploadMasterPhotoMutation,
 } from '@/features/masters';
+import { usePriceListBackLink } from '@/features/priceList/priceListBackLink';
 
 interface MasterFormPageProps {
   mode: 'create' | 'edit' | 'view';
@@ -42,7 +43,11 @@ function MasterFormPageContent({ mode }: MasterFormPageProps) {
   const isNew = mode === 'create';
   // ADR-260: the page the list was opened from (HR, Pharmacy Setup), carried on every link and
   // navigation back to this master's pages so the list's Back still returns there.
-  const origin = useMasterOrigin();
+  const masterOrigin = useMasterOrigin();
+  // ADR-265: an injection, file or doctor opened from the Price List goes straight back there,
+  // not to its Masters pages.
+  const priceList = usePriceListBackLink(entityKey);
+  const origin = priceList ?? masterOrigin;
 
   const { data: record, isPending, isError } = useMasterQuery(entityKey ?? '', isNew ? undefined : id);
   const createMutation = useCreateMasterMutation(entityKey ?? '');
@@ -90,8 +95,8 @@ function MasterFormPageContent({ mode }: MasterFormPageProps) {
         <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {config.label} not found.
         </p>
-        <Link to={listPath} state={origin} className="mt-3 inline-block text-sm text-primary hover:underline">
-          Back to {config.labelPlural}
+        <Link to={priceList?.backTo ?? listPath} state={origin} className="mt-3 inline-block text-sm text-primary hover:underline">
+          {priceList?.backLabel ?? `Back to ${config.labelPlural}`}
         </Link>
       </div>
     );
@@ -132,13 +137,13 @@ function MasterFormPageContent({ mode }: MasterFormPageProps) {
           if (photoFile) {
             uploadPhotoMutation.mutate({ id: created.id, file: photoFile });
           }
-          saveLoginThen(created.id, String(values.name ?? ''), () => navigate(`${listPath}/${created.id}`, { state: origin }));
+          saveLoginThen(created.id, String(values.name ?? ''), () => navigate(priceList?.backTo ?? `${listPath}/${created.id}`, { state: origin }));
         },
       });
     } else {
       updateMutation.mutate(
         { id: id as string, values },
-        { onSuccess: () => saveLoginThen(id as string, String(values.name ?? ''), () => navigate(`${listPath}/${id}`, { state: origin })) },
+        { onSuccess: () => saveLoginThen(id as string, String(values.name ?? ''), () => navigate(priceList?.backTo ?? `${listPath}/${id}`, { state: origin })) },
       );
     }
   }
@@ -150,7 +155,7 @@ function MasterFormPageContent({ mode }: MasterFormPageProps) {
     : mode === 'view'
       ? `${config.label} details.`
       : `Update this ${config.label.toLowerCase()}'s details.`;
-  const backTo = isNew || mode === 'view' ? listPath : `${listPath}/${id}`;
+  const backTo = priceList?.backTo ?? (isNew || mode === 'view' ? listPath : `${listPath}/${id}`);
   const Icon = config.icon;
 
   return (
@@ -160,7 +165,7 @@ function MasterFormPageContent({ mode }: MasterFormPageProps) {
         title={heading}
         subtitle={subtitle}
         backTo={backTo}
-        backLabel={`Back to ${config.labelPlural.toLowerCase()}`}
+        backLabel={priceList?.backLabel ?? `Back to ${config.labelPlural.toLowerCase()}`}
         backState={origin}
         rightActions={
           mode === 'view' && (
