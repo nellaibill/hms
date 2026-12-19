@@ -337,6 +337,11 @@ public record InvoiceResponse
     /// (ADR-134; IP for an IPD final bill). On the paged list (<c>GET invoices</c>) a bill saved
     /// without one falls back to its visit's current type. Null when neither is known.</summary>
     public PatientsContracts.VisitType? EncounterType { get; init; }
+
+    /// <summary>Name of the staff member who made the bill — its print's "Billed by" (ADR-264),
+    /// whoever prints, edits or is paid later. Set on every response for a single bill; null on
+    /// lists, and when the bill has no recorded maker.</summary>
+    public string? BilledByName { get; init; }
 }
 
 /// <summary>Standard pagination/sort/search shape (docs/ApiStandards.md §6), plus the

@@ -37,6 +37,80 @@ _To be documented._
 
 ## Decisions
 
+### ADR-266: Injection Billing lists injections in the Price List's order
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-154)
+
+**Context**
+ADR-154 gave every Price List item a List order but left the billing pickers alone, so Injection Billing listed injections A to Z: Blood Transfusion first, and IM / SC / ID third. The user asked for the Service dropdown to follow List order.
+
+**Decision**
+- Injection Billing's Service dropdown lists injections by List order, lower first. Those with no order come after the placed ones, by name. "Others - Specify" stays last. Searching keeps the same order.
+- **Injections only.** Procedures and files share the same code (`useDiagnosticTestServices`) and stay A to Z: the 52 procedures are easier to find by name.
+- The List order help text on the Masters form says Injection Billing uses it too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. The API already sent the order.
+- One number now places an injection in both the Price List and the billing dropdown. Where no orders are set, the dropdown stays A to Z.
+- The dropdown has no section headings. If injections are ever split over several Categories, the Price List groups them by Category and the dropdown doesn't, so the two could differ.
+- Checked on a temporary page with the real billing cards and made-up data (removed after): placed, unplaced and inactive injections, search, picking one, and procedures and files still A to Z. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+
+### ADR-265: An item opened from the Price List goes back to the Price List
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-260; completes ADR-169)
+
+**Context**
+The Price List edits lab tests, packages, radiology and procedures on their own screens, which return to it. Injections, files and doctors are edited on the shared Masters form. Back, Cancel or Save there went to the record's Masters page, then to its Masters list. For an injection or file that list (`/admin/masters/diagnosticTest`) is hidden from the Masters page, so the user was left somewhere they never came from. ADR-260 had left these links unchanged.
+
+**Decision**
+- **Injections and files:** Back, Cancel and Save go to the Price List's Injections & files tab, for a new item too. This goes by the master itself, not by where the user came from: only the Price List opens it, so a typed address or a new tab also returns there.
+- **A doctor opened from the Consultations tab** (the name, or the link in the charges box) returns to that tab. Doctors are opened from Masters too, so the link passes the Price List as router state (ADR-260's way). Opened from Masters, nothing changes.
+- After Save the user lands on the Price List, not the record's page, as procedures already do (ADR-169). A save that is refused stays on the form.
+- **"Add injection or file" starts with Service Type on Injection**, not Laboratory. An item saved as Laboratory from that form appears on no Price List tab, so after Save it would look lost. For a file, staff pick File. Existing items keep their own type.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The tab is restored, but not the Price List's search, section or quick filter: they are not in its address.
+- Still unchanged: a doctor opened from the top bar's search goes back to the Consultants list.
+- Checked on a temporary page with the real Price List, Masters list and form and made-up data (removed after): 18 click-through paths, including Back, Cancel and Save for an injection, a file, a new item and a doctor, a refused save, and the unchanged Masters and HR paths. Also that a new item starts on Injection and shows in the list after Save, and that existing items open with their own type. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+
+### ADR-264: A bill's "Billed by" is whoever made it, not whoever prints it
+**Date:** 2026-12-19
+**Status:** Accepted
+
+**Context**
+The printed bill's "Billed by" was the name of the logged-in user. The same bill (INV-2026-1396, made by the receptionist) printed with the receptionist's name from their login and with the hospital's admin login name from that one. Each bill has always recorded who made it (`created_by`), but the API didn't send it.
+
+**Decision**
+- "Billed by" is the staff member who made the bill, whoever prints it, edits it later or takes its payment.
+- Every API response for a single bill (read, create, edit, pay, cancel) carries `BilledByName`. Lists leave it out; nothing on them shows it.
+- The name is looked up from the user record when the bill is read, not saved on the bill. So it is right for every bill already made, and a renamed login shows its new name on old bills too.
+- Deactivated and deleted users are still named: the bill stays theirs.
+- Identity offers the lookup as `IUserNameLookup` in its Contracts, the only part of Identity other modules may use. It gives out names only. If the lookup fails, the bill is still saved and shown, without the name.
+- A bill with no recorded maker prints "Billed by Front Desk", as before. It never falls back to the logged-in user.
+- Unchanged: the patient registration print's "Printed by", which does mean whoever is printing.
+
+**Consequences**
+- API and web; no database change, no Migrate. The API and web must be updated together: the new web with the old API prints "Front Desk".
+- Unit tests: the name on read, create, pay and edit by someone else, no recorded maker, a failed lookup, and names of deactivated and deleted users. Also checked by running the bill read against a local copy of the hospital's data: all 1,398 bills gave their maker's name.
+
+### ADR-263: The top bar's calculator has a % key
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-251)
+
+**Context**
+The calculator under the top bar's Tools menu had only + - × ÷, so a percentage (a discount, for example) had to be worked out by hand.
+
+**Decision**
+- **A % key** sits between C and =, and `%` on the keyboard does the same. The = key is two columns wide instead of three to make room; the calculator's size is unchanged.
+- **It works as on a phone or Windows calculator.** After + or -, % turns the second number into that percentage of the first: 200 + 10 % shows 20, and = gives 220. After × or ÷, it divides the number by 100: 200 × 10 % = gives 20. With no sum under way, 50 % gives 0.5.
+- After %, typing a digit starts the second number again, and Backspace does nothing. Pressing % before the second number is typed does nothing.
+- A result worked out with % is rounded to 15 significant digits, so 100 × 7 % reads 7 and not 7.000000000000001. Sums without % are worked out as before.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The web app has no unit-test runner. Checked in the running calculator on a temporary page (since removed), with 19 sums each by keyboard events and by clicks, and the layout at desktop and phone width. `tsc --noEmit` and eslint are clean.
+
 ### ADR-262: An Admin or Super Admin can change and remove a lab test after its sample is collected
 **Date:** 2026-12-17
 **Status:** Accepted (extends ADR-224, ADR-228, ADR-250)

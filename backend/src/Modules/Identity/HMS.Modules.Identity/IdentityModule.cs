@@ -54,6 +54,7 @@ public static class IdentityModule
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserFileStorage, UserFileStorage>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IUserNameLookup, UserNameLookup>();
 
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IRoleService, RoleService>();

@@ -88,6 +88,7 @@ function fromDto(dto: InvoiceResponseDto): Billing {
     opNumber: dto.opNumber ?? undefined,
     tokens: dto.tokens ?? undefined,
     encounterType: dto.encounterType ?? undefined,
+    billedByName: dto.billedByName ?? undefined,
   };
 }
 

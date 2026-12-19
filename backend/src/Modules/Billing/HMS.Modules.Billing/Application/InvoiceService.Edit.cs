@@ -302,7 +302,7 @@ internal partial class InvoiceService
         // Nothing to save: the bill already reads as asked.
         if (changes.Count == 0)
         {
-            return Result<InvoiceResponse>.Success(before);
+            return Result<InvoiceResponse>.Success(before with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
         }
 
         if (startedLabLinesTouched.Count > 0)
@@ -350,7 +350,7 @@ internal partial class InvoiceService
             await SyncLabOrderAsync(invoice, actorId, removeStartedTests: startedLabLinesTouched.Count > 0, cancellationToken);
         }
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     /// <summary>

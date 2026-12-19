@@ -27,7 +27,8 @@ export const diagnosticTestConfig: MasterEntityConfig = {
     // in-house and again for an outsourced/reference-lab variant) — the backend's real
     // uniqueness scope is (name, serviceType, isOutsourced), not name alone.
     { key: 'name', label: 'Test Name', type: 'text', required: true, skipUniquenessCheck: true },
-    { key: 'serviceType', label: 'Service Type', type: 'select', options: DIAGNOSTIC_TEST_SERVICE_TYPE_OPTIONS, required: true, defaultValue: 'Laboratory' },
+    // Starts on Injection (ADR-265): only the Price List's "Add injection or file" opens the new form.
+    { key: 'serviceType', label: 'Service Type', type: 'select', options: DIAGNOSTIC_TEST_SERVICE_TYPE_OPTIONS, required: true, defaultValue: 'Injection' },
     { key: 'category', label: 'Category', type: 'text', placeholder: 'e.g. Haematology, Cardiology, Package', helpText: 'Informational grouping only (Haematology, Biochemistry, Package, etc.).' },
     { key: 'price', label: 'Price (₹)', type: 'decimal', required: true, min: 0, step: 1 },
     {
@@ -68,7 +69,7 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       max: 99999,
       step: 1,
       placeholder: 'e.g. 10',
-      helpText: 'Where it sits in the Price List, as in the tariff sheet — lower comes first. Leave blank to list it at the end of its section.',
+      helpText: 'Where it sits in the Price List, as in the tariff sheet — lower comes first. Leave blank to list it at the end of its section. Injection Billing lists injections in this order too.',
     },
   ],
   extraColumns: [

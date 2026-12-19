@@ -5,6 +5,7 @@ using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
@@ -32,6 +33,7 @@ public class InvoiceServiceEditTests
     private readonly IDiagnosticServiceService _diagnosticServices = Substitute.For<IDiagnosticServiceService>();
     private readonly IInvoiceDiscountRequestRepository _discountRequests = Substitute.For<IInvoiceDiscountRequestRepository>();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
+    private readonly IUserNameLookup _userNames = Substitute.For<IUserNameLookup>();
     private readonly List<Payment> _recordedPayments = [];
     private readonly List<InvoiceDiscountRequest> _recordedDiscounts = [];
     private readonly FakeClock _clock = new();
@@ -60,6 +62,7 @@ public class InvoiceServiceEditTests
             Substitute.For<IConsultationTypeService>(),
             _activityLog,
             _billingSettings,
+            _userNames,
             Substitute.For<ILogger<InvoiceService>>(),
             _clock);
 
@@ -1196,5 +1199,26 @@ public class InvoiceServiceEditTests
         var result = await _sut.UpdateAsync(invoice.Id, WithDiscountOnFirstLine(invoice, 300m), SuperAdmin, CancellationToken.None);
 
         result.ErrorCode.Should().Be(BillingErrorCodes.DiscountNotEligible);
+    }
+
+    // ADR-264: editing a bill doesn't make the editor its "Billed by", whether or not anything changed.
+    [Theory]
+    [InlineData(700)]
+    [InlineData(500)]
+    public async Task UpdateAsync_BySomeoneElse_StillNamesWhoMadeTheBill(int price)
+    {
+        var makerId = Guid.NewGuid();
+        _userNames.GetNamesAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(makerId)), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, string> { [makerId] = "Ponmalar Sudalai" });
+        var invoice = Invoice.Create("INV-2026-58", _patientId, _visitId, "Kavin Murugesan", "41012", [Consultation()], makerId, VisitType.OP);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        var request = AsSaved(invoice);
+        request = request with { Items = [request.Items[0] with { UnitPrice = price }] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.NetAmount.Should().Be(price);
+        result.Value.BilledByName.Should().Be("Ponmalar Sudalai");
     }
 }
