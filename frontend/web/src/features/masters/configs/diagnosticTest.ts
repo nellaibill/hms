@@ -69,7 +69,7 @@ export const diagnosticTestConfig: MasterEntityConfig = {
       max: 99999,
       step: 1,
       placeholder: 'e.g. 10',
-      helpText: 'Where it sits in the Price List, as in the tariff sheet — lower comes first. Leave blank to list it at the end of its section.',
+      helpText: 'Where it sits in the Price List, as in the tariff sheet — lower comes first. Leave blank to list it at the end of its section. Injection Billing lists injections in this order too.',
     },
   ],
   extraColumns: [

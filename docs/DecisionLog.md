@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-266: Injection Billing lists injections in the Price List's order
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-154)
+
+**Context**
+ADR-154 gave every Price List item a List order but left the billing pickers alone, so Injection Billing listed injections A to Z: Blood Transfusion first, and IM / SC / ID third. The user asked for the Service dropdown to follow List order.
+
+**Decision**
+- Injection Billing's Service dropdown lists injections by List order, lower first. Those with no order come after the placed ones, by name. "Others - Specify" stays last. Searching keeps the same order.
+- **Injections only.** Procedures and files share the same code (`useDiagnosticTestServices`) and stay A to Z: the 52 procedures are easier to find by name.
+- The List order help text on the Masters form says Injection Billing uses it too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. The API already sent the order.
+- One number now places an injection in both the Price List and the billing dropdown. Where no orders are set, the dropdown stays A to Z.
+- The dropdown has no section headings. If injections are ever split over several Categories, the Price List groups them by Category and the dropdown doesn't, so the two could differ.
+- Checked on a temporary page with the real billing cards and made-up data (removed after): placed, unplaced and inactive injections, search, picking one, and procedures and files still A to Z. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+
 ### ADR-265: An item opened from the Price List goes back to the Price List
 **Date:** 2026-12-19
 **Status:** Accepted (extends ADR-260; completes ADR-169)
