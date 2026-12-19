@@ -35,6 +35,9 @@
          InvoiceService.GetProcedureLineItemsAsync's own comment. -->
     <ProjectReference Include="..\..\Masters\HMS.Modules.Masters\HMS.Modules.Masters.csproj" />
     <ProjectReference Include="..\..\ActivityLog\HMS.Modules.ActivityLog\HMS.Modules.ActivityLog.csproj" />
+    <!-- Name of the staff member who made a bill, for its print (IUserNameLookup, ADR-264) —
+         Identity's Contracts only. -->
+    <ProjectReference Include="..\..\Identity\HMS.Modules.Identity\HMS.Modules.Identity.csproj" />
   </ItemGroup>
 
 </Project>

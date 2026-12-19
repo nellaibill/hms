@@ -4,6 +4,7 @@ using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Application.Mapping;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
@@ -127,6 +128,7 @@ internal partial class InvoiceService : IInvoiceService
     private readonly IConsultationTypeService _consultationTypeService;
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
+    private readonly IUserNameLookup _userNames;
     private readonly ILogger<InvoiceService> _logger;
     private readonly TimeProvider _clock;
     private readonly IIpAdvanceReceipts? _ipAdvances;
@@ -151,6 +153,7 @@ internal partial class InvoiceService : IInvoiceService
         IConsultationTypeService consultationTypeService,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
+        IUserNameLookup userNames,
         ILogger<InvoiceService> logger,
         TimeProvider? clock = null,
         IIpAdvanceReceipts? ipAdvances = null)
@@ -171,6 +174,7 @@ internal partial class InvoiceService : IInvoiceService
         _consultationTypeService = consultationTypeService;
         _activityLog = activityLog;
         _billingSettings = billingSettings;
+        _userNames = userNames;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
         _ipAdvances = ipAdvances;
@@ -998,7 +1002,7 @@ internal partial class InvoiceService : IInvoiceService
             }
         }
 
-        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber, Tokens = tokens });
+        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     /// <summary>ADR-216: only a Laboratory line goes on the bill's lab order. A Radiology line
@@ -1040,7 +1044,30 @@ internal partial class InvoiceService : IInvoiceService
         }
 
         var withTokens = await WithOpdTokensAsync([invoice.ToResponse()], cancellationToken);
-        return Result<InvoiceResponse>.Success(withTokens[0]);
+        return Result<InvoiceResponse>.Success(withTokens[0] with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
+    }
+
+    /// <summary>
+    /// ADR-264: the name of whoever made the bill. Best-effort: a failed lookup leaves the name
+    /// out rather than failing a bill already saved, or its read.
+    /// </summary>
+    private async Task<string?> BilledByNameAsync(Invoice invoice, CancellationToken cancellationToken)
+    {
+        if (invoice.CreatedBy is not { } makerId)
+        {
+            return null;
+        }
+
+        try
+        {
+            var names = await _userNames.GetNamesAsync([makerId], cancellationToken);
+            return names.TryGetValue(makerId, out var name) && name.Length > 0 ? name : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Identity: reading the name of who made invoice '{InvoiceId}' failed — the bill is shown without it.", invoice.Id);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1241,7 +1268,7 @@ internal partial class InvoiceService : IInvoiceService
 
         var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     private const string DiscountPendingMessage = "This bill has a discount waiting for approval — collect payment once every part of it is approved or rejected.";
@@ -1302,7 +1329,7 @@ internal partial class InvoiceService : IInvoiceService
 
         var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     public async Task<Result<InvoiceResponse>> VoidAsync(Guid id, VoidInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken)
@@ -1343,7 +1370,7 @@ internal partial class InvoiceService : IInvoiceService
         var after = invoice.ToResponse();
         await LogAsync(ActivityLogActions.Void, invoice, $"Voided invoice {invoice.InvoiceNumber}", before, after, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after);
+        return Result<InvoiceResponse>.Success(after with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     public async Task<PagedResult<ProcedureListItem>> GetProcedureLineItemsAsync(ProcedureListQuery query, CancellationToken cancellationToken)

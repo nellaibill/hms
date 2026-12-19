@@ -210,6 +210,9 @@ export interface InvoiceResponse {
   /** The visit's encounter type, so the OP Report can keep only OP visits' bills (ADR-121).
    * Saved on the bill when it is made (ADR-134; IP for an IPD final bill); null when unknown. */
   encounterType?: VisitType | null;
+  /** Name of the staff member who made the bill (ADR-264). Set on every response for a single
+   * bill; null on lists, and when the bill has no recorded maker. */
+  billedByName?: string | null;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.CollectionPaymentResponse — one payment as money

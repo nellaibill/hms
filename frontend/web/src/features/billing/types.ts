@@ -186,4 +186,7 @@ export interface Billing {
   /** The visit's encounter type (OP/IP/Emergency/DayCare/Observation) — set on invoices read
    * from the paged list only (ADR-121), which is what every Finance report loads. */
   encounterType?: string;
+  /** Name of the staff member who made the bill, printed as "Billed by" (ADR-264) — set when one
+   * bill is read or saved, not on lists. */
+  billedByName?: string;
 }

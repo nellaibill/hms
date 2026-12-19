@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-264: A bill's "Billed by" is whoever made it, not whoever prints it
+**Date:** 2026-12-19
+**Status:** Accepted
+
+**Context**
+The printed bill's "Billed by" was the name of the logged-in user. The same bill (INV-2026-1396, made by the receptionist) printed with the receptionist's name from their login and with the hospital's admin login name from that one. Each bill has always recorded who made it (`created_by`), but the API didn't send it.
+
+**Decision**
+- "Billed by" is the staff member who made the bill, whoever prints it, edits it later or takes its payment.
+- Every API response for a single bill (read, create, edit, pay, cancel) carries `BilledByName`. Lists leave it out; nothing on them shows it.
+- The name is looked up from the user record when the bill is read, not saved on the bill. So it is right for every bill already made, and a renamed login shows its new name on old bills too.
+- Deactivated and deleted users are still named: the bill stays theirs.
+- Identity offers the lookup as `IUserNameLookup` in its Contracts, the only part of Identity other modules may use. It gives out names only. If the lookup fails, the bill is still saved and shown, without the name.
+- A bill with no recorded maker prints "Billed by Front Desk", as before. It never falls back to the logged-in user.
+- Unchanged: the patient registration print's "Printed by", which does mean whoever is printing.
+
+**Consequences**
+- API and web; no database change, no Migrate. The API and web must be updated together: the new web with the old API prints "Front Desk".
+- Unit tests: the name on read, create, pay and edit by someone else, no recorded maker, a failed lookup, and names of deactivated and deleted users. Also checked by running the bill read against a local copy of the hospital's data: all 1,398 bills gave their maker's name.
+
 ### ADR-263: The top bar's calculator has a % key
 **Date:** 2026-12-19
 **Status:** Accepted (extends ADR-251)

@@ -5,6 +5,7 @@ using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
@@ -37,6 +38,7 @@ public class InvoiceServiceTests
     private readonly IConsultationTypeService _consultationTypeService = Substitute.For<IConsultationTypeService>();
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
+    private readonly IUserNameLookup _userNames = Substitute.For<IUserNameLookup>();
     private readonly ILogger<InvoiceService> _logger = Substitute.For<ILogger<InvoiceService>>();
     private readonly IIpAdvanceReceipts _ipAdvances = Substitute.For<IIpAdvanceReceipts>();
     private readonly InvoiceService _sut;
@@ -62,6 +64,7 @@ public class InvoiceServiceTests
             _consultationTypeService,
             _activityLog,
             _billingSettings,
+            _userNames,
             _logger,
             ipAdvances: _ipAdvances);
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
@@ -2563,5 +2566,88 @@ public class InvoiceServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Items.Single().UnitCost.Should().BeNull();
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    private void GivenStaffName(Guid userId, string name) =>
+        _userNames.GetNamesAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(userId)), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, string> { [userId] = name });
+
+    private Invoice GivenSavedBill(Guid? createdBy)
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-1396",
+            _patientId,
+            _visitId,
+            "Selvi Arumugam",
+            "41027",
+            [new InvoiceLineItemSpec(BillingType.Injection, null, null, null, null, 1, 150m, 0m, false, null)],
+            createdBy);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        return invoice;
+    }
+
+    // ADR-264: the print named whoever was logged in, so a reprint by the Admin showed the Admin.
+    [Fact]
+    public async Task GetByIdAsync_NamesWhoMadeTheBill()
+    {
+        var makerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+        var invoice = GivenSavedBill(makerId);
+
+        var result = await _sut.GetByIdAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task CreateAsync_NamesTheStaffMemberBilling()
+    {
+        var makerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+
+        var result = await _sut.CreateAsync(ValidRequest(), makerId, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task PayAsync_BySomeoneElse_StillNamesWhoMadeTheBill()
+    {
+        var makerId = Guid.NewGuid();
+        var payerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+        GivenStaffName(payerId, "Esakki Muthu");
+        var invoice = GivenSavedBill(makerId);
+
+        var result = await _sut.PayAsync(
+            invoice.Id,
+            new PayInvoiceRequest { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 150m }] },
+            payerId,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ForABillWithNoRecordedMaker_GivesNoName()
+    {
+        var invoice = GivenSavedBill(createdBy: null);
+
+        var result = await _sut.GetByIdAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().BeNull();
+        await _userNames.DidNotReceiveWithAnyArgs().GetNamesAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheNameLookupFails_StillSavesTheBill()
+    {
+        _userNames.GetNamesAsync(default!, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("Identity is down"));
+
+        var result = await _sut.CreateAsync(ValidRequest(), Guid.NewGuid(), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.BilledByName.Should().BeNull();
     }
 }

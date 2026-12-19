@@ -4,6 +4,7 @@ using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Masters.Application;
 using HMS.Modules.Masters.Contracts;
@@ -55,6 +56,7 @@ public class InvoiceServiceRadiologyListTests
             Substitute.For<IConsultationTypeService>(),
             Substitute.For<IActivityLogService>(),
             Substitute.For<IBillingSettingsService>(),
+            Substitute.For<IUserNameLookup>(),
             Substitute.For<ILogger<InvoiceService>>(),
             _clock);
 

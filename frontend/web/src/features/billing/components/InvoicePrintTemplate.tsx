@@ -2,7 +2,6 @@ import { Fragment } from 'react';
 import { branding } from '@/config/branding';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
-import { useAuth } from '@/features/auth/AuthContext';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache } from '@/features/diagnostics';
 import { useMasterOptionsQuery } from '@/features/masters';
 import { usePatientQuery } from '@/features/patients/hooks/usePatientQuery';
@@ -65,10 +64,11 @@ interface InvoicePrintTemplateProps {
  * The doctor is printed once, not under every line (ADR-249): at the top when the whole bill is
  * one doctor's, else on a section's heading when the section is one doctor's, else above each run
  * of lines with the same doctor.
+ *
+ * "Billed by" is whoever made the bill, not whoever is printing it (ADR-264).
  */
 export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
-  const { user } = useAuth();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
 
   // Same reference-cache priming InvoiceDetailCard does — kept here too so this template
@@ -240,7 +240,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
         </div>
       </div>
 
-      <p className="mt-3 text-[10px] text-gray-700">Billed by {user?.name ?? 'Front Desk'}</p>
+      <p className="mt-3 text-[10px] text-gray-700">Billed by {billing.billedByName ?? 'Front Desk'}</p>
     </div>
   );
 }
