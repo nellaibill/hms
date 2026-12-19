@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-263: The top bar's calculator has a % key
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-251)
+
+**Context**
+The calculator under the top bar's Tools menu had only + - × ÷, so a percentage (a discount, for example) had to be worked out by hand.
+
+**Decision**
+- **A % key** sits between C and =, and `%` on the keyboard does the same. The = key is two columns wide instead of three to make room; the calculator's size is unchanged.
+- **It works as on a phone or Windows calculator.** After + or -, % turns the second number into that percentage of the first: 200 + 10 % shows 20, and = gives 220. After × or ÷, it divides the number by 100: 200 × 10 % = gives 20. With no sum under way, 50 % gives 0.5.
+- After %, typing a digit starts the second number again, and Backspace does nothing. Pressing % before the second number is typed does nothing.
+- A result worked out with % is rounded to 15 significant digits, so 100 × 7 % reads 7 and not 7.000000000000001. Sums without % are worked out as before.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The web app has no unit-test runner. Checked in the running calculator on a temporary page (since removed), with 19 sums each by keyboard events and by clicks, and the layout at desktop and phone width. `tsc --noEmit` and eslint are clean.
+
 ### ADR-262: An Admin or Super Admin can change and remove a lab test after its sample is collected
 **Date:** 2026-12-17
 **Status:** Accepted (extends ADR-224, ADR-228, ADR-250)

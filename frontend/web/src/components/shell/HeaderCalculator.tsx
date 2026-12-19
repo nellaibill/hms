@@ -20,6 +20,11 @@ function compute(a: number, b: number, operator: Operator): number {
   }
 }
 
+/** Drops binary rounding noise, so 100 × 7% reads 7 rather than 7.000000000000001. */
+function tidy(value: number): number {
+  return Number(value.toPrecision(15));
+}
+
 const KEYS: Array<{ label: string; span?: number }> = [
   { label: '7' }, { label: '8' }, { label: '9' }, { label: '÷' },
   { label: '4' }, { label: '5' }, { label: '6' }, { label: '×' },
@@ -27,24 +32,28 @@ const KEYS: Array<{ label: string; span?: number }> = [
   { label: '0', span: 2 }, { label: '.' }, { label: '+' },
 ];
 
-/** A small self-contained 4-function calculator — no backend, just local arithmetic state. */
+/** A small self-contained calculator (+ - × ÷ %) — no backend, just local arithmetic state. */
 function Calculator() {
   const [display, setDisplay] = useState('0');
   const [stored, setStored] = useState<number | null>(null);
   const [pendingOp, setPendingOp] = useState<Operator | null>(null);
   const [awaitingOperand, setAwaitingOperand] = useState(false);
+  // The second number was just turned into a percentage: it counts as entered, but can't be typed onto.
+  const [percentApplied, setPercentApplied] = useState(false);
 
   function clear() {
     setDisplay('0');
     setStored(null);
     setPendingOp(null);
     setAwaitingOperand(false);
+    setPercentApplied(false);
   }
 
   function inputDigit(digit: string) {
-    if (awaitingOperand) {
+    if (awaitingOperand || percentApplied) {
       setDisplay(digit === '.' ? '0.' : digit);
       setAwaitingOperand(false);
+      setPercentApplied(false);
       return;
     }
     if (digit === '.' && display.includes('.')) return;
@@ -54,26 +63,45 @@ function Calculator() {
   function applyOperator(operator: Operator) {
     const value = Number.parseFloat(display);
     if (stored !== null && pendingOp && !awaitingOperand) {
-      setDisplay(String(compute(stored, value, pendingOp)));
-      setStored(compute(stored, value, pendingOp));
+      const result = compute(stored, value, pendingOp);
+      setDisplay(String(percentApplied ? tidy(result) : result));
+      setStored(percentApplied ? tidy(result) : result);
     } else {
       setStored(value);
     }
     setPendingOp(operator);
     setAwaitingOperand(true);
+    setPercentApplied(false);
+  }
+
+  // As on a phone or Windows calculator: after + or - it is that percentage of the first number
+  // (200 + 10% = 220), otherwise the number over 100 (200 × 10% = 20, and 50% alone is 0.5).
+  function percent() {
+    const value = Number.parseFloat(display);
+    if (stored === null || !pendingOp) {
+      setDisplay(String(tidy(value / 100)));
+      setAwaitingOperand(true);
+      return;
+    }
+    if (awaitingOperand) return; // no second number typed yet
+    const ofFirstNumber = pendingOp === '+' || pendingOp === '-';
+    setDisplay(String(tidy(ofFirstNumber ? (stored * value) / 100 : value / 100)));
+    setPercentApplied(true);
   }
 
   function equals() {
     if (stored === null || !pendingOp) return;
     const value = Number.parseFloat(display);
-    setDisplay(String(compute(stored, value, pendingOp)));
+    const result = compute(stored, value, pendingOp);
+    setDisplay(String(percentApplied ? tidy(result) : result));
     setStored(null);
     setPendingOp(null);
     setAwaitingOperand(true);
+    setPercentApplied(false);
   }
 
   function backspace() {
-    if (awaitingOperand) return;
+    if (awaitingOperand || percentApplied) return;
     setDisplay(display.length > 1 ? display.slice(0, -1) : '0');
   }
 
@@ -85,7 +113,7 @@ function Calculator() {
     }
   }
 
-  // While the calculator is open, the keyboard types into it: digits, the decimal point, + - * /,
+  // While the calculator is open, the keyboard types into it: digits, the decimal point, + - * / %,
   // Enter or = for the result, Backspace to delete a digit, and Delete or C to clear. Listening on
   // the window means it works wherever focus sits inside the open menu, e.g. on a key just clicked.
   // Re-attached on every render so the listener always sees the current display state.
@@ -97,6 +125,7 @@ function Calculator() {
       else if (key === '+' || key === '-') applyOperator(key);
       else if (key === '*' || key === 'x' || key === 'X') applyOperator('×');
       else if (key === '/') applyOperator('÷');
+      else if (key === '%') percent();
       else if (key === 'Enter' || key === '=') equals();
       else if (key === 'Backspace') backspace();
       else if (key === 'Delete' || key === 'c' || key === 'C') clear();
@@ -127,7 +156,10 @@ function Calculator() {
         <Button type="button" variant="secondary" className="h-[4.5rem] text-[1.6875rem]" onClick={clear}>
           C
         </Button>
-        <Button type="button" variant="default" className="col-span-3 h-[4.5rem] text-[1.6875rem]" onClick={equals}>
+        <Button type="button" variant="outline" className="h-[4.5rem] text-[1.6875rem]" onClick={percent}>
+          %
+        </Button>
+        <Button type="button" variant="default" className="col-span-2 h-[4.5rem] text-[1.6875rem]" onClick={equals}>
           =
         </Button>
       </div>
