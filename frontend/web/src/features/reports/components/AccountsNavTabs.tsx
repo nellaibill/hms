@@ -1,11 +1,23 @@
+import { RefreshCw } from 'lucide-react';
 import { Link, matchPath, NavLink, useLocation } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { usePendingDiscountCountQuery, usePendingRevertCountQuery } from '@/features/billing';
+import { hospitalDateOf, hospitalToday, serverClockOffsetMs } from '@/lib/hospitalTime';
 import { cn } from '@/lib/utils';
 import { accountsPath, subTabPath, tabLandingPath, visibleAccountsTabs } from '../accountsCategories';
+import { useAccountsRefresh } from '../accountsRefresh';
 import { useAccountsReportVisibility } from '../useAccountsReportVisibility';
 import { useAccountsCategory } from '../useAccountsCategory';
+
+/** "10:42 am" by the server's clock (ADR-147), with the day when it isn't today: a page left
+ * open overnight says so. */
+function formatUpdatedAt(updatedAt: number): string {
+  const at = new Date(updatedAt + serverClockOffsetMs());
+  const time = { hour: 'numeric', minute: '2-digit', hour12: true } as const;
+  return hospitalDateOf(at) === hospitalToday() ? at.toLocaleTimeString('en-IN', time) : at.toLocaleString('en-IN', { day: '2-digit', month: 'short', ...time });
+}
 
 /** The tab bar of one Accounts and Finance category (ADR-134) — OP, IP, Pharmacy or Lab, read
  * from the route the page sits under. Each tab is its own route, so any of them can be linked
@@ -14,7 +26,10 @@ import { useAccountsCategory } from '../useAccountsCategory';
  * (they share its path prefix); `flex-wrap` so a long bar doesn't clip on narrow widths.
  *
  * A tab with a sub-menu (OP Report's and Profit Report's sub-reports, ADR-155/160) stays highlighted on every page of
- * it, and while one of them is open its sub-menu shows as a second row of pill buttons. */
+ * it, and while one of them is open its sub-menu shows as a second row of pill buttons.
+ *
+ * The bar ends with Refresh and the time the figures on screen were loaded (ADR-267), so every
+ * Accounts page has them. */
 export function AccountsNavTabs() {
   const category = useAccountsCategory();
   const { pathname } = useLocation();
@@ -27,6 +42,7 @@ export function AccountsNavTabs() {
   const { data: pendingRevertCount = 0 } = usePendingRevertCountQuery(showsRevert);
   const { data: pendingDiscountCount = 0 } = usePendingDiscountCountQuery(showsDiscount);
   const pendingCounts = { revert: pendingRevertCount, discount: pendingDiscountCount };
+  const { refresh, isRefreshing, updatedAt } = useAccountsRefresh();
   const openTabWithSubTabs = tabs.find((tab) => tab.subTabs && matchPath({ path: accountsPath(category.key, tab.path), end: false }, pathname));
 
   return (
@@ -70,6 +86,13 @@ export function AccountsNavTabs() {
             </NavLink>
           );
         })}
+        <div className="ml-auto flex shrink-0 items-center gap-2 py-1 print:hidden">
+          {updatedAt > 0 && <span className="whitespace-nowrap text-xs text-muted-foreground">Updated {formatUpdatedAt(updatedAt)}</span>}
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void refresh()} disabled={isRefreshing} title="Load the latest bills and figures">
+            <RefreshCw className={isRefreshing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+            Refresh
+          </Button>
+        </div>
       </div>
       {openTabWithSubTabs?.subTabs && (
         <nav aria-label={`${openTabWithSubTabs.label} sub-reports`} className="flex flex-wrap items-center gap-2">

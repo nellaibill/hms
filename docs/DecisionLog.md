@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-267: Accounts and Finance pages get a Refresh button; approval queues check back on their own
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-134, ADR-106, ADR-109)
+
+**Context**
+The Accounts pages had no way to reload their data. React Query reloads a page's data only when the page opens, when the browser tab is hidden and shown again, or when the network comes back, and only once it is over 30 s old. Bills, payments and approval requests made at another counter didn't show until staff switched browser tabs or left the page and came back. The header's Tasks menu checked every 30 s, but the Accounts pages' pending badges and the Revert and Discount Requests lists didn't, so the two could disagree on one screen. On a bill page a pending discount was checked every 15 s, a pending cancellation not at all. A report left open overnight also kept yesterday's dates. The user chose a Refresh button on the Accounts pages rather than one in the top bar (frozen) or on every screen.
+
+**Decision**
+- **Refresh in the Accounts tab bar.** It sits at the right end of the shared tab bar, so all 13 pages that show it get it: Recent Bills, All Invoices, both Requests lists, every report, Pharmacy Bills and Pharmacy Report. Patient Reports keeps its own Refresh; the hub and the bill page have no tab bar.
+- It reloads the page's hospital bills and pharmacy figures (query keys under `billings` and `pharmacy`). Only what is on screen reloads now; other bill queries are marked out of date and load fresh when their page next opens. The current rows stay on screen while it loads. The button spins and is disabled until the reload finishes, so repeated clicks can't stack the large all-bills download the profit reports use.
+- Next to it, "Updated 10:42 am": when the oldest figure on screen was loaded, by the server's clock (ADR-147), with the day added when it isn't today.
+- **Dates move to today on Refresh** when they are still the default (yesterday to today), the same test the saved filters use. Dates picked by hand stay. This covers every report that uses the shared report filters; Pharmacy Report's month picker is unchanged.
+- **Check back on their own every 30 s**, as the Tasks menu does: the pending-approval badges (hub card and tabs) and the Revert and Discount Requests lists.
+- **A bill page with a pending cancellation checks every 15 s**, as a pending discount does. When the request is decided, the bill reloads too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Recent Bills, All Invoices and the reports still don't reload on their own: staff press Refresh, or they reload as before. The reports' dates still aren't part of the request, so changing dates filters the bills already loaded; Refresh is what fetches new ones.
+- More requests while the Accounts pages are open: three small counts or lists every 30 s, paused while the browser tab is hidden.
+- Checked on a temporary page with the real tab bar and made-up queries (removed after): Refresh spins and is disabled while loading, reloads a `billings` query and leaves a `masters` one alone; with the clock set a day back, "Updated" shows the day and Refresh moves default dates to today; on a phone-width screen the button wraps under the tabs. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login: the 30 s and 15 s check-backs, and dates picked by hand staying put.
+
 ### ADR-266: Injection Billing lists injections in the Price List's order
 **Date:** 2026-12-19
 **Status:** Accepted (extends ADR-154)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { defaultReportDateRange } from '@/lib/reportDateRange';
+import { onAccountsRefresh } from './accountsRefresh';
 import { normalizeBillingTypes, REPORT_BILLING_TYPES, type ProfitReportFilterState, type ReportBillingType } from './profitReport';
 import type { ReportDateRange } from './types';
 
@@ -93,6 +94,10 @@ function clearStoredFilters(storageKey: string) {
  * stored copy along with the fields.
  *
  * `onApply` runs each time the applied values change — pages use it to return to page 1.
+ *
+ * Refresh in the Accounts tab bar (ADR-267) brings dates still at the default From/To up to
+ * today's, so a report left open overnight doesn't keep showing yesterday's. Dates picked by hand
+ * stay as they are.
  */
 export function useReportFilters(reportKey: string, onApply?: () => void) {
   const { user } = useAuth();
@@ -101,6 +106,9 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
   const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey) ?? defaultReportFilterValues());
   const [applied, setApplied] = useState(values);
   const pendingApply = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Same test writeStoredFilters uses: a range equal to the default when it was set is the default.
+  const datesAreDefault = useRef(isSameRange(values.range, defaultReportDateRange()));
+  const moveDefaultDatesToToday = useRef<() => void>(() => {});
 
   useEffect(() => () => clearTimeout(pendingApply.current), []);
 
@@ -115,7 +123,18 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
     else apply();
   }
 
+  moveDefaultDatesToToday.current = () => {
+    const today = defaultReportDateRange();
+    if (!datesAreDefault.current || isSameRange(values.range, today)) return;
+    const next = { ...values, range: today };
+    writeStoredFilters(storageKey, next);
+    commit(next, 0);
+  };
+
+  useEffect(() => onAccountsRefresh(() => moveDefaultDatesToToday.current()), []);
+
   function setRange(range: ReportDateRange) {
+    datesAreDefault.current = isSameRange(range, defaultReportDateRange());
     const next = { ...values, range };
     writeStoredFilters(storageKey, next);
     commit(next, TYPING_APPLY_DELAY_MS);
@@ -128,6 +147,7 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
   }
 
   function reset() {
+    datesAreDefault.current = true;
     clearStoredFilters(storageKey);
     commit(defaultReportFilterValues(), 0);
   }
