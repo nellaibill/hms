@@ -37,6 +37,104 @@ _To be documented._
 
 ## Decisions
 
+### ADR-270: Lab report Report Generation Time and Bill No.; the time on the Lab OP Report
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-207, ADR-218, ADR-219, ADR-231; replaces ADR-218's Printed on the lab report)
+
+**Context**
+The printed lab report (Report tab of `/diagnostics/lab/orders/:id`) showed when the order was made and when the copy was printed (Printed, ADR-218), but not when the results were done, and not the bill. The user asked for three things:
+- the time of Save result, printed as "Report Generation Time";
+- the Bill No. under the Patient Name;
+- then for the report's Printed line to become that Report Generation Time, and for the same time to be a column next to Consultant on the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`).
+
+**Decision**
+- **The lab order keeps the time results were last saved**: new column `laboratory.lab_orders.results_saved_at` (`LabOrder.ResultsSavedAt`).
+  - Every Save result (`PUT /lab/orders/{id}/results`: a template form or a single test) sets it to now.
+  - Saving again, to correct a result or add another test's, moves it on.
+  - A save that fails saves nothing and leaves it alone.
+  - The older `ReportGeneratedAt` (Generate Report, hidden in result-entry mode) was not reused: it drives the order's status ("Ready for release"), and this time must not.
+- **On the printed report, Printed becomes "Report Generation Time"**, in the same place under Lab No., Date and Source. It shows that saved time; the time a copy is printed is no longer shown. It is left out until results are saved.
+  - The long label made the two columns too wide for an A4 page (638 px needed, 623 px there). So when room runs short, the right column gives way first: its label takes two lines ("Report Generation / Time") and the patient's name keeps its line.
+  - Dates and numbers never break; a very long name still wraps once the right column can give no more.
+- **Bill No. prints under the Patient Name**, from the order's bill (the same read as the Overview's bill panel, ADR-219). An IPD ward order has no bill of its own, so the line is left out.
+- **Lab OP Report: a "Report Generation Time" column after Consultant**, on each bill's row; a bill with no results saved yet shows "—", and the opened test rows leave it blank.
+  - The time comes from the new `GET /api/v1/billing/invoices/lab-report-times?invoiceIds=a,b,…`. It is gated by `finance-billing.view` like the bill list the report reads, takes at most 200 bills, and Billing asks Laboratory for it (`ILabOrderService.GetResultsSavedAtAsync`), as it already does for the completed-test lock (ADR-250).
+  - It is best-effort: if Laboratory can't be asked, the column shows "—".
+  - The page asks for the bills on the page it shows (50, ADR-269), under the `billings` key, so Refresh (ADR-267) reloads it.
+  - The Lab sub-report's Print and Excel/PDF export, which list tests rather than bills, don't have the column.
+- **Orders saved before this change** are filled by the migration from the order's own audit events: the last time any of its tests still on the order had results saved, verified (result entry verifies on save) or edited. Orders with no results stay empty.
+
+**Consequences**
+- API, database and web together: **Laboratory Migrate on deploy** (`AddLabOrderResultsSavedAt`).
+- Unit tests:
+  - a save records the time, a second save moves it on, a failed save leaves it empty;
+  - Billing returns each bill's time from Laboratory, asks nothing for no bills, and returns none when Laboratory fails;
+  - the endpoint reads the comma list once per bill and refuses a non-id or more than 200.
+  - 606 Billing and Laboratory tests pass. `tsc --noEmit` and eslint are clean.
+- Checked on a temporary page with the real report and OP Report and made-up data (removed after):
+  - At A4 width the report has Report Generation Time in Printed's place, its label on two lines, the name on one.
+  - On the Lab OP Report the column sits after Consultant, with "—" where there's no time. Each page asks once for its own bills (50, then 10), and opened test rows and the total rows line up.
+  - In a 1024 px window the extra column squeezes the Date and Patient cells onto more lines; at 1280 px every row is one line.
+- The migration's fill SQL was not run against a database here.
+
+### ADR-269: OP Report shows 50 lines a page in its own scrolling box
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-171, ADR-231)
+
+**Context**
+OP Report (`/finance/accounts/op/reports/profit/…`, every sub-report) showed 10 lines a page, so a day's report ran to many pages. The user asked for 50 a page, with the report scrolling inside its own box.
+
+**Decision**
+- **50 lines a page** (bills on the Lab sub-report, which lists bills). Paging, totals and the last page's Total and Grand Amount rows work as before.
+- **The table scrolls inside its own box**, about a screen high (the screen less 16rem), with its own vertical scroll bar. The paging and the totals bar sit below it. The column headings stay pinned at the top of the box while it scrolls.
+- The box goes back to its top on a new page, a new date range or a filter change, but not when the same figures reload (Refresh), so the place isn't lost.
+- A head's chip in the totals bar (ADR-171) still goes to the page the head starts on, and now also scrolls the box to that head's heading row.
+- **OP Report only.** The Laboratory and Radiology reports, which share the table, keep 10 a page and no box. Print and export are unchanged: they always held every line.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- On a short screen the box shows few lines (about seven at 768px high with wrapped names); the page itself still scrolls to bring the box into view.
+- Checked on a temporary page with the real OP Report and 120 made-up lines (removed after): 50 lines a page, 3 pages; the box scrolls with the headings pinned; Next and Previous start at the top; the Radiology chip opens page 2 at the Radiology heading; the Consultation and Lab sub-reports scroll the same way. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
+### ADR-268: The profit reports fetch only the bills of their dates
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-267, ADR-147)
+
+**Context**
+OP Report (every sub-report), Day-wise Profit, Income & Expense, Consultant, Laboratory and Radiology all read one download of every bill the hospital has ever made, cached under one key with no dates in it. Changing From/To re-filtered that copy in the browser: the rows followed the dates, but no request was made, so a bill made at another counter after the download stayed missing whatever dates were picked. Opening any of these reports also downloaded the whole hospital's bills, 100 per request, so they would open more slowly as bills piled up. The user asked for the reports to fetch by date.
+
+**Decision**
+- **API:** the bills list (`GET api/v1/billing/invoices`) takes two optional instants, `createdFrom` (inclusive) and `createdTo` (exclusive), and returns only bills made between them. Without them nothing changes, so the bill lists and every other caller are untouched.
+- **Web:** the six reports send their From and To dates as midnight IST at the start of From and midnight IST after To (ADR-147), the same conversion Collection Summary and Cancelled Bills use. The dates are part of the cache key, so each range is its own fetch. A missing or reversed range fetches nothing.
+- The reports still pick bills by the bill's own date in the browser too, unchanged, so the rows are the same as before for the same dates.
+
+**Consequences**
+- API and web together; no database change, no Migrate. A web build that sends the dates to an older API gets every bill back, still filtered in the browser, so it shows the right rows, just as slowly as before.
+- Changing the dates now shows a short loading state while the range is fetched, where before it was instant. Going back to a range seen in the last 30 seconds is instant from the cache.
+- A long range (a year) still fetches every bill in it.
+- Covered by a new repository test (From inclusive, To exclusive, an India-time offset, no range). Web `tsc --noEmit` and eslint are clean. Not checked in the browser with real bills: no login here.
+
+### ADR-267: Accounts and Finance pages get a Refresh button; approval queues check back on their own
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-134, ADR-106, ADR-109)
+
+**Context**
+The Accounts pages had no way to reload their data. React Query reloads a page's data only when the page opens, when the browser tab is hidden and shown again, or when the network comes back, and only once it is over 30 s old. Bills, payments and approval requests made at another counter didn't show until staff switched browser tabs or left the page and came back. The header's Tasks menu checked every 30 s, but the Accounts pages' pending badges and the Revert and Discount Requests lists didn't, so the two could disagree on one screen. On a bill page a pending discount was checked every 15 s, a pending cancellation not at all. A report left open overnight also kept yesterday's dates. The user chose a Refresh button on the Accounts pages rather than one in the top bar (frozen) or on every screen.
+
+**Decision**
+- **Refresh in the Accounts tab bar.** It sits at the right end of the shared tab bar, so all 13 pages that show it get it: Recent Bills, All Invoices, both Requests lists, every report, Pharmacy Bills and Pharmacy Report. Patient Reports keeps its own Refresh; the hub and the bill page have no tab bar.
+- It reloads the page's hospital bills and pharmacy figures (query keys under `billings` and `pharmacy`). Only what is on screen reloads now; other bill queries are marked out of date and load fresh when their page next opens. The current rows stay on screen while it loads. The button spins and is disabled until the reload finishes, so repeated clicks can't stack the large all-bills download the profit reports use.
+- Next to it, "Updated 10:42 am": when the oldest figure on screen was loaded, by the server's clock (ADR-147), with the day added when it isn't today.
+- **Dates move to today on Refresh** when they are still the default (yesterday to today), the same test the saved filters use. Dates picked by hand stay. This covers every report that uses the shared report filters; Pharmacy Report's month picker is unchanged.
+- **Check back on their own every 30 s**, as the Tasks menu does: the pending-approval badges (hub card and tabs) and the Revert and Discount Requests lists.
+- **A bill page with a pending cancellation checks every 15 s**, as a pending discount does. When the request is decided, the bill reloads too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Recent Bills, All Invoices and the reports still don't reload on their own: staff press Refresh, or they reload as before. (ADR-268 then makes the profit reports fetch by date, so a new date range also fetches.)
+- More requests while the Accounts pages are open: three small counts or lists every 30 s, paused while the browser tab is hidden.
+- Checked on a temporary page with the real tab bar and made-up queries (removed after): Refresh spins and is disabled while loading, reloads a `billings` query and leaves a `masters` one alone; with the clock set a day back, "Updated" shows the day and Refresh moves default dates to today; on a phone-width screen the button wraps under the tabs. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login: the 30 s and 15 s check-backs, and dates picked by hand staying put.
+
 ### ADR-266: Injection Billing lists injections in the Price List's order
 **Date:** 2026-12-19
 **Status:** Accepted (extends ADR-154)

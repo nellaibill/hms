@@ -29,6 +29,7 @@ internal class LabOrderConfiguration : IEntityTypeConfiguration<LabOrder>
         builder.Property(o => o.ReportGeneratedBy).HasColumnName("report_generated_by");
         builder.Property(o => o.ReportReleasedAt).HasColumnName("report_released_at");
         builder.Property(o => o.ReportReleasedBy).HasColumnName("report_released_by");
+        builder.Property(o => o.ResultsSavedAt).HasColumnName("results_saved_at");
 
         // OverallStatus is derived from Items + the report timestamps above (see
         // Domain/LabOrder.cs) — not a column.

@@ -14,6 +14,7 @@ import type {
   InvoiceDiscountRequestResponse,
   InvoiceDiscountStatusResponse,
   InvoiceEditStatusResponse,
+  InvoiceLabReportTimeResponse,
   InvoiceListQuery,
   InvoiceResponse,
   InvoiceRevertRequestListQuery,
@@ -81,6 +82,8 @@ export class BillingApi {
         search: query.search,
         paymentStatus: query.paymentStatus,
         category: query.category,
+        createdFrom: query.createdFrom,
+        createdTo: query.createdTo,
       },
     });
 
@@ -102,6 +105,15 @@ export class BillingApi {
   /** The latest `count` bills, only `category`'s when given (ADR-134). */
   async getRecentBills(count = 10, category?: AccountCategory): Promise<RecentPatientBill[]> {
     const response = await this.client.get<RecentPatientBill[]>(API_ROUTES.billing.invoices.recent, { query: { count, category } });
+    return response.data;
+  }
+
+  /** ADR-270: each listed bill's lab report time (when results were last saved on its lab
+   * order); bills with none are left out. At most 200 bills a call. */
+  async getLabReportTimes(invoiceIds: string[]): Promise<InvoiceLabReportTimeResponse[]> {
+    const response = await this.client.get<InvoiceLabReportTimeResponse[]>(API_ROUTES.billing.invoices.labReportTimes, {
+      query: { invoiceIds: invoiceIds.join(',') },
+    });
     return response.data;
   }
 

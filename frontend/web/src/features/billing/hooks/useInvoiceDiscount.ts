@@ -12,6 +12,10 @@ export const myDiscountApprovalsQueryKey = (query: InvoiceDiscountRequestListQue
 export const myPendingDiscountApprovalCountQueryKey = ['billings', 'my-discount-approvals', 'pending-count'] as const;
 export const discountReasonSuggestionsQueryKey = ['billings', 'discount-reasons'] as const;
 
+/** Same check-back as the header's Tasks menu (ADR-267), so a request raised at another counter
+ * turns up on the Accounts pages without a reload. */
+const REQUESTS_POLL_MS = 30_000;
+
 export function useInvoiceDiscountStatusQuery(invoiceId: string | undefined) {
   return useQuery({
     queryKey: invoiceDiscountStatusQueryKey(invoiceId ?? ''),
@@ -27,6 +31,7 @@ export function useDiscountRequestsQuery(query: InvoiceDiscountRequestListQuery)
     queryKey: discountRequestsQueryKey(query),
     queryFn: () => billingApi.getDiscountRequests(query),
     placeholderData: (previous) => previous,
+    refetchInterval: REQUESTS_POLL_MS,
   });
 }
 
@@ -35,6 +40,7 @@ export function usePendingDiscountCountQuery(enabled = true) {
     queryKey: pendingDiscountCountQueryKey,
     queryFn: () => billingApi.getPendingDiscountRequestCount(),
     enabled,
+    refetchInterval: REQUESTS_POLL_MS,
   });
 }
 

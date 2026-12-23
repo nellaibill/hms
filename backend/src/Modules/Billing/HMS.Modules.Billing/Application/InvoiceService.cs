@@ -108,6 +108,11 @@ public interface IInvoiceService
     /// <summary>As above, counting only lines billed to <paramref name="consultantId"/> when it
     /// is set (a consultant's own login, ADR-148).</summary>
     Task<BillingDashboardSummaryResponse> GetDashboardSummaryAsync(int months, string? consultantId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-270: the lab report time of each of these bills (when results were last saved
+    /// on its lab order), for the Lab OP Report. Bills with none are left out. Best-effort: if
+    /// the Laboratory module can't be asked, none.</summary>
+    Task<IReadOnlyList<InvoiceLabReportTimeResponse>> GetLabReportTimesAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken);
 }
 
 internal partial class InvoiceService : IInvoiceService

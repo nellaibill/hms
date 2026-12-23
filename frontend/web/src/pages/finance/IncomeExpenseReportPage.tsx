@@ -44,7 +44,7 @@ export default function IncomeExpenseReportPage() {
     setExpensePage(1);
   });
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
   const incomeRows = useMemo(
     () => filterIncomeRows(getIncomeRows(billings ?? [], appliedRange), appliedFilters.search),
     [billings, appliedRange, appliedFilters.search],

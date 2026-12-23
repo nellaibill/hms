@@ -77,7 +77,7 @@ export default function DayWiseProfitReportPage({
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
 
   // Each hook primes a reference cache that the cost and label resolvers read synchronously;
   // listing their data in the memo below recomputes the rows once they load (see OP Report).

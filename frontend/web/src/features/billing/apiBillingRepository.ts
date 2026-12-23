@@ -187,6 +187,13 @@ export async function getRecentBills(count = 10, category?: AccountCategory): Pr
   return dtos.map(fromRecentBillDto);
 }
 
+/** ADR-270: each listed bill's lab report time, by bill id. */
+export async function getLabReportTimes(invoiceIds: string[]): Promise<Map<string, string>> {
+  if (invoiceIds.length === 0) return new Map();
+  const times = await billingApi.getLabReportTimes(invoiceIds);
+  return new Map(times.map((time) => [time.invoiceId, time.reportGeneratedAt]));
+}
+
 export async function getInvoiceById(id: string): Promise<Billing> {
   const dto = await billingApi.getInvoiceById(id);
   return fromDto(dto);
@@ -273,12 +280,15 @@ export async function getCollections(from: string, to: string): Promise<Collecti
   }));
 }
 
-export async function getAllInvoicesForReport(): Promise<Billing[]> {
+/** Every bill made from `createdFrom` (inclusive) to `createdTo` (exclusive), both ISO instants —
+ * the profit reports' date range (ADR-268), fetched 100 at a time. It used to fetch every bill
+ * the hospital had, whatever the dates. */
+export async function getInvoicesForReport(createdFrom: string, createdTo: string): Promise<Billing[]> {
   const all: Billing[] = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const paged = await billingApi.getInvoices({ page, pageSize: 100 });
+    const paged = await billingApi.getInvoices({ page, pageSize: 100, createdFrom, createdTo });
     all.push(...paged.items.map(fromDto));
     totalPages = paged.meta.totalPages;
     page++;

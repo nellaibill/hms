@@ -323,6 +323,8 @@ export const API_ROUTES = {
       collections: '/api/v1/billing/invoices/collections',
       /** GET ?months=6 — revenue per month + this month by billing type (DASH-01). */
       dashboardSummary: '/api/v1/billing/invoices/dashboard-summary',
+      /** GET ?invoiceIds=a,b,… (at most 200) — each bill's lab report time (ADR-270). */
+      labReportTimes: '/api/v1/billing/invoices/lab-report-times',
       /** GET — whether a revert can be requested, plus every revert request on the invoice (ADR-106). */
       revert: (id: string) => `/api/v1/billing/invoices/${id}/revert`,
       revertRequests: (id: string) => `/api/v1/billing/invoices/${id}/revert-requests`,

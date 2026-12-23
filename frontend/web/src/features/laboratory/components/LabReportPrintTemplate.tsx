@@ -6,7 +6,6 @@ import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { hasResults, isLabResultItem } from '../resultEntryMode';
 import { flagFor, matchResultTemplates, parseRangeText, tidyResult } from '../resultTemplates';
 import type { LabOrder, LabResultParameter } from '../types';
-import { serverNow } from '@/lib/hospitalTime';
 import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 import { formatUhid } from '@/lib/uhid';
 
@@ -17,6 +16,9 @@ interface LabReportPrintTemplateProps {
   entryOnly?: boolean;
   /** Printed under the patient's name when known. */
   patient?: { ageYears: number | null; gender: string | null };
+  /** ADR-270: the bill the tests were billed on, printed under the patient's name. None for an
+   * IPD ward order (no bill of its own). */
+  billNumber?: string | null;
 }
 
 interface ReportSection {
@@ -99,13 +101,19 @@ const REPORT_COLUMNS = [
 ] as const;
 
 /** The patient and order details as two label : value columns, like the lab's own reports. */
-function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplateProps, 'order' | 'patient'> & { entryOnly: boolean }) {
+function PatientBlock({
+  order,
+  patient,
+  billNumber,
+  entryOnly,
+}: Pick<LabReportPrintTemplateProps, 'order' | 'patient' | 'billNumber'> & { entryOnly: boolean }) {
   const ageSex =
     patient && (patient.ageYears !== null || patient.gender)
       ? `${patient.ageYears !== null ? `${patient.ageYears} Yrs` : '—'} / ${patient.gender ?? '—'}`
       : null;
   const left: [string, string | null][] = [
     ['Patient Name', order.patientName],
+    ['Bill No.', billNumber ?? null],
     ['UHID', formatUhid(order.patientUhid)],
     ['Age / Sex', ageSex],
   ];
@@ -115,19 +123,22 @@ function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplate
     ['Source', order.source ?? null],
     ...(!entryOnly && order.reportGeneratedAt ? [['Generated', new Date(order.reportGeneratedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
     ...(!entryOnly && order.reportReleasedAt ? [['Released', new Date(order.reportReleasedAt).toLocaleString('en-IN', REPORT_DATE_TIME)] as [string, string]] : []),
-    // ADR-218: when this copy was printed (the report taken), up here with the bill date.
-    ['Printed', serverNow().toLocaleString('en-IN', REPORT_DATE_TIME)],
+    // ADR-270: in place of ADR-218's Printed (when this copy was printed): when the results were
+    // last saved (Save result). Left out until they are.
+    ['Report Generation Time', order.resultsSavedAt ? new Date(order.resultsSavedAt).toLocaleString('en-IN', REPORT_DATE_TIME) : null],
   ];
-  const column = (rows: [string, string | null][]) => (
-    <table className="text-sm">
+  const column = (rows: [string, string | null][], className = '') => (
+    <table className={`text-sm ${className}`}>
       <tbody>
         {rows
           .filter(([, value]) => value)
           .map(([label, value]) => (
             <tr key={label}>
-              <td className="whitespace-nowrap py-0.5 pr-2 align-top text-gray-600">{label}</td>
+              {/* ADR-270: the long "Report Generation Time" may take two lines (see below). */}
+              <td className={`${label === 'Report Generation Time' ? '' : 'whitespace-nowrap '}py-0.5 pr-2 align-top text-gray-600`}>{label}</td>
               <td className="py-0.5 pr-2 align-top text-gray-600">:</td>
-              <td className={label === 'Patient Name' ? 'py-0.5 align-top font-bold' : 'py-0.5 align-top font-semibold'}>{value}</td>
+              {/* ADR-270: only the patient's name may wrap; a date or number stays on one line. */}
+              <td className={label === 'Patient Name' ? 'py-0.5 align-top font-bold' : 'whitespace-nowrap py-0.5 align-top font-semibold'}>{value}</td>
             </tr>
           ))}
       </tbody>
@@ -135,7 +146,10 @@ function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplate
   );
   return (
     <div className="mt-4 flex items-start justify-between gap-6 border-y border-black py-2.5">
-      {column(left)}
+      {/* ADR-270: when the two columns don't fit (an A4 page leaves 623 px), the right one gives
+          way first, its "Report Generation Time" taking two lines, so a name keeps its line; a
+          very long name still wraps once the right column can give no more. */}
+      {column(left, 'shrink-[0.001]')}
       {column(right)}
     </div>
   );
@@ -147,7 +161,7 @@ function PatientBlock({ order, patient, entryOnly }: Pick<LabReportPrintTemplate
  * with its own fixed black/white/serif layout independent of the app's on-screen theme. No PDF
  * library — browser print only, per this repo's established convention.
  */
-export function LabReportPrintTemplate({ order, entryOnly = false, patient }: LabReportPrintTemplateProps) {
+export function LabReportPrintTemplate({ order, entryOnly = false, patient, billNumber }: LabReportPrintTemplateProps) {
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
   const appTitle = brandingConfig?.appTitle ?? branding.systemName;
@@ -191,7 +205,7 @@ export function LabReportPrintTemplate({ order, entryOnly = false, patient }: La
         </div>
       )}
 
-      <PatientBlock order={order} patient={patient} entryOnly={entryOnly} />
+      <PatientBlock order={order} patient={patient} billNumber={billNumber} entryOnly={entryOnly} />
 
       {/* ADR-253: one table for every section, so the column headings print once, at the top of
           the results and again at the top of each new page (the browser repeats a table's
