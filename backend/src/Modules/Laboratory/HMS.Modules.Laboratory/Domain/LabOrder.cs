@@ -61,6 +61,12 @@ internal class LabOrder : Entity
     public DateTime? ReportReleasedAt { get; private set; }
     public Guid? ReportReleasedBy { get; private set; }
 
+    /// <summary>ADR-270: the last time results were saved on this order (Save result, result
+    /// entry), printed on the lab report as its Report Generation Time. Saving again, to correct
+    /// a result or add another test's, moves it on. Unlike ReportGeneratedAt it plays no part in
+    /// OverallStatus.</summary>
+    public DateTime? ResultsSavedAt { get; private set; }
+
     private readonly List<LabOrderItem> _items = [];
 
     /// <summary>The order's items, leaving out any taken off by <see cref="RemoveItem"/>
@@ -259,6 +265,14 @@ internal class LabOrder : Entity
     {
         Priority = priority;
         MarkUpdated(updatedBy);
+    }
+
+    /// <summary>ADR-270: results were just saved on this order's items (LabOrderService's
+    /// SaveOrderResultsAsync): the report's Report Generation Time becomes now.</summary>
+    public void RecordResultsSaved(Guid? actorId)
+    {
+        ResultsSavedAt = DateTime.UtcNow;
+        MarkUpdated(actorId);
     }
 
     /// <summary>Caller (LabOrderService) pre-checks the same precondition to return a proper

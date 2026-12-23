@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
-import { consultationTypeReportLabel, useInvoicesForReportQuery } from '@/features/billing';
+import { consultationTypeReportLabel, useInvoicesForReportQuery, useLabReportTimesQuery } from '@/features/billing';
 import { useDiagnosticTestServices } from '@/features/billing/hooks/useDiagnosticTestServices';
 import { useDiagnosticServices, usePrimeDiagnosticPackageCache, useScanCategoryOptions } from '@/features/diagnostics';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
@@ -141,6 +141,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const pagedRows = paginate(orderedRows, page, ROWS_PER_PAGE);
   const pagedBills = paginate(billGroups, page, ROWS_PER_PAGE);
   const pageMeta = groupByBill ? pagedBills.meta : pagedRows.meta;
+  // ADR-270: the Lab OP Report's Report Generation Time, asked for the bills on this page.
+  const { data: reportTimes } = useLabReportTimesQuery(groupByBill ? pagedBills.items.map((bill) => bill.invoiceId) : []);
   const isLastPage = pageMeta.page >= pageMeta.totalPages;
 
   // The table scrolls inside its own box (ADR-269), which starts at the top of each page and of a
@@ -266,6 +268,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                     bills={pagedBills.items}
                     labels={labels}
                     hidden={hidden}
+                    reportTimes={reportTimes}
                     grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
                     scrollable
                     scrollRef={tableBoxRef}

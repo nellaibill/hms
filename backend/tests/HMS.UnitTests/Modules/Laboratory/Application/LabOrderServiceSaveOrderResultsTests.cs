@@ -145,6 +145,45 @@ public class LabOrderServiceSaveOrderResultsTests
         sgot.Parameters.Single().ResultValue.Should().Be("45");
     }
 
+    /// <summary>ADR-270: the lab report's Report Generation Time.</summary>
+    [Fact]
+    public async Task SaveOrderResultsAsync_RecordsWhenResultsWereSaved_AndASaveAgainMovesItOn()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        order.ResultsSavedAt.Should().BeNull();
+
+        var before = DateTime.UtcNow;
+        var first = await _sut.SaveOrderResultsAsync(order.Id, new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32")] }, null, CancellationToken.None);
+
+        first.Value!.ResultsSavedAt.Should().NotBeNull().And.BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
+        var firstSavedAt = first.Value.ResultsSavedAt!.Value;
+
+        await Task.Delay(5);
+        var second = await _sut.SaveOrderResultsAsync(order.Id, new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "45")] }, null, CancellationToken.None);
+
+        second.Value!.ResultsSavedAt.Should().BeAfter(firstSavedAt);
+        order.ResultsSavedAt.Should().Be(second.Value.ResultsSavedAt);
+    }
+
+    [Fact]
+    public async Task SaveOrderResultsAsync_WhenNothingIsSaved_LeavesTheSavedTimeAlone()
+    {
+        var order = BuildLftOrder();
+        _repository.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var sgot = order.Items.Single(i => i.TestName == "S G O T");
+        var sgpt = order.Items.Single(i => i.TestName == "S G P T");
+
+        await _sut.SaveOrderResultsAsync(
+            order.Id,
+            new SaveOrderResultsRequest { Items = [Entry(sgot.Id, "SGOT (AST)", "32"), new SaveItemResultsRequest { ItemId = sgpt.Id }] },
+            null,
+            CancellationToken.None);
+
+        order.ResultsSavedAt.Should().BeNull();
+    }
+
     [Fact]
     public void Validator_RejectsAnEmptyRequest_ARepeatedItem_AndAnItemWithNoLines()
     {

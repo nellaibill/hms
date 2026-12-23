@@ -105,6 +105,10 @@ namespace HMS.Database.Migrations.Laboratory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("report_released_by");
 
+                    b.Property<DateTime?>("ResultsSavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("results_saved_at");
+
                     b.Property<string>("Source")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")

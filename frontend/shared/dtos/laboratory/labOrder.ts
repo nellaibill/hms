@@ -154,6 +154,9 @@ export interface LabOrderResponse {
   reportGeneratedBy?: string | null;
   reportReleasedAt?: string | null;
   reportReleasedBy?: string | null;
+  /** ADR-270: when results were last saved on the order (Save result): the lab report's Report
+   * Generation Time. Null until the first save. */
+  resultsSavedAt?: string | null;
   /** Where the order's bill stands (ADR-219): filled on the lab list only; null with no bill. */
   paymentStatus?: LabPaymentStatus | null;
   items: LabOrderItemResponse[];

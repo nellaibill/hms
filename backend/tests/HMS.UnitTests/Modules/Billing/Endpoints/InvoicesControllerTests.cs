@@ -299,6 +299,51 @@ public class InvoicesControllerTests
     /// <summary>A caller who can bill (finance-billing.create, which every billing action here
     /// needs). Without <paramref name="permissions"/> the token is one from before ADR-232 (no
     /// PermissionsVersion claim); with them it is a current one holding exactly those Billing keys.</summary>
+    /// <summary>ADR-270: the Lab OP Report's Report Generation Time column.</summary>
+    [Fact]
+    public async Task GetLabReportTimes_PassesTheListedBills_OnceEach()
+    {
+        SetCaller("hospital");
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var savedAt = new DateTime(2026, 12, 23, 6, 42, 0, DateTimeKind.Utc);
+        _service.GetLabReportTimesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([new InvoiceLabReportTimeResponse { InvoiceId = first, ReportGeneratedAt = savedAt }]);
+
+        var result = await _sut.GetLabReportTimes($"{first}, {second},{first}", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>>>()
+            .Which.Data.Should().ContainSingle().Which.InvoiceId.Should().Be(first);
+        await _service.Received(1).GetLabReportTimesAsync(
+            Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2 && ids.Contains(first) && ids.Contains(second)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetLabReportTimes_RefusesSomethingThatIsNotABillId_AndTooManyBills()
+    {
+        SetCaller("hospital");
+
+        var notAnId = await _sut.GetLabReportTimes($"{Guid.NewGuid()},9024", CancellationToken.None);
+        var tooMany = await _sut.GetLabReportTimes(string.Join(',', Enumerable.Range(0, 201).Select(_ => Guid.NewGuid())), CancellationToken.None);
+
+        notAnId.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        tooMany.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        await _service.DidNotReceive().GetLabReportTimesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetLabReportTimes_WithNoBills_ReturnsNone()
+    {
+        SetCaller("hospital");
+        _service.GetLabReportTimesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
+
+        var result = await _sut.GetLabReportTimes(null, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>>>()
+            .Which.Data.Should().BeEmpty();
+    }
+
     private Guid SetCaller(string loginType, string username = "user1", bool includingDiscountApprove = false, string? roleName = null, string[]? permissions = null)
     {
         var userId = Guid.NewGuid();

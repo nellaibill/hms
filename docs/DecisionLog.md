@@ -37,6 +37,46 @@ _To be documented._
 
 ## Decisions
 
+### ADR-270: Lab report Report Generation Time and Bill No.; the time on the Lab OP Report
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-207, ADR-218, ADR-219, ADR-231; replaces ADR-218's Printed on the lab report)
+
+**Context**
+The printed lab report (Report tab of `/diagnostics/lab/orders/:id`) showed when the order was made and when the copy was printed (Printed, ADR-218), but not when the results were done, and not the bill. The user asked for three things:
+- the time of Save result, printed as "Report Generation Time";
+- the Bill No. under the Patient Name;
+- then for the report's Printed line to become that Report Generation Time, and for the same time to be a column next to Consultant on the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`).
+
+**Decision**
+- **The lab order keeps the time results were last saved**: new column `laboratory.lab_orders.results_saved_at` (`LabOrder.ResultsSavedAt`).
+  - Every Save result (`PUT /lab/orders/{id}/results`: a template form or a single test) sets it to now.
+  - Saving again, to correct a result or add another test's, moves it on.
+  - A save that fails saves nothing and leaves it alone.
+  - The older `ReportGeneratedAt` (Generate Report, hidden in result-entry mode) was not reused: it drives the order's status ("Ready for release"), and this time must not.
+- **On the printed report, Printed becomes "Report Generation Time"**, in the same place under Lab No., Date and Source. It shows that saved time; the time a copy is printed is no longer shown. It is left out until results are saved.
+  - The long label made the two columns too wide for an A4 page (638 px needed, 623 px there). So when room runs short, the right column gives way first: its label takes two lines ("Report Generation / Time") and the patient's name keeps its line.
+  - Dates and numbers never break; a very long name still wraps once the right column can give no more.
+- **Bill No. prints under the Patient Name**, from the order's bill (the same read as the Overview's bill panel, ADR-219). An IPD ward order has no bill of its own, so the line is left out.
+- **Lab OP Report: a "Report Generation Time" column after Consultant**, on each bill's row; a bill with no results saved yet shows "—", and the opened test rows leave it blank.
+  - The time comes from the new `GET /api/v1/billing/invoices/lab-report-times?invoiceIds=a,b,…`. It is gated by `finance-billing.view` like the bill list the report reads, takes at most 200 bills, and Billing asks Laboratory for it (`ILabOrderService.GetResultsSavedAtAsync`), as it already does for the completed-test lock (ADR-250).
+  - It is best-effort: if Laboratory can't be asked, the column shows "—".
+  - The page asks for the bills on the page it shows (50, ADR-269), under the `billings` key, so Refresh (ADR-267) reloads it.
+  - The Lab sub-report's Print and Excel/PDF export, which list tests rather than bills, don't have the column.
+- **Orders saved before this change** are filled by the migration from the order's own audit events: the last time any of its tests still on the order had results saved, verified (result entry verifies on save) or edited. Orders with no results stay empty.
+
+**Consequences**
+- API, database and web together: **Laboratory Migrate on deploy** (`AddLabOrderResultsSavedAt`).
+- Unit tests:
+  - a save records the time, a second save moves it on, a failed save leaves it empty;
+  - Billing returns each bill's time from Laboratory, asks nothing for no bills, and returns none when Laboratory fails;
+  - the endpoint reads the comma list once per bill and refuses a non-id or more than 200.
+  - 606 Billing and Laboratory tests pass. `tsc --noEmit` and eslint are clean.
+- Checked on a temporary page with the real report and OP Report and made-up data (removed after):
+  - At A4 width the report has Report Generation Time in Printed's place, its label on two lines, the name on one.
+  - On the Lab OP Report the column sits after Consultant, with "—" where there's no time. Each page asks once for its own bills (50, then 10), and opened test rows and the total rows line up.
+  - In a 1024 px window the extra column squeezes the Date and Patient cells onto more lines; at 1280 px every row is one line.
+- The migration's fill SQL was not run against a database here.
+
 ### ADR-269: OP Report shows 50 lines a page in its own scrolling box
 **Date:** 2026-12-23
 **Status:** Accepted (extends ADR-171, ADR-231)

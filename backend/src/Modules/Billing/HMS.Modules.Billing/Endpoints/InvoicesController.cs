@@ -28,6 +28,9 @@ public class InvoicesController : ControllerBase
     private readonly IValidator<VoidInvoiceRequest> _voidValidator;
     private readonly IValidator<PayInvoiceRequest> _payValidator;
 
+    /// <summary>ADR-270: the most bills GetLabReportTimes answers for at once.</summary>
+    private const int MaxLabReportTimeBills = 200;
+
     public InvoicesController(
         IInvoiceService service,
         IValidator<CreateInvoiceRequest> createValidator,
@@ -145,6 +148,37 @@ public class InvoicesController : ControllerBase
     {
         var summary = await _service.GetDashboardSummaryAsync(months, ScopedConsultantId(), cancellationToken);
         return Ok(new ApiResponse<BillingDashboardSummaryResponse> { Data = summary });
+    }
+
+    /// <summary>ADR-270: the lab report time of each listed bill — when results were last saved
+    /// on its lab order — for the Lab OP Report's Report Generation Time column. invoiceIds is a
+    /// comma-separated list of at most 200 bill ids (the report asks for one page). Bills with no
+    /// lab order, or no results saved yet, are left out.</summary>
+    [Authorize]
+    [RequirePermission("finance-billing.view")]
+    [HttpGet("lab-report-times")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetLabReportTimes([FromQuery] string? invoiceIds, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var part in (invoiceIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(part, out var id))
+            {
+                return MapFailure("VALIDATION.FAILED", $"'{part}' is not a bill id.");
+            }
+
+            ids.Add(id);
+        }
+
+        if (ids.Count > MaxLabReportTimeBills)
+        {
+            return MapFailure("VALIDATION.FAILED", $"Ask for at most {MaxLabReportTimeBills} bills at a time.");
+        }
+
+        var times = await _service.GetLabReportTimesAsync(ids, cancellationToken);
+        return Ok(new ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>> { Data = times });
     }
 
     /// <summary>Lists every invoice for one patient, newest first — used by the patient detail page's Billing tab.</summary>

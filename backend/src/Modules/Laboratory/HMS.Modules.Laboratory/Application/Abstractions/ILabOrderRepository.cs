@@ -34,6 +34,10 @@ internal interface ILabOrderRepository
     /// payment status (ADR-219).</summary>
     Task<IReadOnlyList<Guid>> GetInvoiceIdsAsync(LabOrderListQuery query, CancellationToken cancellationToken);
 
+    /// <summary>ADR-270: when results were last saved on the order of each of these bills, for
+    /// the bills whose order has any saved. Read without tracking; no full graph.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtByInvoiceAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<LabOrder>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 
     /// <summary>For IPD's Laboratory tab — every order placed directly from a given admission

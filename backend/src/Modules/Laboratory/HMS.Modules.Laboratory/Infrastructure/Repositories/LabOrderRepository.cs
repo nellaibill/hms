@@ -24,6 +24,23 @@ internal class LabOrderRepository : ILabOrderRepository
     public Task<LabOrder?> GetByInvoiceIdAsync(Guid invoiceId, CancellationToken cancellationToken)
         => FullGraph().FirstOrDefaultAsync(o => o.InvoiceId == invoiceId, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtByInvoiceAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken)
+    {
+        if (invoiceIds.Count == 0)
+        {
+            return new Dictionary<Guid, DateTime>();
+        }
+
+        var saved = await _dbContext.LabOrders
+            .AsNoTracking()
+            .Where(o => o.InvoiceId.HasValue && invoiceIds.Contains(o.InvoiceId.Value) && o.ResultsSavedAt.HasValue)
+            .Select(o => new { InvoiceId = o.InvoiceId!.Value, SavedAt = o.ResultsSavedAt!.Value })
+            .ToListAsync(cancellationToken);
+
+        // One order per bill (CreateFromInvoiceAsync is idempotent); the latest wins regardless.
+        return saved.GroupBy(o => o.InvoiceId).ToDictionary(g => g.Key, g => g.Max(o => o.SavedAt));
+    }
+
     public Task<LabOrder?> GetByItemIdAsync(Guid itemId, CancellationToken cancellationToken)
         => FullGraph().FirstOrDefaultAsync(o => o.Items.Any(i => i.Id == itemId), cancellationToken);
 

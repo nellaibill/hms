@@ -71,6 +71,7 @@ internal static class LabOrderMappingExtensions
         ReportGeneratedBy = order.ReportGeneratedBy,
         ReportReleasedAt = order.ReportReleasedAt,
         ReportReleasedBy = order.ReportReleasedBy,
+        ResultsSavedAt = order.ResultsSavedAt,
         Items = order.Items.Select(i => i.ToResponse()).ToList(),
     };
 }

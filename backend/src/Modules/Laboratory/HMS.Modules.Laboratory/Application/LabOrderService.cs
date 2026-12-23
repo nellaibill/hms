@@ -52,6 +52,11 @@ public interface ILabOrderService
     /// Billing uses it to stop a receptionist editing or cancelling the bill.</summary>
     Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken);
 
+    /// <summary>ADR-270: each bill's lab report time — when results were last saved on its lab
+    /// order — for the Lab OP Report's Report Generation Time column. Bills with no lab order or
+    /// no results saved yet are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken);
+
     /// <summary>The IPD counterpart to CreateFromInvoiceAsync — called by
     /// IPD.Application.IPDLabOrderService when a ward doctor places a lab order directly on an
     /// admission, no invoice required (see Domain/LabOrder.cs's CreateForAdmission for why
@@ -363,6 +368,9 @@ internal class LabOrderService : ILabOrderService
                 .ToList();
     }
 
+    public Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken)
+        => _repository.GetResultsSavedAtByInvoiceAsync(invoiceIds, cancellationToken);
+
     public async Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken)
     {
         var order = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
@@ -593,6 +601,9 @@ internal class LabOrderService : ILabOrderService
                     entry.SampleType,
                     actorId);
             }
+
+            // ADR-270: the lab report's Report Generation Time.
+            order.RecordResultsSaved(actorId);
         }
         catch (InvalidOperationException ex)
         {

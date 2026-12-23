@@ -371,6 +371,14 @@ public record InvoiceListQuery
     public DateTimeOffset? CreatedTo { get; init; }
 }
 
+/// <summary>ADR-270: a bill's lab report time — when results were last saved on its lab order —
+/// for the Lab OP Report's Report Generation Time column.</summary>
+public record InvoiceLabReportTimeResponse
+{
+    public Guid InvoiceId { get; init; }
+    public DateTime ReportGeneratedAt { get; init; }
+}
+
 /// <summary>One department/consultant pairing on the visit behind a recent bill — mirrors
 /// Patients' VisitConsultationResponse. Duplicated here (rather than referencing that type
 /// directly) so RecentPatientBillResponse's shape stays entirely within Billing's own

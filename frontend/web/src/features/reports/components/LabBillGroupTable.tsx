@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
-import { formatReportDate } from '@/lib/reportDateRange';
+import { formatReportDate, formatReportDateTime } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import type { LabBillGroup } from '../labBillGroups';
@@ -25,6 +25,9 @@ interface LabBillGroupTableProps {
   hidden: HiddenProfitColumns;
   /** The Total Amount and Grand Amount rows under the table, on the last page — as ProfitTable. */
   grandTotal?: { totals: ProfitTotals; lineCount: number };
+  /** ADR-270: each bill's lab report time (when results were last saved on its lab order), by
+   * bill id, shown as Report Generation Time next to Consultant. A bill not in it shows "—". */
+  reportTimes?: ReadonlyMap<string, string>;
   /** Scrolls inside its own box with the headings pinned, as ProfitTable's (ADR-269). */
   scrollable?: boolean;
   scrollRef?: Ref<HTMLDivElement>;
@@ -42,9 +45,10 @@ function discountText(discount: number): string {
  * The Lab OP Report's table (ADR-231): one row per bill instead of one per test. The row shows the
  * patient with the bill's number of tests, the consultant, and the bill's total charge, hospital
  * cost and discount; clicking it opens the bill's tests underneath, each with its own figures.
- * Same columns as the other sub-reports, less Service, which moves into the opened rows.
+ * Same columns as the other sub-reports, less Service, which moves into the opened rows, plus
+ * Report Generation Time after Consultant (ADR-270): when the lab saved the bill's results.
  */
-export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollable = false, scrollRef }: LabBillGroupTableProps) {
+export function LabBillGroupTable({ bills, labels, hidden, reportTimes, grandTotal, scrollable = false, scrollRef }: LabBillGroupTableProps) {
   const [openBills, setOpenBills] = useState<Set<string>>(new Set());
   const toggle = (invoiceId: string) =>
     setOpenBills((current) => {
@@ -54,8 +58,8 @@ export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollabl
       return next;
     });
 
-  // Date, Invoice, Patient, Consultant, Qty come before the money columns.
-  const leadingColumns = (hidden.date ? 0 : 1) + 2 + (hidden.consultant ? 0 : 1) + 1;
+  // Date, Invoice, Patient, Consultant, Report Generation Time, Qty come before the money columns.
+  const leadingColumns = (hidden.date ? 0 : 1) + 2 + (hidden.consultant ? 0 : 1) + 1 + 1;
 
   return (
     <div ref={scrollRef} className={cn('overflow-x-auto rounded-lg border border-border', scrollable && REPORT_SCROLL_BOX_CLASS)}>
@@ -66,6 +70,7 @@ export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollabl
             <th className="px-4 py-2.5">Invoice</th>
             <th className="px-4 py-2.5">Patient</th>
             {!hidden.consultant && <th className="px-4 py-2.5">Consultant</th>}
+            <th className="px-4 py-2.5">Report Generation Time</th>
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
             <th className="px-4 py-2.5 text-right">{labels.profit}</th>
@@ -111,6 +116,7 @@ export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollabl
                     <span className="ml-1 text-muted-foreground">({testCount(bill.rows.length)})</span>
                   </td>
                   {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{consultantNames.join(', ')}</td>}
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatReportDateTime(reportTimes?.get(bill.invoiceId)) || '—'}</td>
                   <td className="px-4 py-3 text-right text-muted-foreground">{quantity}</td>
                   <td className={`px-4 py-3 text-right font-medium ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.totals.totalCharge)}</td>
                   <td className="px-4 py-3 text-right font-medium text-success">{formatCurrency(displayedTotalProfit(bill.totals, labels))}</td>
@@ -126,6 +132,7 @@ export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollabl
                         <td colSpan={(hidden.date ? 0 : 1) + 1} />
                         <td className="py-2 pl-8 pr-4 text-muted-foreground">{row.serviceLabel}</td>
                         {!hidden.consultant && <td className="px-4 py-2 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+                        <td />
                         <td className="px-4 py-2 text-right text-muted-foreground">{row.quantity}</td>
                         <td className={`px-4 py-2 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(row.charge)}</td>
                         <td className={`px-4 py-2 text-right ${profit === null ? 'text-muted-foreground' : profit < 0 ? 'text-destructive' : 'text-success'}`}>

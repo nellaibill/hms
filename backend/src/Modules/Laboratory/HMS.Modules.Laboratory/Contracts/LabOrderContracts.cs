@@ -233,6 +233,10 @@ public record LabOrderResponse
     public DateTime? ReportReleasedAt { get; init; }
     public Guid? ReportReleasedBy { get; init; }
 
+    /// <summary>ADR-270: when results were last saved on the order — the lab report's Report
+    /// Generation Time. Null until the first Save result.</summary>
+    public DateTime? ResultsSavedAt { get; init; }
+
     /// <summary>Where the order's bill stands (ADR-219). Filled on the lab list only; null on an
     /// order with no bill, and on every other read (the order page reads the bill itself).</summary>
     public LabPaymentStatus? PaymentStatus { get; init; }

@@ -245,6 +245,13 @@ export type CollectionSource = 'Counter' | 'IpAdvance' | 'FromIpAdvance';
  * a Laboratory line. */
 export type AccountCategory = 'Op' | 'Ip' | 'Lab';
 
+/** Mirrors HMS.Modules.Billing.Contracts.InvoiceLabReportTimeResponse (ADR-270): a bill's lab
+ * report time — when results were last saved on its lab order. */
+export interface InvoiceLabReportTimeResponse {
+  invoiceId: string;
+  reportGeneratedAt: string;
+}
+
 /** Mirrors HMS.Modules.Billing.Contracts.InvoiceListQuery. */
 export interface InvoiceListQuery {
   page?: number;

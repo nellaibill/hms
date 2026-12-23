@@ -215,6 +215,8 @@ export default function LabOrderDetailPage() {
   const back = useLabBackLink(LAB_WORKFLOW_BACK);
 
   const { data: order, isPending, isError } = useLabOrderQuery(id);
+  // ADR-270: the printed report's Bill No. (the same read as the Overview's bill panel).
+  const { data: bill } = useLabOrderBillQuery(id, Boolean(order?.invoiceId));
 
   // ADR-206 / ADR-209: billed tests that have a result template (every in-house test and
   // package) are entered on one form per report section; any other test keeps the per-test
@@ -635,7 +637,12 @@ export default function LabOrderDetailPage() {
                 <p className="mb-3 text-xs text-muted-foreground">
                   {LAB_RESULT_ENTRY_ONLY ? 'Report preview: this is what prints.' : 'Print preview (visible on the printed page only):'}
                 </p>
-                <LabReportPrintTemplate order={order} entryOnly={LAB_RESULT_ENTRY_ONLY} patient={patient ? patientRangeContext : undefined} />
+                <LabReportPrintTemplate
+                  order={order}
+                  entryOnly={LAB_RESULT_ENTRY_ONLY}
+                  patient={patient ? patientRangeContext : undefined}
+                  billNumber={bill?.invoiceNumber}
+                />
               </div>
             </div>
           </TabsContent>

@@ -32,6 +32,23 @@ export function formatReportDateFromIso(iso: string | undefined): string {
   return Number.isNaN(parsed.getTime()) ? '' : formatDateInputValue(toLocalDateInputValue(parsed));
 }
 
+/** A timestamp (ISO) as a report shows a date and time in India's zone, e.g. "23 Dec 2026,
+ * 12:12 pm" (ADR-270). Empty for a missing or invalid value. */
+export function formatReportDateTime(iso: string | undefined): string {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 function formatDateInputValue(date: string | undefined): string {
   // Midnight in India, shown in India's zone: the same calendar day on any PC (ADR-147).
   const parsed = hospitalDayStart(date);
