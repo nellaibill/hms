@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
@@ -8,6 +8,7 @@ import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
 import type { LabBillGroup } from '../labBillGroups';
+import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   displayedProfit,
   displayedTotalProfit,
@@ -24,6 +25,9 @@ interface LabBillGroupTableProps {
   hidden: HiddenProfitColumns;
   /** The Total Amount and Grand Amount rows under the table, on the last page — as ProfitTable. */
   grandTotal?: { totals: ProfitTotals; lineCount: number };
+  /** Scrolls inside its own box with the headings pinned, as ProfitTable's (ADR-269). */
+  scrollable?: boolean;
+  scrollRef?: Ref<HTMLDivElement>;
 }
 
 function testCount(count: number): string {
@@ -40,7 +44,7 @@ function discountText(discount: number): string {
  * cost and discount; clicking it opens the bill's tests underneath, each with its own figures.
  * Same columns as the other sub-reports, less Service, which moves into the opened rows.
  */
-export function LabBillGroupTable({ bills, labels, hidden, grandTotal }: LabBillGroupTableProps) {
+export function LabBillGroupTable({ bills, labels, hidden, grandTotal, scrollable = false, scrollRef }: LabBillGroupTableProps) {
   const [openBills, setOpenBills] = useState<Set<string>>(new Set());
   const toggle = (invoiceId: string) =>
     setOpenBills((current) => {
@@ -54,9 +58,9 @@ export function LabBillGroupTable({ bills, labels, hidden, grandTotal }: LabBill
   const leadingColumns = (hidden.date ? 0 : 1) + 2 + (hidden.consultant ? 0 : 1) + 1;
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div ref={scrollRef} className={cn('overflow-x-auto rounded-lg border border-border', scrollable && REPORT_SCROLL_BOX_CLASS)}>
       <table className="w-full text-sm" style={{ minWidth: 900 }}>
-        <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
+        <thead className={cn('bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground', scrollable && 'sticky top-0 z-10')}>
           <tr>
             {!hidden.date && <th className="px-4 py-2.5">Date</th>}
             <th className="px-4 py-2.5">Invoice</th>

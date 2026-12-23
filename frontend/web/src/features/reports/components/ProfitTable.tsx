@@ -1,9 +1,11 @@
-import { Fragment } from 'react';
+import { Fragment, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
+import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
+import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   DEFAULT_PROFIT_LABELS,
   displayedCost,
@@ -41,6 +43,10 @@ interface ProfitTableProps {
   /** The Total Amount row under the table, then the Grand Amount (Total Amount − Discount,
    * ADR-202). OP Report passes it on the last page (ADR-171). */
   grandTotal?: { totals: ProfitTotals; lineCount: number };
+  /** OP Report (ADR-269): the table scrolls inside its own box, about a screen high, with the
+   * column headings pinned at the top. `scrollRef` is that box. */
+  scrollable?: boolean;
+  scrollRef?: Ref<HTMLDivElement>;
 }
 
 /** "—" in the Discount column means none was given; "—" for cost/profit/margin means unknown (Pharmacy, a Laboratory package, or a service
@@ -62,6 +68,8 @@ export function ProfitTable({
   discountLast = false,
   headGroups,
   grandTotal,
+  scrollable = false,
+  scrollRef,
 }: ProfitTableProps) {
   const discountHeader = <th className="px-4 py-2.5 text-right">Discount</th>;
   const columns = profitTableColumnCounts(hidden, showCostSplit, showToken);
@@ -91,10 +99,10 @@ export function ProfitTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div ref={scrollRef} className={cn('overflow-x-auto rounded-lg border border-border', scrollable && REPORT_SCROLL_BOX_CLASS)}>
       {/* 1250px with every column; each hidden one frees about 100px. */}
       <table className="w-full text-sm" style={{ minWidth: 1250 + (showCostSplit ? 200 : 0) + (showToken ? 80 : 0) - 100 * Object.values(hidden).filter(Boolean).length }}>
-        <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
+        <thead className={cn('bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground', scrollable && 'sticky top-0 z-10')}>
           <tr>
             {!hidden.date && <th className="px-4 py-2.5">Date</th>}
             <th className="px-4 py-2.5">Invoice</th>
@@ -130,7 +138,7 @@ export function ProfitTable({
             return (
             <Fragment key={row.id}>
             {startsHead && (
-              <tr className="bg-muted/60">
+              <tr className="bg-muted/60" data-head={group.billingType}>
                 <td colSpan={columns.total} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-foreground">
                   {group.label}
                   <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">

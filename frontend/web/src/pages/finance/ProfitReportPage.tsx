@@ -1,5 +1,5 @@
 import { Loader2, Printer, TrendingUp } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,8 @@ import {
   type ProfitHeadGroup,
 } from '@/features/reports';
 
-const ROWS_PER_PAGE = 10;
+/** 50 lines (or Lab bills) a page, scrolled inside the table's own box (ADR-269). */
+const ROWS_PER_PAGE = 50;
 
 /**
  * Finance & Billing's OP Report (was "Hospital Profit Report"; ADR-119) — margin per billed
@@ -142,13 +143,24 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const pageMeta = groupByBill ? pagedBills.meta : pagedRows.meta;
   const isLastPage = pageMeta.page >= pageMeta.totalPages;
 
-  // A head's chip in the totals bar goes to the page its first line is on.
+  // The table scrolls inside its own box (ADR-269), which starts at the top of each page and of a
+  // new date range or filter. Not on a reload of the same figures (Refresh), so it stays put then.
   const tableTopRef = useRef<HTMLDivElement>(null);
+  const tableBoxRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    tableBoxRef.current?.scrollTo({ top: 0 });
+  }, [page, appliedRange, storedFilters]);
+
+  // A head's chip in the totals bar goes to the page its first line is on, and the box scrolls to
+  // that head's heading row, just under the pinned column headings.
   function goToHead(group: ProfitHeadGroup) {
     const firstIndex = orderedRows.indexOf(group.rows[0]);
     if (firstIndex < 0) return;
-    setPage(Math.floor(firstIndex / ROWS_PER_PAGE) + 1);
+    flushSync(() => setPage(Math.floor(firstIndex / ROWS_PER_PAGE) + 1));
     tableTopRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+    const box = tableBoxRef.current;
+    const headRow = box?.querySelector<HTMLElement>(`[data-head="${group.billingType}"]`);
+    if (box && headRow) box.scrollTop = headRow.offsetTop - (box.querySelector('thead')?.offsetHeight ?? 0);
   }
 
   // A column whose value the filters already fix is left out (ADR-126); the value is named in
@@ -255,6 +267,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                     labels={labels}
                     hidden={hidden}
                     grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
+                    scrollable
+                    scrollRef={tableBoxRef}
                   />
                 ) : (
                   <ProfitTable
@@ -266,6 +280,8 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                     discountLast
                     headGroups={headGroups}
                     grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
+                    scrollable
+                    scrollRef={tableBoxRef}
                   />
                 )}
                 <Pagination meta={pageMeta} onPageChange={setPage} />

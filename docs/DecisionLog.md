@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-269: OP Report shows 50 lines a page in its own scrolling box
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-171, ADR-231)
+
+**Context**
+OP Report (`/finance/accounts/op/reports/profit/…`, every sub-report) showed 10 lines a page, so a day's report ran to many pages. The user asked for 50 a page, with the report scrolling inside its own box.
+
+**Decision**
+- **50 lines a page** (bills on the Lab sub-report, which lists bills). Paging, totals and the last page's Total and Grand Amount rows work as before.
+- **The table scrolls inside its own box**, about a screen high (the screen less 16rem), with its own vertical scroll bar. The paging and the totals bar sit below it. The column headings stay pinned at the top of the box while it scrolls.
+- The box goes back to its top on a new page, a new date range or a filter change, but not when the same figures reload (Refresh), so the place isn't lost.
+- A head's chip in the totals bar (ADR-171) still goes to the page the head starts on, and now also scrolls the box to that head's heading row.
+- **OP Report only.** The Laboratory and Radiology reports, which share the table, keep 10 a page and no box. Print and export are unchanged: they always held every line.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- On a short screen the box shows few lines (about seven at 768px high with wrapped names); the page itself still scrolls to bring the box into view.
+- Checked on a temporary page with the real OP Report and 120 made-up lines (removed after): 50 lines a page, 3 pages; the box scrolls with the headings pinned; Next and Previous start at the top; the Radiology chip opens page 2 at the Radiology heading; the Consultation and Lab sub-reports scroll the same way. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
 ### ADR-268: The profit reports fetch only the bills of their dates
 **Date:** 2026-12-23
 **Status:** Accepted (extends ADR-267, ADR-147)
