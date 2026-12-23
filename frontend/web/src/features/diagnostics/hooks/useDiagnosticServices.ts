@@ -23,7 +23,7 @@ export interface BillingServiceOption {
  * silently truncate once a tenant had more than 200 active services of one type, which the
  * real `lhs` tenant already does for Laboratory (265 active rows) after the tariff cost-data
  * load. Same "MaxPageSize truncates a single big-page request" fix already applied to
- * masterStoreFactory.ts's getAll() and apiBillingRepository.ts's getAllInvoicesForReport(). */
+ * masterStoreFactory.ts's getAll() and apiBillingRepository.ts's getInvoicesForReport(). */
 //
 // Fetches inactive services too: a bill line for a service deactivated since (e.g. the flat
 // legacy "Package" rows the lab tariff refresh retired) still needs its name and running cost in

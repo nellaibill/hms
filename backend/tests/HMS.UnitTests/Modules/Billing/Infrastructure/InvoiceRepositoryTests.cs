@@ -109,4 +109,27 @@ public class InvoiceRepositoryTests
 
         taken.Select(t => t.Invoice.Id).Should().Equal(kept.Id);
     }
+
+    private async Task<IReadOnlyList<Guid>> BillsMadeBetweenAsync(DateTimeOffset? from, DateTimeOffset? to)
+    {
+        await using var db = new BillingDbContext(_options);
+        var (items, _) = await new InvoiceRepository(db).GetPagedAsync(new InvoiceListQuery { PageSize = 100, CreatedFrom = from, CreatedTo = to }, CancellationToken.None);
+        return items.Select(i => i.Id).ToList();
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WithADateRange_ReturnsOnlyBillsMadeInIt_FromInclusiveToExclusive()
+    {
+        var bill = await GivenPaidBillAsync("INV-2026-306", Consultation());
+        var madeAt = new DateTimeOffset(DateTime.SpecifyKind(bill.CreatedAt, DateTimeKind.Utc));
+
+        (await BillsMadeBetweenAsync(madeAt.AddHours(-1), madeAt.AddHours(1))).Should().Equal(bill.Id);
+        (await BillsMadeBetweenAsync(madeAt, madeAt.AddTicks(1))).Should().Equal([bill.Id], "From is inclusive");
+        (await BillsMadeBetweenAsync(madeAt.AddHours(-1), madeAt)).Should().BeEmpty("To is exclusive");
+        (await BillsMadeBetweenAsync(madeAt.AddTicks(1), madeAt.AddHours(1))).Should().BeEmpty();
+        // Sent as India time, as the reports do: the same instant, so the same bill.
+        var inIndia = TimeSpan.FromMinutes(330);
+        (await BillsMadeBetweenAsync(madeAt.AddHours(-1).ToOffset(inIndia), madeAt.AddHours(1).ToOffset(inIndia))).Should().Equal(bill.Id);
+        (await BillsMadeBetweenAsync(null, null)).Should().Equal(bill.Id);
+    }
 }

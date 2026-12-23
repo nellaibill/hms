@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-268: The profit reports fetch only the bills of their dates
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-267, ADR-147)
+
+**Context**
+OP Report (every sub-report), Day-wise Profit, Income & Expense, Consultant, Laboratory and Radiology all read one download of every bill the hospital has ever made, cached under one key with no dates in it. Changing From/To re-filtered that copy in the browser: the rows followed the dates, but no request was made, so a bill made at another counter after the download stayed missing whatever dates were picked. Opening any of these reports also downloaded the whole hospital's bills, 100 per request, so they would open more slowly as bills piled up. The user asked for the reports to fetch by date.
+
+**Decision**
+- **API:** the bills list (`GET api/v1/billing/invoices`) takes two optional instants, `createdFrom` (inclusive) and `createdTo` (exclusive), and returns only bills made between them. Without them nothing changes, so the bill lists and every other caller are untouched.
+- **Web:** the six reports send their From and To dates as midnight IST at the start of From and midnight IST after To (ADR-147), the same conversion Collection Summary and Cancelled Bills use. The dates are part of the cache key, so each range is its own fetch. A missing or reversed range fetches nothing.
+- The reports still pick bills by the bill's own date in the browser too, unchanged, so the rows are the same as before for the same dates.
+
+**Consequences**
+- API and web together; no database change, no Migrate. A web build that sends the dates to an older API gets every bill back, still filtered in the browser, so it shows the right rows, just as slowly as before.
+- Changing the dates now shows a short loading state while the range is fetched, where before it was instant. Going back to a range seen in the last 30 seconds is instant from the cache.
+- A long range (a year) still fetches every bill in it.
+- Covered by a new repository test (From inclusive, To exclusive, an India-time offset, no range). Web `tsc --noEmit` and eslint are clean. Not checked in the browser with real bills: no login here.
+
 ### ADR-267: Accounts and Finance pages get a Refresh button; approval queues check back on their own
 **Date:** 2026-12-23
 **Status:** Accepted (extends ADR-134, ADR-106, ADR-109)
@@ -54,7 +72,7 @@ The Accounts pages had no way to reload their data. React Query reloads a page's
 
 **Consequences**
 - Web only; no API or database change, no Migrate.
-- Recent Bills, All Invoices and the reports still don't reload on their own: staff press Refresh, or they reload as before. The reports' dates still aren't part of the request, so changing dates filters the bills already loaded; Refresh is what fetches new ones.
+- Recent Bills, All Invoices and the reports still don't reload on their own: staff press Refresh, or they reload as before. (ADR-268 then makes the profit reports fetch by date, so a new date range also fetches.)
 - More requests while the Accounts pages are open: three small counts or lists every 30 s, paused while the browser tab is hidden.
 - Checked on a temporary page with the real tab bar and made-up queries (removed after): Refresh spins and is disabled while loading, reloads a `billings` query and leaves a `masters` one alone; with the clock set a day back, "Updated" shows the day and Refresh moves default dates to today; on a phone-width screen the button wraps under the tabs. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login: the 30 s and 15 s check-backs, and dates picked by hand staying put.
 

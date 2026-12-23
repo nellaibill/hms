@@ -253,6 +253,10 @@ export interface InvoiceListQuery {
   search?: string;
   paymentStatus?: InvoicePaymentStatus;
   category?: AccountCategory;
+  /** Only bills made at or after this instant (ISO), e.g. midnight IST of a report's From date (ADR-268). */
+  createdFrom?: string;
+  /** Only bills made before this instant (ISO), exclusive: midnight IST after a report's To date (ADR-268). */
+  createdTo?: string;
 }
 
 /** Mirrors HMS.Modules.Billing.Contracts.RecentBillConsultationResponse. */

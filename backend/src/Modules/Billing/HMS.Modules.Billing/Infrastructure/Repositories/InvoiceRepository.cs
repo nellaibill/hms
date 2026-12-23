@@ -68,6 +68,19 @@ internal class InvoiceRepository : IInvoiceRepository
             invoices = invoices.Where(i => i.Items.Any(li => li.BilledConsultantId == consultantId));
         }
 
+        // The profit reports' date range (ADR-268): From inclusive, To exclusive.
+        if (query.CreatedFrom is { } createdFrom)
+        {
+            var fromUtc = createdFrom.UtcDateTime;
+            invoices = invoices.Where(i => i.CreatedAt >= fromUtc);
+        }
+
+        if (query.CreatedTo is { } createdTo)
+        {
+            var toUtc = createdTo.UtcDateTime;
+            invoices = invoices.Where(i => i.CreatedAt < toUtc);
+        }
+
         invoices = ApplySort(invoices, query.Sort);
 
         var totalCount = await invoices.CountAsync(cancellationToken);

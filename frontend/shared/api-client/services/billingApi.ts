@@ -81,6 +81,8 @@ export class BillingApi {
         search: query.search,
         paymentStatus: query.paymentStatus,
         category: query.category,
+        createdFrom: query.createdFrom,
+        createdTo: query.createdTo,
       },
     });
 

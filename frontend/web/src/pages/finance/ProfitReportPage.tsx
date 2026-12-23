@@ -73,7 +73,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const { range, filters, appliedRange, appliedFilters: storedFilters, setRange, setFilters, reset } = useReportFilters('profit', () => setPage(1));
   const subReportFilters = useMemo(() => opSubReportFilters(subReport, storedFilters), [subReport, storedFilters]);
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
 
   // Each hook below primes a synchronous, module-level reference cache (Masters' registry.ts /
   // diagnostics' referenceCache.ts) that resolveItemCostPrice/describeBillingItem read

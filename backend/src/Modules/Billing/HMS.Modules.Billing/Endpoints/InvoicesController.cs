@@ -73,7 +73,7 @@ public class InvoicesController : ControllerBase
             : CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, Envelope(result.Value));
     }
 
-    /// <summary>Lists invoices with paging, search, sorting, and payment-status and OP/IP/Lab category filtering — the Unified Invoice Ledger.</summary>
+    /// <summary>Lists invoices with paging, search, sorting, and payment-status, OP/IP/Lab category and bill-date filtering — the Unified Invoice Ledger and the profit reports.</summary>
     [Authorize]
     [RequirePermission("finance-billing.view")]
     [HttpGet]

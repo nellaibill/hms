@@ -361,6 +361,14 @@ public record InvoiceListQuery
     /// each cut down to those lines. A consultant's own login is always held to their own id,
     /// whatever it asks for (ADR-148).</summary>
     public string? ConsultantId { get; init; }
+
+    /// <summary>Only bills made at or after this instant (ADR-268): the profit reports send the
+    /// start of their From date in India, so they fetch just the bills they show.</summary>
+    public DateTimeOffset? CreatedFrom { get; init; }
+
+    /// <summary>Only bills made before this instant, exclusive (ADR-268): the start of the day after
+    /// the report's To date.</summary>
+    public DateTimeOffset? CreatedTo { get; init; }
 }
 
 /// <summary>One department/consultant pairing on the visit behind a recent bill — mirrors

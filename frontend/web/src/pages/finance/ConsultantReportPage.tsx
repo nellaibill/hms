@@ -33,7 +33,7 @@ import {
 export default function ConsultantReportPage() {
   const { range, filters, appliedRange, appliedFilters, setRange, setFilters, reset } = useReportFilters('consultant');
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
   const { data: consultantOptions } = useMasterOptionsQuery('consultant');
 
   // Depends on consultantOptions even though getProfitRows doesn't take it as a parameter —

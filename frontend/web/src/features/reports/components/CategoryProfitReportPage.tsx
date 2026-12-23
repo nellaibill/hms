@@ -49,7 +49,7 @@ export function CategoryProfitReportPage({ billingType, title, description, icon
     setPage(1),
   );
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
 
   // Same reference-cache priming ProfitReportPage does — see that file's own comment for why
   // this is required even though the hooks' `data` looks unused at a glance.
