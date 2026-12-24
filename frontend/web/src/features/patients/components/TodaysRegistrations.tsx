@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { ConsultantName } from '@/components/ConsultantName';
 import { DepartmentName } from '@/components/DepartmentName';
+import { PatientNameLink } from '@/components/PatientNameLink';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { useTodaysRegistrationsQuery } from '../hooks/useTodaysRegistrationsQuery';
 
@@ -76,19 +76,11 @@ export function TodaysRegistrations() {
                     {formatTime(patient.createdAt)}
                   </td>
                   <td className="px-4 py-3">
-                    {/* rel="opener", not PatientNameLink's noopener: the sign-in is in sessionStorage,
-                        which the browser copies to a new tab only when the tab keeps its opener.
-                        Without it the new tab asks to sign in again. Safe here: it's our own page. */}
-                    <Link
-                      to={`/patients/registration/${patient.id}`}
-                      target="_blank"
-                      rel="opener"
-                      className="font-medium text-foreground hover:text-primary hover:underline"
-                    >
+                    <PatientNameLink patientId={patient.id} newTab>
                       {[patient.title, patient.firstName, patient.lastName]
                         .filter(Boolean)
                         .join(' ')}
-                    </Link>
+                    </PatientNameLink>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                     {patient.age} Yrs · {patient.gender}

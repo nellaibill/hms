@@ -49,7 +49,8 @@ Reception had no list of the day's new patients on the page where they register 
 - **Today is the hospital's day** (IST by the server's clock). It counts registration date alone, like the dashboard's New registrations, so a returning patient with a visit today isn't listed.
 - **No paging; the whole day is in one scrolling box.** The form has its own Previous and Next buttons, and a second pair below them would be easy to mix up. It stops at the latest 500 and says so, as a bulk import can create thousands in a day.
 - It reloads when a patient is saved, when the page is opened, and every minute for other counters' registrations. A page left open past midnight moves on to the new day.
-- A name opens the patient in a new tab, so a half-filled form isn't lost. The link uses `rel="opener"`: the sign-in is kept in `sessionStorage` (ADR-131), which the browser copies to a new tab only when the tab keeps its opener, so `noopener` made the new tab ask to sign in again. The two tabs then hold separate copies: logging out of one leaves the other signed in.
+- A name opens the patient in a new tab, so a half-filled form isn't lost.
+- **The shared patient-name link keeps the sign-in in the new tab.** `PatientNameLink` with `newTab` now uses `rel="opener"` instead of `noopener noreferrer`. The sign-in is kept in `sessionStorage` (ADR-131), which the browser copies to a new tab only when the tab keeps its opener, so the new tab used to ask to sign in again. This also fixes the same link in the phone-number-already-registered notice, OPD Billing Entry, New Admission and pharmacy Dispense Stock. The two tabs then hold separate copies: logging out of one leaves the other signed in. Ctrl+click still opens the sign-in page, as the browser gives that tab no opener.
 - Shown with `patient-management.view`, which the list API needs. The form itself is unchanged.
 
 **Consequences**
