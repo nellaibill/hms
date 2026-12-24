@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-272: Print Label on the patient's page
+**Date:** 2026-12-24
+**Status:** Accepted (follows ADR-211's scan label)
+
+**Context**
+The patient's page (`/patients/registration/:id`) could print only the full registration sheet. The user asked for a "Print Label" there, printed like the existing label, with the patient's name, age, gender, phone number and UHID. The only label in the app was the radiology scan label.
+
+**Decision**
+- **A Print Label button next to Print.** It opens the browser's print dialog with the label. Anyone who can open the page can use it, as with Print.
+- **The label is made like the scan label:** 100 × 50 mm, black on white, Arial, no margins, with its own `@page` size. Two columns: Name (capitals, no title), Age and Gender on the left, UHID and Phone on the right. A long name wraps in its own column, to four lines at most, and is then cut with "…", so everything always fits.
+- **The UHID prints in full** ("P-2026-41001"), as on the page. ADR-222's short form stays on the bill and the lab report only.
+- **The label replaces the full sheet as the page's print target only while it prints.** Two print targets on one page would print on top of each other. Print and Ctrl+P still print the sheet.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The label printer's Windows driver must be set to 100 × 50 mm stock and picked in the print dialog, as for the scan label.
+- Checked on the real page in a headless browser with made-up patients: one 100 × 50 mm page for a normal, a single and a very long name; the full sheet still prints on A4 afterwards. `tsc --noEmit` and eslint are clean. Not checked on the label printer.
+
 ### ADR-271: Today's registered patients below the New Patient Registration form
 **Date:** 2026-12-24
 **Status:** Accepted (uses ADR-129's registration-date filter; follows ADR-147)

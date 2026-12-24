@@ -1,7 +1,8 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
-import { PatientDetails, PatientPrintTemplate, PatientSummaryCard, usePatientQuery } from '../../features/patients';
+import { PatientDetails, PatientLabel, PatientPrintTemplate, PatientSummaryCard, usePatientQuery } from '../../features/patients';
 
 export default function PatientViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +24,21 @@ export default function PatientViewPage() {
       },
       { replace: true },
     );
+
+  // Print Label (ADR-272): the label takes the full sheet's place as the page's print target, then
+  // the sheet comes back once the print dialog closes, so Print and Ctrl+P still print the sheet.
+  const [isPrintingLabel, setIsPrintingLabel] = useState(false);
+  useEffect(() => {
+    if (!isPrintingLabel) return;
+    const finish = () => setIsPrintingLabel(false);
+    window.addEventListener('afterprint', finish);
+    // Let the label render into the print target before the print dialog reads the page.
+    const timer = setTimeout(() => window.print(), 100);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('afterprint', finish);
+    };
+  }, [isPrintingLabel]);
 
   if (isPending) {
     return (
@@ -57,13 +73,14 @@ export default function PatientViewPage() {
 
       <div className="flex flex-1 flex-col gap-3 p-3 pt-2 lg:p-4 lg:pt-2">
         <div className="flex w-full flex-col gap-3">
-          <PatientSummaryCard patient={patient} />
+          <PatientSummaryCard patient={patient} onPrintLabel={() => setIsPrintingLabel(true)} />
           <PatientDetails patient={patient} activeTab={activeTab} onActiveTabChange={setActiveTab} />
         </div>
       </div>
 
-      {/* What the Print button in PatientSummaryCard actually prints — hidden on screen. */}
-      <PatientPrintTemplate patient={patient} />
+      {/* What the Print and Print Label buttons in PatientSummaryCard actually print — hidden on
+          screen. One at a time: two print targets would print on top of each other. */}
+      {isPrintingLabel ? <PatientLabel patient={patient} /> : <PatientPrintTemplate patient={patient} />}
     </div>
   );
 }

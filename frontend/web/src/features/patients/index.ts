@@ -6,6 +6,7 @@ export * from './components/PatientBreakdownChart';
 export * from './components/PatientDetails';
 export * from './components/PatientDocumentUpload';
 export * from './components/PatientEditForm';
+export * from './components/PatientLabel';
 export * from './components/PatientListToolbar';
 export * from './components/PatientPrintTemplate';
 export * from './components/PatientRegistrationForm';

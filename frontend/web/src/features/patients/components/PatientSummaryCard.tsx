@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   Pencil,
   Printer,
+  Tag,
   Transgender,
   Trash2,
   UserRound,
@@ -33,6 +34,8 @@ import { VerifyPatientDialog } from './VerifyPatientDialog';
 
 interface PatientSummaryCardProps {
   patient: Patient;
+  /** Prints the patient label (ADR-272); the page swaps the label in for the full sheet. */
+  onPrintLabel: () => void;
 }
 
 function MetaItem({ children }: { children: React.ReactNode }) {
@@ -59,7 +62,7 @@ function GenderIcon({ gender, className }: { gender: Gender; className?: string 
  * left-rail card. Shows only fields that exist on the Patient record (plus Last Visit, sourced
  * from the real visits list); there's deliberately no Patient Type / Primary Doctor / Next
  * Appointment / Status row here since none of those are tracked in the schema yet. */
-export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
+export function PatientSummaryCard({ patient, onPrintLabel }: PatientSummaryCardProps) {
   const photoUrl = usePatientDocumentUrl(patient.id, 'Other');
   const { data: visits } = usePatientVisitsQuery(patient.id);
   const { hasPermission } = useAuth();
@@ -162,6 +165,10 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
             Print
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={onPrintLabel}>
+            <Tag className="h-4 w-4" />
+            Print Label
           </Button>
           {hasPermission('patient-management.delete') && (
             <DropdownMenu>
