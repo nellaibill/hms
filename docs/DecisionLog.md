@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-271: Today's registered patients below the New Patient Registration form
+**Date:** 2026-12-24
+**Status:** Accepted (uses ADR-129's registration-date filter; follows ADR-147)
+
+**Context**
+Reception had no list of the day's new patients on the page where they register them (`/patients/registration/new`). The user asked for a report of the patients newly registered on the current day, below the input form.
+
+**Decision**
+- **A "Patients Registered Today" card below the form**, with the date and the number of patients: S.No., Time, Patient, Age / Gender, UHID, Phone, Consultant and Department (of the latest visit), newest first.
+- **Today is the hospital's day** (IST by the server's clock). It counts registration date alone, like the dashboard's New registrations, so a returning patient with a visit today isn't listed.
+- **No paging; the whole day is in one scrolling box.** The form has its own Previous and Next buttons, and a second pair below them would be easy to mix up. It stops at the latest 500 and says so, as a bulk import can create thousands in a day.
+- It reloads when a patient is saved, when the page is opened, and every minute for other counters' registrations. A page left open past midnight moves on to the new day.
+- A name opens the patient in a new tab, so a half-filled form isn't lost. The link uses `rel="opener"`: the sign-in is kept in `sessionStorage` (ADR-131), which the browser copies to a new tab only when the tab keeps its opener, so `noopener` made the new tab ask to sign in again. The two tabs then hold separate copies: logging out of one leaves the other signed in.
+- Shown with `patient-management.view`, which the list API needs. The form itself is unchanged.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Checked on the real page in a headless browser with made-up API answers: list, empty day, failed load, no view permission, 150 patients, phone width, saving a new patient, and midnight. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
 ### ADR-270: Lab report Report Generation Time and Bill No.; the time on the Lab OP Report
 **Date:** 2026-12-23
 **Status:** Accepted (extends ADR-207, ADR-218, ADR-219, ADR-231; replaces ADR-218's Printed on the lab report)
