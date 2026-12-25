@@ -25,7 +25,8 @@ internal sealed record RadiologyLineItemRow(
     PaymentStatus PaymentStatus,
     bool IsVoided,
     InvoiceDiscountRequestStatus? DiscountStatus,
-    DateTime? ScanCompletedAt = null);
+    DateTime? ScanCompletedAt = null,
+    Guid VisitId = default);
 
 /// <summary>
 /// What the Radiology list's query narrows by, already worked out by InvoiceService from

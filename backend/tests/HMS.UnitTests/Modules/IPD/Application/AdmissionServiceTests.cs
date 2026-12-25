@@ -178,6 +178,22 @@ public class AdmissionServiceTests
         await _patientVisitService.Received(1).AssignIpNumberAsync(admission.PatientId, visitId, IpNumberTrigger.IssuedWithoutAdvance, Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>ADR-273: the IP label prints the patient's address.</summary>
+    [Fact]
+    public async Task GetByIdAsync_GivesThePatientsAddress()
+    {
+        var admission = HMS.Modules.IPD.Domain.Admission.Create(
+            "ADM-2026-12", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), _wardId, _bedId, DateTime.UtcNow, AdmissionType.Emergency, "Fever", null);
+        _repository.GetByIdAsync(admission.Id, Arg.Any<CancellationToken>()).Returns(admission);
+        var address = new HMS.Modules.Patients.Contracts.AddressResponse { AddressLine1 = "12, South Street", Pincode = "627002" };
+        _patientService.GetByIdAsync(admission.PatientId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientResponse>.Success(new PatientResponse { FirstName = "Kala", LastName = "Devi", Address = address }));
+
+        var result = await _sut.GetByIdAsync(admission.Id, CancellationToken.None);
+
+        result.Value!.PatientAddress.Should().Be(address);
+    }
+
     [Fact]
     public async Task IssueIpNumberWithoutAdvanceAsync_OnAnAdmissionWithNoVisit_FailsWithNoLinkedVisit()
     {

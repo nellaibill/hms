@@ -1,15 +1,14 @@
-import { ApiError, NetworkError, type RadiologyListItem } from '@hms/shared';
+import { ApiError, NetworkError, type RadiologyListItem, type VisitLabel } from '@hms/shared';
 import { ArrowLeft, CheckCircle2, Loader2, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast-context';
+import { LABEL_SIZE, LabelPrint, OpTestLabel, useLabelPrint, useVisitLabelQuery, type OpTestLabelFields } from '@/features/labels';
 import { useCompleteScanMutation } from '../hooks/useCompleteScanMutation';
-import { SCAN_LABEL_SIZE, scanLabelFields, type ScanLabelFields } from '../scanLabel';
 import { formatScanTime, scanPatientInitials, scanPatientName } from '../scanRow';
 import { BillingStatusBadge, ScanStatusBadge } from './ScanBadges';
-import { ScanLabel } from './ScanLabel';
 
 /** Why a pending scan can't be completed yet, in the scan room's words — or null when it can. */
 function completeBlockReason(scan: RadiologyListItem): string | null {
@@ -31,6 +30,25 @@ function describeError(error: unknown): string {
   return 'Something went wrong — the scan was NOT completed. Please try again.';
 }
 
+/** The scan's OP test label (ADR-273). `visit` fills in the OP No, token, date of visit and case,
+ * which print blank without it. `doneAt` stands in for the completion time in the preview. */
+function scanLabelFields(scan: RadiologyListItem, visit: VisitLabel | undefined, doneAt?: string | null): OpTestLabelFields {
+  return {
+    uhid: scan.patientUhid,
+    patientName: scan.patientFirstName ? [scan.patientFirstName, scan.patientLastName].filter(Boolean).join(' ') : scan.patientName,
+    age: scan.patientAge,
+    gender: scan.patientGender,
+    isIpVisit: Boolean(visit?.visitType && visit.visitType !== 'OP'),
+    visitNumber: visit?.visitNumber,
+    tokenLabel: visit?.tokenLabel,
+    caseText: visit?.case,
+    visitedAt: visit?.visitedAt,
+    consultantName: scan.consultantName ?? visit?.consultantName,
+    testName: scan.serviceName ?? '',
+    doneAt: doneAt ?? scan.scanCompletedAt,
+  };
+}
+
 interface SelectedScanPanelProps {
   scan: RadiologyListItem;
   onScanChange: (scan: RadiologyListItem) => void;
@@ -40,28 +58,25 @@ interface SelectedScanPanelProps {
 /**
  * One picked scan on the Radiology page (ADR-211): the patient, the scan and where it stands,
  * and "Complete scan". Completing opens the label as it will print; "Complete & print label"
- * marks the scan done (the server stamps the time, which the label prints as SCDate) and sends
+ * marks the scan done (the server stamps the time, which the label prints as Done On) and sends
  * the label to the printer. A scan is completed once — after that only "Reprint label" is
- * offered, for a label that jammed or tore, and it prints the same times.
+ * offered, for a label that jammed or tore. The visit's details are read again for each label, so
+ * a reprint has a case the doctor entered after the scan.
  */
 export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPanelProps) {
   const { toast } = useToast();
   const completeScan = useCompleteScanMutation();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [previewAt, setPreviewAt] = useState<string | null>(null);
-  const [printFields, setPrintFields] = useState<ScanLabelFields | null>(null);
+  const { label, printLabel } = useLabelPrint<OpTestLabelFields>();
+  const visit = useVisitLabelQuery({ patientId: scan.patientId, visitId: scan.visitId, consultantId: scan.consultantId });
 
   const isCompleted = Boolean(scan.scanCompletedAt);
   const blockReason = isCompleted ? null : completeBlockReason(scan);
 
-  function printLabel(fields: ScanLabelFields) {
-    setPrintFields(fields);
-    // Let the label render into the print target before the print dialog reads the page.
-    setTimeout(() => window.print(), 100);
-  }
-
   function openConfirm() {
     completeScan.reset();
+    void visit.refetch();
     setPreviewAt(new Date().toISOString());
     setConfirmOpen(true);
   }
@@ -72,9 +87,18 @@ export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPa
         setConfirmOpen(false);
         onScanChange(updated);
         toast({ title: 'Scan completed', description: `${updated.serviceName ?? 'Scan'} — label sent to the printer.`, variant: 'success' });
-        printLabel(scanLabelFields(updated));
+        printLabel(scanLabelFields(updated, visit.data));
       },
     });
+  }
+
+  async function handleReprint() {
+    const { data, isError } = await visit.refetch();
+    if (isError) {
+      toast({ title: 'Label not printed', description: 'The visit details could not be loaded. Please try again.', variant: 'error' });
+      return;
+    }
+    printLabel(scanLabelFields(scan, data));
   }
 
   return (
@@ -127,8 +151,8 @@ export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPa
                 <CheckCircle2 className="h-4 w-4" />
                 Completed {formatScanTime(scan.scanCompletedAt!)}
               </p>
-              <Button variant="outline" onClick={() => printLabel(scanLabelFields(scan))}>
-                <Printer className="mr-2 h-4 w-4" />
+              <Button variant="outline" onClick={() => void handleReprint()} disabled={visit.isFetching}>
+                {visit.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
                 Reprint label
               </Button>
             </>
@@ -155,12 +179,21 @@ export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPa
 
           <div className="flex justify-center overflow-x-auto rounded-md border border-dashed border-border bg-muted/40 p-4">
             <div className="shadow-md">
-              <ScanLabel fields={scanLabelFields(scan, previewAt)} />
+              <OpTestLabel fields={scanLabelFields(scan, visit.data, previewAt)} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Label {SCAN_LABEL_SIZE.widthMm} × {SCAN_LABEL_SIZE.heightMm} mm. SCDate is stamped when you complete the scan.
+            Label {LABEL_SIZE.widthMm} × {LABEL_SIZE.heightMm} mm. Done On is stamped when you complete the scan.
           </p>
+
+          {visit.isError && !visit.data && !visit.isFetching && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
+              <span>The visit details could not be loaded: OP No, Token No, DOV and Case will print blank.</span>
+              <Button variant="outline" size="sm" onClick={() => void visit.refetch()}>
+                Try again
+              </Button>
+            </div>
+          )}
 
           {completeScan.isError && (
             <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -172,19 +205,18 @@ export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPa
             <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={completeScan.isPending}>
               Cancel
             </Button>
-            <Button onClick={handleComplete} disabled={completeScan.isPending}>
-              {completeScan.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+            <Button onClick={handleComplete} disabled={completeScan.isPending || visit.isFetching}>
+              {completeScan.isPending || visit.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
               Complete &amp; print label
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {printFields && (
-        <div className="print-target hidden print:block">
-          <style>{`@media print { @page { size: ${SCAN_LABEL_SIZE.widthMm}mm ${SCAN_LABEL_SIZE.heightMm}mm; margin: 0; } }`}</style>
-          <ScanLabel fields={printFields} />
-        </div>
+      {label && (
+        <LabelPrint>
+          <OpTestLabel fields={label} />
+        </LabelPrint>
       )}
     </>
   );

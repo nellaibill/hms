@@ -26,6 +26,7 @@ export * from './hooks/useAdmissionsQuery';
 export * from './hooks/useBedStayHistory';
 export * from './hooks/useDoctorOrders';
 export * from './hooks/useIPDBilling';
+export * from './hooks/useIpLabelFields';
 export * from './hooks/useLabOrders';
 export * from './hooks/useMedicationAdministrations';
 export * from './hooks/useMedicationOrders';

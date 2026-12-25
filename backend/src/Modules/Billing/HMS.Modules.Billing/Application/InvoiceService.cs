@@ -1512,6 +1512,7 @@ internal partial class InvoiceService : IInvoiceService
                 InvoiceId = r.InvoiceId,
                 InvoiceLineItemId = r.InvoiceLineItemId,
                 InvoiceNumber = r.InvoiceNumber,
+                VisitId = r.VisitId,
                 PatientId = r.PatientId,
                 PatientName = r.PatientName,
                 PatientUhid = r.PatientUhid,
@@ -1575,7 +1576,7 @@ internal partial class InvoiceService : IInvoiceService
             invoice.Id, line.Id, invoice.InvoiceNumber, invoice.PatientId, invoice.PatientName, invoice.PatientUhid,
             line.ServiceId, line.PackageId, line.CustomServiceName, line.RateOptionName, line.IsBedside,
             line.BilledConsultantId, line.DepartmentId, invoice.CreatedAt, line.PaymentStatus, invoice.IsVoided,
-            invoice.DiscountStatus, line.ScanCompletedAt);
+            invoice.DiscountStatus, line.ScanCompletedAt, invoice.VisitId);
         var scans = await GetAllRadiologyServicesAsync(cancellationToken);
         var scansById = new Dictionary<string, DiagnosticServiceResponse>(StringComparer.OrdinalIgnoreCase);
         foreach (var scan in scans) scansById[scan.Id.ToString()] = scan;

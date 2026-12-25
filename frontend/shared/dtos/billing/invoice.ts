@@ -350,6 +350,8 @@ export interface RadiologyListItem {
   invoiceId: string;
   invoiceLineItemId: string;
   invoiceNumber: string;
+  /** The visit the scan was billed on: its label prints that visit's OP No, token and date (ADR-273). */
+  visitId: string;
   patientId: string;
   patientName: string;
   patientUhid: string;

@@ -37,6 +37,30 @@ _To be documented._
 
 ## Decisions
 
+### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
+**Date:** 2026-12-25
+**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label)
+
+**Context**
+The hospital sent its own label formats for its 10 × 5 cm label printer, one for an IP patient and one for an OP patient's finished test, with the note that the UHID must print as 00-00-00. The app had only the scan label (ADR-211) and the patient's page label (ADR-272).
+
+**Decision**
+- **IP label**, from Print Label on the admission page: UHID, IP No, Room No / Pt.Name, age and sex, Case / Address / DOA, Consultant. Room No is the bed number and Case the reason for admission. It isn't offered while the admission is only requested.
+- **OP test label**: UHID, OP No, Token No / Pt.Name, age and sex, Case / DOV, Consultant / Test Name, Done On. It takes the place of the scan label in Complete scan and Reprint label, so the bill number and billed date no longer print. A lab order's Report tab has a Print Label too, once a test has results.
+- **Done On** is the scan's completion time, or the time the lab results were last saved (ADR-270).
+- **Test Name on a lab label** is only what is done: the names on the bill once every test has results, otherwise each test that has them.
+- **Case on the OP label** is the doctor's main diagnosis, else the presenting complaint, else blank (the user's choice): nobody is asked to type it.
+- **OP No and IP No print as eight digits** ("00000012"). The number never restarts (ADR-173), so it is enough without the year. **The UHID prints as "04-10-02" on every label**, the patient's page label included.
+- **A test billed on an IP visit prints "IP No"** in place of "OP No", with no token.
+- **`GET /api/v1/opd-consultations/visit-label`** gives the visit's part of the label: number, token, time, consultant and case. It needs `diagnostics.view`, so scan and lab staff see the case without any right to open the consultation note. It only reads: it never starts a note.
+- **If the visit can't be read**, a scan can still be completed, and the dialog says what will print blank. A reprint or a lab label isn't printed; the user is told to try again.
+- Long text wraps, then is cut with "…": the name and test names after three lines, the address and consultant after two. With every line full it still fits.
+
+**Consequences**
+- No database change, no Migrate. The API must be updated with the web app. The Radiology list now also returns `visitId`, and an admission `patientAddress`.
+- A lab order placed from an IPD admission has no visit of its own, so it has no Print Label; the admission's label serves that patient.
+- Unit and architecture tests pass. Every label was printed from its real page in a headless browser with made-up patients: one 100 × 50 mm page each, and the lab report and registration sheet still print alone on A4. Not checked on the label printer or with real data.
+
 ### ADR-272: Print Label on the patient's page
 **Date:** 2026-12-24
 **Status:** Accepted (follows ADR-211's scan label)

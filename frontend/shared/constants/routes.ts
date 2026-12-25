@@ -430,6 +430,8 @@ export const API_ROUTES = {
     investigationServices: '/api/v1/opd-consultations/investigation-services',
     /** GET ?visitId= (finance-billing.view) — catalog-linked investigations to pre-add in OPD Billing Entry. */
     billableInvestigations: '/api/v1/opd-consultations/billable-investigations',
+    /** GET ?patientId=&visitId=&consultantId= (diagnostics.view): what an OP test label prints about the visit (ADR-273). */
+    visitLabel: '/api/v1/opd-consultations/visit-label',
   },
   /** Mirrors HMS.Modules.Pharmacy.Endpoints.*Controller — no PUT/DELETE anywhere, every list is append-only history. */
   pharmacy: {
