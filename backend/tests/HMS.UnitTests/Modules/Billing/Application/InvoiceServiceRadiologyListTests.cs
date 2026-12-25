@@ -139,6 +139,7 @@ public class InvoiceServiceRadiologyListTests
     public async Task GetRadiologyLineItemsAsync_FillsThePatientScanAndConsultant()
     {
         var patientId = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
         var consultantId = Guid.NewGuid();
         _patientService.GetByIdAsync(patientId, Arg.Any<CancellationToken>()).Returns(Result<PatientResponse>.Success(new PatientResponse
         {
@@ -153,7 +154,7 @@ public class InvoiceServiceRadiologyListTests
         _consultantService.GetByIdAsync(consultantId, Arg.Any<CancellationToken>())
             .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = consultantId, Name = "Dr. M. Lakshmanan" }));
         ReturnRows(
-            Row(patientId, UsgAbdomen.Id.ToString(), consultantId.ToString(), PaymentStatus.Paid),
+            Row(patientId, UsgAbdomen.Id.ToString(), consultantId.ToString(), PaymentStatus.Paid) with { VisitId = visitId },
             Row(patientId, UsgThyroid.Id.ToString(), consultantId.ToString()));
 
         var result = await _sut.GetRadiologyLineItemsAsync(new RadiologyListQuery(), CancellationToken.None);
@@ -169,6 +170,7 @@ public class InvoiceServiceRadiologyListTests
         first.CategoryId.Should().Be(UltrasoundId);
         first.ConsultantName.Should().Be("Dr. M. Lakshmanan");
         first.BillingStatus.Should().Be(RadiologyBillingStatus.Paid);
+        first.VisitId.Should().Be(visitId);
         result.Items[1].BillingStatus.Should().Be(RadiologyBillingStatus.NotPaid);
         // One patient, one consultant on the page: read once for the page, not once a line (the
         // consultant twice — for their name, and for the department their lines fall back to).
@@ -259,6 +261,8 @@ public class InvoiceServiceRadiologyListTests
         line.ScanCompletedBy.Should().Be(actorId);
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         result.Value!.ScanCompletedAt.Should().Be(line.ScanCompletedAt);
+        // ADR-273: the scan's label prints this visit's OP No, token and date.
+        result.Value.VisitId.Should().Be(invoice.VisitId).And.NotBeEmpty();
         result.Value.ServiceName.Should().Be("USG Abdomen & Pelvis");
         result.Value.PatientFirstName.Should().Be("Maha");
         result.Value.BillingStatus.Should().Be(RadiologyBillingStatus.Paid);

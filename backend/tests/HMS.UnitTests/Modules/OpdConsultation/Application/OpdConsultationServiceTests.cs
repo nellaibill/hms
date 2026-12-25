@@ -17,6 +17,8 @@ public class OpdConsultationServiceTests
 {
     private readonly IOpdConsultationRepository _repository = Substitute.For<IOpdConsultationRepository>();
     private readonly IOpdQueryService _opdQueryService = Substitute.For<IOpdQueryService>();
+    private readonly IPatientService _patientService = Substitute.For<IPatientService>();
+    private readonly IPatientVisitService _patientVisitService = Substitute.For<IPatientVisitService>();
     private readonly IDiagnosisService _diagnosisService = Substitute.For<IDiagnosisService>();
     private readonly IDiagnosticServiceService _diagnosticServiceService = Substitute.For<IDiagnosticServiceService>();
     private readonly IDepartmentService _departmentService = Substitute.For<IDepartmentService>();
@@ -29,7 +31,7 @@ public class OpdConsultationServiceTests
 
     public OpdConsultationServiceTests()
     {
-        _sut = new OpdConsultationService(_repository, _opdQueryService, _diagnosisService, _diagnosticServiceService, _departmentService, _consultantService, _clinicalNoteAiClient, _clock);
+        _sut = new OpdConsultationService(_repository, _opdQueryService, _patientService, _patientVisitService, _diagnosisService, _diagnosticServiceService, _departmentService, _consultantService, _clinicalNoteAiClient, _clock);
     }
 
     private sealed class FakeClock : TimeProvider
@@ -561,6 +563,152 @@ public class OpdConsultationServiceTests
         line.ServiceId.Should().Be(serviceId);
         line.ConsultantId.Should().Be(firstItem.ConsultantId);
         line.Priority.Should().Be(OpdInvestigationPriority.Urgent);
+    }
+
+    /* ------------------------------------------------------------ OP test done label (ADR-273) */
+
+    private static readonly DateTime VisitTime = new(2026, 12, 25, 4, 45, 0, DateTimeKind.Utc);
+
+    private static VisitConsultationResponse VisitLine(Guid consultantId, int? token = null, OpdConsultationStatus status = OpdConsultationStatus.Waiting) => new()
+    {
+        Id = Guid.NewGuid(),
+        ConsultantId = consultantId,
+        AppointmentTime = VisitTime,
+        Status = status,
+        TokenNumber = token,
+        TokenLabel = token is null ? null : $"R-{token}",
+    };
+
+    private (Guid PatientId, Guid VisitId) GivenVisit(VisitType visitType, string? visitNumber, params VisitConsultationResponse[] lines)
+    {
+        var (patientId, visitId) = (Guid.NewGuid(), Guid.NewGuid());
+        _patientService.GetByIdAsync(patientId, Arg.Any<CancellationToken>()).Returns(Result<PatientResponse>.Success(
+            new PatientResponse { Id = patientId, Title = Title.Mrs, FirstName = "Kala", LastName = "Devi", Age = 56, Gender = Gender.Female }));
+        _patientVisitService.GetByIdAsync(patientId, visitId, Arg.Any<CancellationToken>()).Returns(Result<PatientVisitResponse>.Success(
+            new PatientVisitResponse { VisitId = visitId, PatientId = patientId, VisitType = visitType, VisitNumber = visitNumber, Consultations = lines, CreatedAt = VisitTime.AddHours(-1) }));
+        return (patientId, visitId);
+    }
+
+    private Guid GivenConsultant(string name)
+    {
+        var id = Guid.NewGuid();
+        _consultantService.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = id, Name = name }));
+        return id;
+    }
+
+    private Guid GivenDiagnosis(string name)
+    {
+        var id = Guid.NewGuid();
+        _diagnosisService.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns(Result<DiagnosisResponse>.Success(new DiagnosisResponse { Id = id, Name = name }));
+        return id;
+    }
+
+    private void GivenNote(Guid consultationId, string? complaints, params (Guid Id, OpdDiagnosisType Type)[] diagnoses)
+    {
+        var note = OpdConsultationNote.Create(consultationId, Guid.NewGuid(), Guid.NewGuid(), createdBy: null);
+        note.SaveDetails(
+            heightCm: null, weightKg: null, pulseRate: null, bloodPressure: null, temperatureF: null, spO2Percent: null,
+            presentingComplaints: complaints, clinicalHistory: null, examinationFindings: null, planOfManagement: null,
+            reviewDate: null, followUpInstructions: null, emergencyReviewInstructions: null,
+            referralDepartmentId: null, referralConsultantId: null, referralReason: null, updatedBy: null);
+        note.ReplaceDiagnoses(diagnoses.Select(d => OpdConsultationDiagnosis.Create(note.Id, d.Id, d.Type)).ToList(), updatedBy: null);
+        _repository.GetByConsultationIdAsync(consultationId, Arg.Any<CancellationToken>()).Returns(note);
+    }
+
+    [Fact]
+    public async Task GetVisitLabelAsync_TakesTheTokenAndCaseFromTheBilledDoctorsConsultation()
+    {
+        var other = VisitLine(GivenConsultant("Dr. S. Meena"), token: 1);
+        var billedDoctor = GivenConsultant("Dr. Arun Kumar");
+        var billed = VisitLine(billedDoctor, token: 3);
+        var (patientId, visitId) = GivenVisit(VisitType.OP, "OP-2026-12", other, billed);
+        GivenNote(other.Id, complaints: "Knee pain");
+        GivenNote(billed.Id, "Fever for three days", (GivenDiagnosis("Anaemia"), OpdDiagnosisType.Secondary), (GivenDiagnosis("Fever"), OpdDiagnosisType.Primary));
+
+        var label = await _sut.GetVisitLabelAsync(patientId, visitId, billedDoctor, CancellationToken.None);
+
+        label.Should().Be(new VisitLabelResponse
+        {
+            PatientName = "Kala Devi",
+            Age = 56,
+            Gender = Gender.Female,
+            VisitType = VisitType.OP,
+            VisitNumber = "OP-2026-12",
+            TokenLabel = "R-3",
+            VisitedAt = VisitTime,
+            ConsultantName = "Dr. Arun Kumar",
+            Case = "Fever",
+        });
+    }
+
+    [Fact]
+    public async Task GetVisitLabelAsync_WithNoDiagnosis_GivesTheComplaintsOnOneLine()
+    {
+        var line = VisitLine(GivenConsultant("Dr. Arun Kumar"));
+        var (patientId, visitId) = GivenVisit(VisitType.OP, "OP-2026-12", line);
+        GivenNote(line.Id, complaints: " Fever\r\n  and cough ");
+
+        var label = await _sut.GetVisitLabelAsync(patientId, visitId, line.ConsultantId, CancellationToken.None);
+
+        label.Case.Should().Be("Fever and cough");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetVisitLabelAsync_BeforeTheDoctorEntersAnything_LeavesTheCaseBlankAndCreatesNoNote(bool emptyNote)
+    {
+        var line = VisitLine(GivenConsultant("Dr. Arun Kumar"));
+        var (patientId, visitId) = GivenVisit(VisitType.OP, visitNumber: null, line);
+        if (emptyNote) GivenNote(line.Id, complaints: "  ");
+
+        var label = await _sut.GetVisitLabelAsync(patientId, visitId, line.ConsultantId, CancellationToken.None);
+
+        label.Case.Should().BeNull();
+        label.VisitNumber.Should().BeNull();
+        label.TokenLabel.Should().BeNull();
+        label.PatientName.Should().Be("Kala Devi");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<OpdConsultationNote>(), Arg.Any<CancellationToken>());
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetVisitLabelAsync_WhenTheBilledDoctorIsntOnTheVisit_UsesTheVisitsLiveConsultationButNamesTheBilledDoctor()
+    {
+        var cancelled = VisitLine(Guid.NewGuid(), token: 1, status: OpdConsultationStatus.Cancelled);
+        var seen = VisitLine(Guid.NewGuid(), token: 2);
+        var (patientId, visitId) = GivenVisit(VisitType.OP, "OP-2026-12", cancelled, seen);
+
+        var label = await _sut.GetVisitLabelAsync(patientId, visitId, GivenConsultant("Dr. S. Meena"), CancellationToken.None);
+
+        label.TokenLabel.Should().Be("R-2");
+        label.ConsultantName.Should().Be("Dr. S. Meena");
+    }
+
+    [Fact]
+    public async Task GetVisitLabelAsync_ForAnIpVisitWithNoConsultation_GivesItsIpNoAndTheDayItWasRecorded()
+    {
+        var (patientId, visitId) = GivenVisit(VisitType.IP, "IP-2026-13");
+
+        var label = await _sut.GetVisitLabelAsync(patientId, visitId, consultantId: null, CancellationToken.None);
+
+        label.VisitType.Should().Be(VisitType.IP);
+        label.VisitNumber.Should().Be("IP-2026-13");
+        label.VisitedAt.Should().Be(VisitTime.AddHours(-1));
+        label.ConsultantName.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetVisitLabelAsync_ForABillWithNoVisitBehindIt_StillNamesThePatient()
+    {
+        // Such a bill holds the patient's own id as its visit.
+        var (patientId, _) = GivenVisit(VisitType.OP, "OP-2026-12");
+        _patientVisitService.GetByIdAsync(patientId, patientId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientVisitResponse>.Failure(PatientErrorCodes.VisitNotFound, "not found"));
+
+        var label = await _sut.GetVisitLabelAsync(patientId, patientId, consultantId: null, CancellationToken.None);
+
+        label.Should().Be(new VisitLabelResponse { PatientName = "Kala Devi", Age = 56, Gender = Gender.Female });
     }
 
     /* ------------------------------------------------------------ Scheduled visits */

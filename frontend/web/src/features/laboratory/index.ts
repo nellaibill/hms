@@ -31,6 +31,7 @@ export * from './hooks/useSubmitForVerificationMutation';
 export * from './hooks/useVerifyMutation';
 export * from './labAccess';
 export * from './labBackLink';
+export * from './labLabel';
 export * from './labPayment';
 export * from './resultEntryMode';
 export * from './resultTemplates';

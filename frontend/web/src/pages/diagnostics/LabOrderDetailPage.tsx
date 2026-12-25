@@ -1,4 +1,4 @@
-import { AlertTriangle, FileCheck2, FlaskConical, Loader2, PackageSearch, Printer, RotateCcw, SendToBack } from 'lucide-react';
+import { AlertTriangle, FileCheck2, FlaskConical, Loader2, PackageSearch, Printer, RotateCcw, SendToBack, Tag } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
@@ -22,6 +22,7 @@ import {
   hasResults,
   isLabResultItem,
   labAccess,
+  labLabelTestNames,
   matchResultTemplates,
   resolveRange,
   serviceRangeKey,
@@ -46,6 +47,8 @@ import {
   type LabOrderItem,
   type SaveOrderResultsRequest,
 } from '@/features/laboratory';
+import { LabelPrint, OpTestLabel, useLabelPrint, useVisitLabelQuery, type OpTestLabelFields } from '@/features/labels';
+import { useToast } from '@/components/ui/toast-context';
 import { formatCurrency } from '@/features/billing';
 import { CHARGE_TEXT_CLASS } from '@/features/reports/chargeStyle';
 import { usePatientQuery } from '@/features/patients';
@@ -240,6 +243,35 @@ export default function LabOrderDetailPage() {
     return { unit, referenceRange: range ? resolveRange(range, patientRangeContext).text : null };
   };
   const enteredCount = resultItems.filter(hasResults).length;
+
+  // Print Label (ADR-273): the OP test label for the tests with results. The visit's details are
+  // read as it prints. An order placed from an IPD admission has no visit of its own: that
+  // patient's label is printed from the admission.
+  const { toast } = useToast();
+  const { label, printLabel } = useLabelPrint<OpTestLabelFields>();
+  const labelConsultantId = resultItems.find((item) => item.consultantId)?.consultantId;
+  const labelVisit = useVisitLabelQuery({ patientId: order?.patientId ?? '', visitId: order?.visitId ?? '', consultantId: labelConsultantId });
+  async function handlePrintLabel(labOrder: LabOrder) {
+    const { data: visit, isError: visitFailed } = await labelVisit.refetch();
+    if (visitFailed || !visit) {
+      toast({ title: 'Label not printed', description: 'The visit details could not be loaded. Please try again.', variant: 'error' });
+      return;
+    }
+    printLabel({
+      uhid: labOrder.patientUhid,
+      patientName: visit.patientName ?? labOrder.patientName,
+      age: visit.age,
+      gender: visit.gender,
+      isIpVisit: Boolean(visit.visitType && visit.visitType !== 'OP'),
+      visitNumber: visit.visitNumber,
+      tokenLabel: visit.tokenLabel,
+      caseText: visit.case,
+      visitedAt: visit.visitedAt,
+      consultantName: visit.consultantName,
+      testName: labLabelTestNames(resultItems, bill),
+      doneAt: labOrder.resultsSavedAt,
+    });
+  }
 
   // ADR-219: the lab list's View Details opens the Overview (?tab=overview), with the bill.
   const [searchParams] = useSearchParams();
@@ -599,6 +631,17 @@ export default function LabOrderDetailPage() {
                   <Printer className="h-4 w-4" />
                   Print
                 </Button>
+                {order.visitId && (
+                  <Button
+                    variant="outline"
+                    className="gap-1.5"
+                    disabled={enteredCount === 0 || labelVisit.isFetching}
+                    onClick={() => void handlePrintLabel(order)}
+                  >
+                    {labelVisit.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Tag className="h-4 w-4" />}
+                    Print Label
+                  </Button>
+                )}
                 {LAB_RESULT_ENTRY_ONLY && (
                   <span className="text-xs text-muted-foreground">
                     {enteredCount === 0
@@ -633,7 +676,8 @@ export default function LabOrderDetailPage() {
                 {order.reportReleasedAt && <Badge variant="success">Released {new Date(order.reportReleasedAt).toLocaleString('en-IN')}</Badge>}
               </div>
 
-              <div className="rounded-lg border border-border bg-muted/20 p-4">
+              {/* The report is a print target too: it stays out of the way while the label prints. */}
+              <div className={`rounded-lg border border-border bg-muted/20 p-4 ${label ? 'print:hidden' : ''}`}>
                 <p className="mb-3 text-xs text-muted-foreground">
                   {LAB_RESULT_ENTRY_ONLY ? 'Report preview: this is what prints.' : 'Print preview (visible on the printed page only):'}
                 </p>
@@ -672,6 +716,12 @@ export default function LabOrderDetailPage() {
           onConfirm={(request) => rejectSampleMutation.mutate({ itemId: rejectingItem.id, request }, { onSuccess: () => setRejectingItem(null) })}
           onCancel={() => setRejectingItem(null)}
         />
+      )}
+
+      {label && (
+        <LabelPrint>
+          <OpTestLabel fields={label} />
+        </LabelPrint>
       )}
     </div>
   );

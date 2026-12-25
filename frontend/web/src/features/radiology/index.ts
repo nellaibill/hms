@@ -1,7 +1,6 @@
 export * from './components/PatientXrayImages';
 export * from './components/RadiologyScanList';
 export * from './components/ScanBadges';
-export * from './components/ScanLabel';
 export * from './components/SelectedScanPanel';
 export * from './components/VerdictBadge';
 export * from './components/XrayAnalysisResult';
@@ -13,5 +12,4 @@ export * from './hooks/useCompleteScanMutation';
 export * from './hooks/useRadiologyLinesQuery';
 export * from './parseXrayAnalysis';
 export * from './scanFilters';
-export * from './scanLabel';
 export * from './scanRow';

@@ -328,6 +328,34 @@ public class OpdConsultationsController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<BillableInvestigationResponse>> { Data = result });
     }
 
+    /// <summary>What an "OP test done" label prints about the visit a scan or lab test was billed
+    /// on (ADR-273): OP No, token, date of visit, consultant and case. Gated on diagnostics.view,
+    /// not clinical-care: the scan room and the lab print the label, and of the doctor's note it
+    /// gives only the diagnosis (or complaint) the label shows. <c>consultantId</c> is the doctor
+    /// the test was billed to, as the bill holds it.</summary>
+    /// <response code="200">The label's details; whatever isn't known is left out.</response>
+    /// <response code="400">patientId or visitId is missing.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("visit-label")]
+    public async Task<IActionResult> GetVisitLabel([FromQuery] Guid patientId, [FromQuery] Guid visitId, [FromQuery] string? consultantId, CancellationToken cancellationToken)
+    {
+        if (patientId == Guid.Empty || visitId == Guid.Empty)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                ErrorCode = "VALIDATION.FAILED",
+                Message = "patientId and visitId are required.",
+                CorrelationId = HttpContext.GetCorrelationId(),
+                Timestamp = DateTime.UtcNow,
+            });
+        }
+
+        var billedConsultantId = Guid.TryParse(consultantId, out var parsed) ? parsed : (Guid?)null;
+        var result = await _service.GetVisitLabelAsync(patientId, visitId, billedConsultantId, cancellationToken);
+        return Ok(new ApiResponse<VisitLabelResponse> { Data = result });
+    }
+
     private static ApiResponse<OpdConsultationDetailResponse> Envelope(OpdConsultationDetailResponse? data) => new() { Data = data };
 
     private static ApiResponse<OpdConsultationNoteResponse> Envelope(OpdConsultationNoteResponse? data) => new() { Data = data };

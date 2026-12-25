@@ -1,3 +1,4 @@
+import type { Gender, VisitType } from '../../enums/patients';
 import type { OpdTokenQueue } from '../patients/patientVisit';
 
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.OpdConsultationNoteStatus. */
@@ -83,6 +84,32 @@ export interface BillableInvestigation {
   name: string;
   department: OpdInvestigationDepartment;
   priority: OpdInvestigationPriority;
+}
+
+/** What an "OP test done" label prints about a visit (ADR-273): `consultantId` is the doctor the
+ * scan or test was billed to. */
+export interface VisitLabelQuery {
+  patientId: string;
+  visitId: string;
+  consultantId?: string | null;
+}
+
+/** Mirrors HMS.Modules.OpdConsultation.Contracts.VisitLabelResponse (ADR-273). A field is unset
+ * when it isn't known: the number and token until the consultation fee is paid, the case until
+ * the doctor has entered a diagnosis or a complaint. */
+export interface VisitLabel {
+  /** First and last name, without the title. */
+  patientName?: string | null;
+  age?: number | null;
+  gender?: Gender | null;
+  visitType?: VisitType | null;
+  /** "OP-…", or "IP-…" for a visit that isn't an OP one. */
+  visitNumber?: string | null;
+  /** "R-3" / "P-1". */
+  tokenLabel?: string | null;
+  visitedAt?: string | null;
+  consultantName?: string | null;
+  case?: string | null;
 }
 
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.SaveOpdConsultationRequest — the same

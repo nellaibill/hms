@@ -1,5 +1,5 @@
 import { ApiError, type DischargeAdmissionFormValues, type TransferBedFormValues } from '@hms/shared';
-import { ClipboardList, Loader2, Repeat } from 'lucide-react';
+import { ClipboardList, Loader2, Repeat, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
@@ -27,10 +27,12 @@ import {
   VitalsPanel,
   useAdmissionQuery,
   useDischargeMutation,
+  useIpLabelFields,
   useIssueIpNumberMutation,
   useTransferBedMutation,
 } from '../../features/ipd/admissions';
 import { useAuth } from '../../features/auth/AuthContext';
+import { IpLabel, LabelPrint, useLabelPrint, type IpLabelFields } from '../../features/labels';
 import { DischargeSummaryEntryCard, useCanViewDischargeSummary } from '../../features/dischargeSummary';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { fromHospitalDateTimeInput } from '@/lib/hospitalTime';
@@ -56,6 +58,9 @@ export default function AdmissionViewPage() {
   const { hasPermission } = useAuth();
   const canViewDischargeSummary = useCanViewDischargeSummary();
   const { toast } = useToast();
+  // Print Label (ADR-273): the IP patient's label.
+  const ipLabelFields = useIpLabelFields(admission);
+  const { label, printLabel } = useLabelPrint<IpLabelFields>();
 
   if (isPending) {
     return (
@@ -132,8 +137,21 @@ export default function AdmissionViewPage() {
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">Patient Summary</CardTitle>
+            {/* An admission that is only requested has no bed or admission date to print yet. */}
+            {admission.status !== 'Requested' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                disabled={!ipLabelFields}
+                onClick={() => ipLabelFields && printLabel(ipLabelFields)}
+              >
+                <Tag className="h-4 w-4" />
+                Print Label
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="UHID" value={admission.uhid} />
@@ -401,6 +419,12 @@ export default function AdmissionViewPage() {
           />
         )}
       </div>
+
+      {label && (
+        <LabelPrint>
+          <IpLabel fields={label} />
+        </LabelPrint>
+      )}
     </div>
   );
 }

@@ -37,6 +37,68 @@ _To be documented._
 
 ## Decisions
 
+### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
+**Date:** 2026-12-25
+**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label)
+
+**Context**
+The hospital sent its own label formats for its 10 × 5 cm label printer, one for an IP patient and one for an OP patient's finished test, with the note that the UHID must print as 00-00-00. The app had only the scan label (ADR-211) and the patient's page label (ADR-272).
+
+**Decision**
+- **IP label**, from Print Label on the admission page: UHID, IP No, Room No / Pt.Name, age and sex, Case / Address / DOA, Consultant. Room No is the bed number and Case the reason for admission. It isn't offered while the admission is only requested.
+- **OP test label**: UHID, OP No, Token No / Pt.Name, age and sex, Case / DOV, Consultant / Test Name, Done On. It takes the place of the scan label in Complete scan and Reprint label, so the bill number and billed date no longer print. A lab order's Report tab has a Print Label too, once a test has results.
+- **Done On** is the scan's completion time, or the time the lab results were last saved (ADR-270).
+- **Test Name on a lab label** is only what is done: the names on the bill once every test has results, otherwise each test that has them.
+- **Case on the OP label** is the doctor's main diagnosis, else the presenting complaint, else blank (the user's choice): nobody is asked to type it.
+- **OP No and IP No print as eight digits** ("00000012"). The number never restarts (ADR-173), so it is enough without the year. **The UHID prints as "04-10-02" on every label**, the patient's page label included.
+- **A test billed on an IP visit prints "IP No"** in place of "OP No", with no token.
+- **`GET /api/v1/opd-consultations/visit-label`** gives the visit's part of the label: number, token, time, consultant and case. It needs `diagnostics.view`, so scan and lab staff see the case without any right to open the consultation note. It only reads: it never starts a note.
+- **If the visit can't be read**, a scan can still be completed, and the dialog says what will print blank. A reprint or a lab label isn't printed; the user is told to try again.
+- Long text wraps, then is cut with "…": the name and test names after three lines, the address and consultant after two. With every line full it still fits.
+
+**Consequences**
+- No database change, no Migrate. The API must be updated with the web app. The Radiology list now also returns `visitId`, and an admission `patientAddress`.
+- A lab order placed from an IPD admission has no visit of its own, so it has no Print Label; the admission's label serves that patient.
+- Unit and architecture tests pass. Every label was printed from its real page in a headless browser with made-up patients: one 100 × 50 mm page each, and the lab report and registration sheet still print alone on A4. Not checked on the label printer or with real data.
+
+### ADR-272: Print Label on the patient's page
+**Date:** 2026-12-24
+**Status:** Accepted (follows ADR-211's scan label)
+
+**Context**
+The patient's page (`/patients/registration/:id`) could print only the full registration sheet. The user asked for a "Print Label" there, printed like the existing label, with the patient's name, age, gender, phone number and UHID. The only label in the app was the radiology scan label.
+
+**Decision**
+- **A Print Label button next to Print.** It opens the browser's print dialog with the label. Anyone who can open the page can use it, as with Print.
+- **The label is made like the scan label:** 100 × 50 mm, black on white, Arial, no margins, with its own `@page` size. Two columns: Name (capitals, no title), Age and Gender on the left, UHID and Phone on the right. A long name wraps in its own column, to four lines at most, and is then cut with "…", so everything always fits.
+- **The UHID prints in full** ("P-2026-41001"), as on the page. ADR-222's short form stays on the bill and the lab report only.
+- **The label replaces the full sheet as the page's print target only while it prints.** Two print targets on one page would print on top of each other. Print and Ctrl+P still print the sheet.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The label printer's Windows driver must be set to 100 × 50 mm stock and picked in the print dialog, as for the scan label.
+- Checked on the real page in a headless browser with made-up patients: one 100 × 50 mm page for a normal, a single and a very long name; the full sheet still prints on A4 afterwards. `tsc --noEmit` and eslint are clean. Not checked on the label printer.
+
+### ADR-271: Today's registered patients below the New Patient Registration form
+**Date:** 2026-12-24
+**Status:** Accepted (uses ADR-129's registration-date filter; follows ADR-147)
+
+**Context**
+Reception had no list of the day's new patients on the page where they register them (`/patients/registration/new`). The user asked for a report of the patients newly registered on the current day, below the input form.
+
+**Decision**
+- **A "Patients Registered Today" card below the form**, with the date and the number of patients: S.No., Time, Patient, Age / Gender, UHID, Phone, Consultant and Department (of the latest visit), newest first.
+- **Today is the hospital's day** (IST by the server's clock). It counts registration date alone, like the dashboard's New registrations, so a returning patient with a visit today isn't listed.
+- **No paging; the whole day is in one scrolling box.** The form has its own Previous and Next buttons, and a second pair below them would be easy to mix up. It stops at the latest 500 and says so, as a bulk import can create thousands in a day.
+- It reloads when a patient is saved, when the page is opened, and every minute for other counters' registrations. A page left open past midnight moves on to the new day.
+- A name opens the patient in a new tab, so a half-filled form isn't lost.
+- **The shared patient-name link keeps the sign-in in the new tab.** `PatientNameLink` with `newTab` now uses `rel="opener"` instead of `noopener noreferrer`. The sign-in is kept in `sessionStorage` (ADR-131), which the browser copies to a new tab only when the tab keeps its opener, so the new tab used to ask to sign in again. This also fixes the same link in the phone-number-already-registered notice, OPD Billing Entry, New Admission and pharmacy Dispense Stock. The two tabs then hold separate copies: logging out of one leaves the other signed in. Ctrl+click still opens the sign-in page, as the browser gives that tab no opener.
+- Shown with `patient-management.view`, which the list API needs. The form itself is unchanged.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Checked on the real page in a headless browser with made-up API answers: list, empty day, failed load, no view permission, 150 patients, phone width, saving a new patient, and midnight. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
 ### ADR-270: Lab report Report Generation Time and Bill No.; the time on the Lab OP Report
 **Date:** 2026-12-23
 **Status:** Accepted (extends ADR-207, ADR-218, ADR-219, ADR-231; replaces ADR-218's Printed on the lab report)

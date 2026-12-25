@@ -99,12 +99,21 @@ public interface IOpdConsultationService
     /// <summary>The catalog-linked investigations ordered on one visit's consultation notes, for
     /// OPD Billing Entry to pre-add (OPD-01). One entry per distinct service per visit.</summary>
     Task<IReadOnlyList<BillableInvestigationResponse>> GetBillableInvestigationsAsync(Guid visitId, CancellationToken cancellationToken);
+
+    /// <summary>What an "OP test done" label prints about the patient and the visit a scan or lab
+    /// test was billed on (ADR-273). The token, visit time and case come from the visit's
+    /// consultation with <paramref name="consultantId"/> (the doctor the test was billed to), or
+    /// its first consultation when that doctor isn't on the visit. Read-only: it never creates a
+    /// note, and leaves out whatever can't be found rather than failing.</summary>
+    Task<VisitLabelResponse> GetVisitLabelAsync(Guid patientId, Guid visitId, Guid? consultantId, CancellationToken cancellationToken);
 }
 
 internal class OpdConsultationService : IOpdConsultationService
 {
     private readonly IOpdConsultationRepository _repository;
     private readonly IOpdQueryService _opdQueryService;
+    private readonly IPatientService _patientService;
+    private readonly IPatientVisitService _patientVisitService;
     private readonly IDiagnosisService _diagnosisService;
     private readonly IDiagnosticServiceService _diagnosticServiceService;
     private readonly IDepartmentService _departmentService;
@@ -115,6 +124,8 @@ internal class OpdConsultationService : IOpdConsultationService
     public OpdConsultationService(
         IOpdConsultationRepository repository,
         IOpdQueryService opdQueryService,
+        IPatientService patientService,
+        IPatientVisitService patientVisitService,
         IDiagnosisService diagnosisService,
         IDiagnosticServiceService diagnosticServiceService,
         IDepartmentService departmentService,
@@ -124,6 +135,8 @@ internal class OpdConsultationService : IOpdConsultationService
     {
         _repository = repository;
         _opdQueryService = opdQueryService;
+        _patientService = patientService;
+        _patientVisitService = patientVisitService;
         _diagnosisService = diagnosisService;
         _diagnosticServiceService = diagnosticServiceService;
         _departmentService = departmentService;
@@ -646,6 +659,63 @@ internal class OpdConsultationService : IOpdConsultationService
         }
 
         return billable;
+    }
+
+    public async Task<VisitLabelResponse> GetVisitLabelAsync(Guid patientId, Guid visitId, Guid? consultantId, CancellationToken cancellationToken)
+    {
+        var patientResult = await _patientService.GetByIdAsync(patientId, cancellationToken);
+        var patient = patientResult.IsSuccess ? patientResult.Value : null;
+        var visitResult = await _patientVisitService.GetByIdAsync(patientId, visitId, cancellationToken);
+        var visit = visitResult.IsSuccess ? visitResult.Value : null;
+
+        var lines = visit?.Consultations.Where(c => c.Status != OpdConsultationStatus.Cancelled).ToList() ?? [];
+        var line = lines.FirstOrDefault(c => c.ConsultantId == consultantId)
+            ?? lines.FirstOrDefault(c => c.TokenLabel is not null)
+            ?? lines.FirstOrDefault();
+
+        string? consultantName = null;
+        if ((consultantId ?? line?.ConsultantId) is { } namedConsultantId)
+        {
+            var consultant = await _consultantService.GetByIdAsync(namedConsultantId, cancellationToken);
+            consultantName = consultant.IsSuccess ? consultant.Value?.Name : null;
+        }
+
+        return new VisitLabelResponse
+        {
+            PatientName = patient is null ? null : $"{patient.FirstName} {patient.LastName}".Trim(),
+            Age = patient?.Age,
+            Gender = patient?.Gender,
+            VisitType = visit?.VisitType,
+            VisitNumber = visit?.VisitNumber,
+            TokenLabel = line?.TokenLabel,
+            VisitedAt = line?.AppointmentTime ?? visit?.CreatedAt,
+            ConsultantName = consultantName,
+            Case = line is null ? null : await FindCaseAsync(line.Id, cancellationToken),
+        };
+    }
+
+    /// <summary>A consultation's case for a label: its main (Primary) diagnosis, else any other
+    /// diagnosis, else the presenting complaints on one line — or null while the doctor has
+    /// entered none of them.</summary>
+    private async Task<string?> FindCaseAsync(Guid consultationId, CancellationToken cancellationToken)
+    {
+        var note = await _repository.GetByConsultationIdAsync(consultationId, cancellationToken);
+        if (note is null)
+        {
+            return null;
+        }
+
+        foreach (var diagnosis in note.Diagnoses.OrderBy(d => d.Type == OpdDiagnosisType.Primary ? 0 : 1))
+        {
+            var entry = await _diagnosisService.GetByIdAsync(diagnosis.DiagnosisId, cancellationToken);
+            if (entry is { IsSuccess: true, Value: not null })
+            {
+                return entry.Value.Name;
+            }
+        }
+
+        var complaints = string.Join(' ', (note.PresentingComplaints ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return complaints.Length > 0 ? complaints : null;
     }
 
     private static DiagnosticTestServiceType ToServiceType(OpdInvestigationDepartment department) => department switch

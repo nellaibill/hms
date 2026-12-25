@@ -29,6 +29,9 @@ public record RadiologyListItem
     public Guid InvoiceId { get; init; }
     public Guid InvoiceLineItemId { get; init; }
     public string InvoiceNumber { get; init; } = string.Empty;
+    /// <summary>The visit the scan was billed on: its label prints that visit's OP No, token and
+    /// date (ADR-273).</summary>
+    public Guid VisitId { get; init; }
     public Guid PatientId { get; init; }
     /// <summary>The name on the bill.</summary>
     public string PatientName { get; init; } = string.Empty;
