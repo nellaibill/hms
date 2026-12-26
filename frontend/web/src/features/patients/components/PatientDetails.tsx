@@ -38,6 +38,7 @@ import { maskIdNumber } from '../maskIdNumber';
 import { useAddPatientAllergyMutation, useDeletePatientDocumentMutation, useRemovePatientAllergyMutation } from '../hooks/usePatientMutations';
 import { usePatientAdmissionsQuery } from '../hooks/usePatientAdmissionsQuery';
 import { usePatientDocumentsQuery } from '../hooks/usePatientDocumentsQuery';
+import { usePatientFiles, type PatientFile } from '../hooks/usePatientFiles';
 import { patientDocumentsQueryKey, usePatientDocumentUrl } from '../hooks/usePatientDocumentUrl';
 import { usePatientVisitsQuery } from '../hooks/usePatientVisitsQuery';
 import { PatientBillingPanel } from './PatientBillingPanel';
@@ -49,7 +50,7 @@ import { PatientNextScheduleTab } from './PatientNextScheduleTab';
 import { VisitNumberLabel } from './VisitNumberLabel';
 import { visitNumberText } from '../visitNumberText';
 import { PatientDocumentUpload } from './PatientDocumentUpload';
-import { PatientDocumentRow } from './PatientDocumentRow';
+import { PatientFileRow } from './PatientFileRow';
 import type { DocumentResponse, PatientVisit, VisitConsultation } from '@hms/shared';
 
 interface PatientDetailsProps {
@@ -576,19 +577,19 @@ function RecentVisitsCard({ patient, onViewAll }: { patient: Patient; onViewAll:
 
 /* --------------------------------------------------------------------- Recent Documents */
 
+/** The latest of the patient's uploaded files and lab reports (ADR-275). */
 function RecentDocumentsCard({ patient, onViewAll }: { patient: Patient; onViewAll: () => void }) {
-  const { data: documents, isPending } = usePatientDocumentsQuery(patient.id);
-  const recent = [...(documents ?? [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const { files, isPending, labReportsFailed } = usePatientFiles(patient.id);
 
   return (
     <SectionCard
       title="Recent Documents"
       icon={FileText}
       action={
-        documents &&
-        documents.length > 0 && (
+        !isPending &&
+        files.length > 0 && (
           <button type="button" onClick={onViewAll} className="text-xs font-medium text-primary hover:underline">
-            View All Documents ({documents.length})
+            View All Documents ({files.length})
           </button>
         )
       }
@@ -598,15 +599,16 @@ function RecentDocumentsCard({ patient, onViewAll }: { patient: Patient; onViewA
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading documents…
         </div>
-      ) : recent.length === 0 ? (
-        <p className="py-2 text-sm text-muted-foreground">No documents uploaded for this patient yet.</p>
+      ) : files.length === 0 ? (
+        !labReportsFailed && <p className="py-2 text-sm text-muted-foreground">No documents uploaded for this patient yet.</p>
       ) : (
         <div className="flex flex-col divide-y divide-border">
-          {recent.slice(0, 4).map((document) => (
-            <PatientDocumentRow key={document.id} document={document} />
+          {files.slice(0, 4).map((file) => (
+            <PatientFileRow key={file.key} file={file} />
           ))}
         </div>
       )}
+      {!isPending && labReportsFailed && <LabReportsFailedNote />}
     </SectionCard>
   );
 }
@@ -656,16 +658,20 @@ function PatientVisitsTab({ patient }: { patient: Patient }) {
 
 /* -------------------------------------------------------------------------- Documents */
 
-/** One visit's documents in the Documents tab: its OP/IP No, type and date, with an Upload
- * button that files the new document under this visit. */
+function LabReportsFailedNote() {
+  return <p className="py-1.5 text-sm text-destructive">Lab reports could not be loaded. Refresh the page to try again.</p>;
+}
+
+/** One visit's documents in the Documents tab, its lab reports among them (ADR-275): its OP/IP No,
+ * type and date, with an Upload button that files the new document under this visit. */
 function VisitDocumentsSection({
   visit,
-  documents,
+  files,
   onUpload,
   onDelete,
 }: {
   visit: PatientVisit;
-  documents: DocumentResponse[];
+  files: PatientFile[];
   onUpload: () => void;
   onDelete?: (document: DocumentResponse) => void;
 }) {
@@ -679,7 +685,7 @@ function VisitDocumentsSection({
           </Badge>
           <span className="text-muted-foreground">{formatVisitDateTime(visit.createdAt)}</span>
           <span className="text-xs text-muted-foreground">
-            {documents.length} document{documents.length === 1 ? '' : 's'}
+            {files.length} document{files.length === 1 ? '' : 's'}
           </span>
         </div>
         <Button type="button" variant="success" size="sm" className="h-7 gap-1.5" onClick={onUpload}>
@@ -687,12 +693,12 @@ function VisitDocumentsSection({
           Upload
         </Button>
       </div>
-      {documents.length === 0 ? (
+      {files.length === 0 ? (
         <p className="py-1.5 text-sm text-muted-foreground">No documents for this visit.</p>
       ) : (
         <div className="flex flex-col divide-y divide-border">
-          {documents.map((document) => (
-            <PatientDocumentRow key={document.id} document={document} onDelete={onDelete} />
+          {files.map((file) => (
+            <PatientFileRow key={file.key} file={file} onDelete={onDelete} />
           ))}
         </div>
       )}
@@ -703,16 +709,15 @@ function VisitDocumentsSection({
 function PatientDocumentsTab({ patient }: { patient: Patient }) {
   const photoUrl = usePatientDocumentUrl(patient.id, 'Other');
   const idProofUrl = usePatientDocumentUrl(patient.id, 'IdProof');
-  const { data: documents, isPending } = usePatientDocumentsQuery(patient.id);
+  const { files, isPending, labReportsFailed } = usePatientFiles(patient.id);
   const { data: visits, isPending: visitsPending } = usePatientVisitsQuery(patient.id);
   const newestFirst = (a: string, b: string) => new Date(b).getTime() - new Date(a).getTime();
-  const sorted = [...(documents ?? [])].sort((a, b) => newestFirst(a.createdAt, b.createdAt));
   // Visit-wise: every visit, newest first, each with the documents filed under it. Anything not
   // filed under one of these visits — the photo, ID proof, and uploads from before documents
   // could be filed by visit — is listed after them.
   const sortedVisits = [...(visits ?? [])].sort((a, b) => newestFirst(a.createdAt, b.createdAt));
   const visitIds = new Set(sortedVisits.map((visit) => visit.visitId));
-  const unlinkedDocuments = sorted.filter((document) => !document.visitId || !visitIds.has(document.visitId));
+  const unlinkedFiles = files.filter((file) => !file.visitId || !visitIds.has(file.visitId));
   const visitOptions = sortedVisits.map((visit) => ({
     value: visit.visitId,
     label: [visitNumberText(visit), visit.visitType === 'DayCare' ? 'Day Care' : visit.visitType, formatVisitDateTime(visit.createdAt)]
@@ -776,12 +781,13 @@ function PatientDocumentsTab({ patient }: { patient: Patient }) {
 
       <div className="rounded-lg border border-border bg-card p-3">
         <h2 className="mb-2 text-sm font-semibold text-foreground">Documents by visit</h2>
+        {!isPending && labReportsFailed && <LabReportsFailedNote />}
         {isPending || visitsPending ? (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading documents…
           </div>
-        ) : sortedVisits.length === 0 && sorted.length === 0 ? (
+        ) : sortedVisits.length === 0 && files.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">No documents uploaded for this patient yet.</p>
         ) : (
           <div className="flex flex-col gap-4">
@@ -789,20 +795,20 @@ function PatientDocumentsTab({ patient }: { patient: Patient }) {
               <VisitDocumentsSection
                 key={visit.visitId}
                 visit={visit}
-                documents={sorted.filter((document) => document.visitId === visit.visitId)}
+                files={files.filter((file) => file.visitId === visit.visitId)}
                 onUpload={() => openUpload(visit.visitId)}
                 onDelete={canDelete ? setPendingDelete : undefined}
               />
             ))}
-            {unlinkedDocuments.length > 0 && (
+            {unlinkedFiles.length > 0 && (
               <section className="flex flex-col" aria-label="Documents not linked to a visit">
                 <div className="flex flex-wrap items-center gap-x-3 border-b border-border pb-1.5 text-sm">
                   <span className="font-semibold text-foreground">Not linked to a visit</span>
                   <span className="text-xs text-muted-foreground">Photo, ID proof and earlier uploads</span>
                 </div>
                 <div className="flex flex-col divide-y divide-border">
-                  {unlinkedDocuments.map((document) => (
-                    <PatientDocumentRow key={document.id} document={document} onDelete={canDelete ? setPendingDelete : undefined} />
+                  {unlinkedFiles.map((file) => (
+                    <PatientFileRow key={file.key} file={file} onDelete={canDelete ? setPendingDelete : undefined} />
                   ))}
                 </div>
               </section>

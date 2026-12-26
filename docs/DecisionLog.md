@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-275: Lab reports are listed among the patient's documents
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-122's documents by visit; follows ADR-207 and ADR-270)
+
+**Context**
+The user reported that a generated lab report doesn't show on the patient's page (`/patients/registration/:id`) under Documents. It never could: the lab report isn't a stored file. It is drawn from the lab order's results each time it is opened or printed, and Documents listed only uploaded files.
+
+**Decision**
+- **The Documents tab lists each lab report under the visit it was billed on**, newest first together with the uploaded files. The Overview's Recent Documents card lists and counts them too.
+- **A lab order has a report once at least one of its tests has results.** The line gives the Report Generation Time (ADR-270) and the tests, with "Available", or "1 of 2 tests" while some are still to be entered. Scans on an old lab order are left out, as on the lab's pages.
+- **View opens the lab order's Report tab in a new tab**, where it is printed. No PDF copy is stored: results can be edited at any time (ADR-207), and a copy would go on showing the old ones.
+- **Only a viewer who can open the lab's pages sees them**: the hospital has the `laboratory` module and the role has `diagnostics.view`, the same rule as the Timeline tab. Others see the uploaded files as before.
+- Delete stays on uploaded files only. If the lab reports can't be loaded, the uploaded files still show, with a note.
+- A report with no visit, from an IPD ward order, is listed under "Not linked to a visit".
+
+**Consequences**
+- Web only; no API or database change, no Migrate. Reports made before this change show as well.
+- The hospital's document zip (ADR-086) and the Document Management page hold stored files only, so lab reports are not in them.
+- Checked on the real page in a headless browser with a made-up patient: both places, the visit grouping, a part-done report, View in a new tab still signed in, a role without lab access, the lab module off, and a failed load. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
 ### ADR-274: Lab OP Report — Report Billing Time, and sorting by both report times
 **Date:** 2026-12-26
 **Status:** Accepted (extends ADR-270's column)
