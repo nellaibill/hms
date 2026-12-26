@@ -37,6 +37,23 @@ _To be documented._
 
 ## Decisions
 
+### ADR-279: Done On goes below a long Test Name on the OP test label
+**Date:** 2026-12-26
+**Status:** Accepted (changes the last row of ADR-273's OP test label)
+
+**Context**
+Test Name and Done On shared the label's last row, with the test name flowing around Done On. Most names didn't fit beside it, so they broke after a word or two ("Follicular / Study - LH"). The user asked for Done On to come after the test name when the name takes more than one row.
+
+**Decision**
+- **Test Name and Done On share a row only when both fit on it whole** ("ESR", "Iron Profile"). Otherwise the test name takes the full width, up to three lines, and Done On goes on its own row below, at the left.
+- It is the same label for a scan (Complete scan, Reprint label) and a lab order. The IP label prints exactly as before.
+- **The space between rows gives way when every long text is full**, so the extra row still fits the 50 mm label and no text is cut to make room.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- A long list of tests now shows more of itself, as Done On no longer takes part of its first line.
+- Checked on the real pages in a headless browser with made-up patients, with short, long and very long names: one 100 × 50 mm page each. Over 437 test names, Done On moves exactly when the name used to wrap. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
 ### ADR-278: Reports show the consultant as "Dr." and their short name
 **Date:** 2026-12-26
 **Status:** Accepted
