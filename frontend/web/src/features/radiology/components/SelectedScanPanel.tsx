@@ -30,7 +30,7 @@ function describeError(error: unknown): string {
   return 'Something went wrong — the scan was NOT completed. Please try again.';
 }
 
-/** The scan's OP test label (ADR-273). `visit` fills in the OP No, token, date of visit and case,
+/** The scan's OP test label (ADR-273). `visit` fills in the OP No, token and date of visit,
  * which print blank without it. `doneAt` stands in for the completion time in the preview. */
 function scanLabelFields(scan: RadiologyListItem, visit: VisitLabel | undefined, doneAt?: string | null): OpTestLabelFields {
   return {
@@ -41,7 +41,6 @@ function scanLabelFields(scan: RadiologyListItem, visit: VisitLabel | undefined,
     isIpVisit: Boolean(visit?.visitType && visit.visitType !== 'OP'),
     visitNumber: visit?.visitNumber,
     tokenLabel: visit?.tokenLabel,
-    caseText: visit?.case,
     visitedAt: visit?.visitedAt,
     consultantName: scan.consultantName ?? visit?.consultantName,
     testName: scan.serviceName ?? '',
@@ -61,7 +60,7 @@ interface SelectedScanPanelProps {
  * marks the scan done (the server stamps the time, which the label prints as Done On) and sends
  * the label to the printer. A scan is completed once — after that only "Reprint label" is
  * offered, for a label that jammed or tore. The visit's details are read again for each label, so
- * a reprint has a case the doctor entered after the scan.
+ * a reprint has an OP No or token issued after the scan.
  */
 export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPanelProps) {
   const { toast } = useToast();
@@ -188,7 +187,7 @@ export function SelectedScanPanel({ scan, onScanChange, onBack }: SelectedScanPa
 
           {visit.isError && !visit.data && !visit.isFetching && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-              <span>The visit details could not be loaded: OP No, Token No, DOV and Case will print blank.</span>
+              <span>The visit details could not be loaded: OP No, Token No and DOV will print blank.</span>
               <Button variant="outline" size="sm" onClick={() => void visit.refetch()}>
                 Try again
               </Button>

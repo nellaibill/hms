@@ -23,7 +23,6 @@ export function useIpLabelFields(admission: Admission | undefined): IpLabelField
     gender: admission.gender,
     visitNumber: admission.ipNumber,
     roomNo: admission.bedNumber,
-    caseText: admission.reasonForAdmission,
     address: formatLabelAddress(
       admission.patientAddress,
       districts?.find((district) => district.id === districtId)?.name,

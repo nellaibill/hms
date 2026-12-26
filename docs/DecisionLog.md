@@ -37,6 +37,22 @@ _To be documented._
 
 ## Decisions
 
+### ADR-276: No Case on the printed labels
+**Date:** 2026-12-26
+**Status:** Accepted (changes ADR-273)
+
+**Context**
+ADR-273's labels printed the patient's case next to the age and sex: the reason for admission on the IP label, the doctor's diagnosis or complaint on the OP test label. The user asked to remove "Case" from label printing.
+
+**Decision**
+- **Neither label prints Case**, its name or its value: the IP label, and the OP test label from Radiology (with its preview in Complete scan) and from a lab order. The patient's page label (ADR-272) never had it.
+- **Every other field stays where it was.** The age and sex keep their place to the right of the name.
+- Complete scan's warning, shown when the visit can't be read, no longer lists Case among what prints blank.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. `visit-label` still sends the case, and no screen uses it.
+- Each label was test-printed from its real page in a headless browser with made-up patients who have a case, with short and with very long details: one 100 × 50 mm page each, no Case, and everything fits. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
 ### ADR-275: Lab reports are listed among the patient's documents
 **Date:** 2026-12-26
 **Status:** Accepted (extends ADR-122's documents by visit; follows ADR-207 and ADR-270)
@@ -81,7 +97,7 @@ The user asked for ascending and descending sorting from the Report Generation T
 
 ### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
 **Date:** 2026-12-25
-**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label)
+**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label) — Case removed by ADR-276
 
 **Context**
 The hospital sent its own label formats for its 10 × 5 cm label printer, one for an IP patient and one for an OP patient's finished test, with the note that the UHID must print as 00-00-00. The app had only the scan label (ADR-211) and the patient's page label (ADR-272).

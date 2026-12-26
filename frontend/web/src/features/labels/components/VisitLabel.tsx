@@ -17,8 +17,6 @@ interface PatientOnLabel {
   gender?: string | null;
   /** The OP No / IP No as stored ("OP-2026-12"); blank until it is issued. */
   visitNumber?: string | null;
-  /** Prints as "Case:" with nothing after it when there is none. */
-  caseText?: string | null;
   consultantName?: string | null;
 }
 
@@ -70,14 +68,7 @@ function PatientRows({
         <LabelField name="Pt.Name" className="mr-[3mm] line-clamp-3 break-words">
           <b>{fields.patientName.toUpperCase()}</b>
         </LabelField>
-        <div className="flex items-baseline gap-[3mm]">
-          <span className="shrink-0 whitespace-nowrap">
-            {formatLabelAgeSex(fields.age, fields.gender)}
-          </span>
-          <LabelField name="Case" className="line-clamp-3 min-w-0 break-words">
-            {fields.caseText}
-          </LabelField>
-        </div>
+        <span className="whitespace-nowrap">{formatLabelAgeSex(fields.age, fields.gender)}</span>
       </div>
     </>
   );
