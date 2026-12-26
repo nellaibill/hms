@@ -7,7 +7,7 @@ import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate, formatReportDateTime } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
-import type { LabBillGroup, ReportTimeSort } from '../labBillGroups';
+import type { BillSort, BillSortColumn, LabBillGroup } from '../labBillGroups';
 import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   displayedProfit,
@@ -28,12 +28,11 @@ interface LabBillGroupTableProps {
   /** ADR-270: each bill's lab report time (when results were last saved on its lab order), by
    * bill id, shown as Report Generation Time next to Consultant. A bill not in it shows "—". */
   reportTimes?: ReadonlyMap<string, string>;
-  /** ADR-274: how the bills are sorted by Report Generation Time, undefined for the report's own
-   * order. The page sorts, as a sort covers every page of bills. */
-  reportTimeSort?: ReportTimeSort;
-  /** The report times a sort needs are still loading. */
-  isSorting?: boolean;
-  onReportTimeSortClick: () => void;
+  /** ADR-274: the order the bills are in. The page sorts, as a sort covers every page of bills. */
+  sort: BillSort;
+  /** The report times a sort by Report Generation Time needs are still loading. */
+  isSortLoading?: boolean;
+  onSortClick: (column: BillSortColumn) => void;
   /** Scrolls inside its own box with the headings pinned, as ProfitTable's (ADR-269). */
   scrollable?: boolean;
   scrollRef?: Ref<HTMLDivElement>;
@@ -43,17 +42,56 @@ function testCount(count: number): string {
   return `${count} test${count === 1 ? '' : 's'}`;
 }
 
-const REPORT_TIME_SORT_TITLES = {
-  none: 'Click to sort: earliest report first.',
-  asc: 'Earliest report first. Click for latest first.',
-  desc: 'Latest report first. Click to go back to the latest bills first.',
+/** "26 Dec 2026, 6:57 pm", the time dropping under the date when the table is short of room. */
+function ReportTime({ iso }: { iso: string | undefined }) {
+  const [date, time] = formatReportDateTime(iso).split(', ');
+  if (!time) return <>—</>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{date},</span> <span className="whitespace-nowrap">{time}</span>
+    </>
+  );
+}
+
+const SORT_TITLES = {
+  billed: {
+    none: 'Click to sort: earliest bill first.',
+    asc: 'Earliest bill first. Click for latest first.',
+    desc: 'Latest bill first. Click for earliest first.',
+  },
+  report: {
+    none: 'Click to sort: earliest report first.',
+    asc: 'Earliest report first. Click for latest first.',
+    desc: 'Latest report first. Click to go back to the latest bills first.',
+  },
 };
 
-function ReportTimeSortIcon({ sort, isSorting }: { sort?: ReportTimeSort; isSorting: boolean }) {
-  if (isSorting) return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />;
-  if (sort === 'asc') return <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden />;
-  if (sort === 'desc') return <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden />;
-  return <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden />;
+interface SortHeadingProps {
+  label: string;
+  column: BillSortColumn;
+  sort: BillSort;
+  isSorting?: boolean;
+  onSortClick: (column: BillSortColumn) => void;
+}
+
+/** A column heading that sorts the bills when clicked, with an arrow for the order they are in. */
+function SortHeading({ label, column, sort, isSorting = false, onSortClick }: SortHeadingProps) {
+  const direction = sort.by === column ? sort.direction : undefined;
+  const Icon = isSorting ? Loader2 : direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown;
+  return (
+    <th className="px-4 py-2.5" aria-sort={direction && (direction === 'asc' ? 'ascending' : 'descending')}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 rounded-sm text-left uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={SORT_TITLES[column][direction ?? 'none']}
+        aria-busy={isSorting}
+        onClick={() => onSortClick(column)}
+      >
+        {label}
+        <Icon className={cn('h-3.5 w-3.5 shrink-0', isSorting ? 'animate-spin' : !direction && 'opacity-60')} aria-hidden />
+      </button>
+    </th>
+  );
 }
 
 function discountText(discount: number): string {
@@ -64,18 +102,18 @@ function discountText(discount: number): string {
  * The Lab OP Report's table (ADR-231): one row per bill instead of one per test. The row shows the
  * patient with the bill's number of tests, the consultant, and the bill's total charge, hospital
  * cost and discount; clicking it opens the bill's tests underneath, each with its own figures.
- * Same columns as the other sub-reports, less Service, which moves into the opened rows, plus
- * Report Generation Time after Consultant (ADR-270): when the lab saved the bill's results. Its
- * heading sorts the bills by that time (ADR-274).
+ * Same columns as the other sub-reports, less Service, which moves into the opened rows, plus two
+ * after Consultant whose headings sort the bills (ADR-274): Report Billing Time, when the bill was
+ * made, and Report Generation Time (ADR-270), when the lab saved the bill's results.
  */
 export function LabBillGroupTable({
   bills,
   labels,
   hidden,
   reportTimes,
-  reportTimeSort,
-  isSorting = false,
-  onReportTimeSortClick,
+  sort,
+  isSortLoading,
+  onSortClick,
   grandTotal,
   scrollable = false,
   scrollRef,
@@ -89,8 +127,8 @@ export function LabBillGroupTable({
       return next;
     });
 
-  // Date, Invoice, Patient, Consultant, Report Generation Time, Qty come before the money columns.
-  const leadingColumns = (hidden.date ? 0 : 1) + 2 + (hidden.consultant ? 0 : 1) + 1 + 1;
+  // Date, Invoice, Patient, Consultant, the two report times, Qty come before the money columns.
+  const leadingColumns = (hidden.date ? 0 : 1) + 2 + (hidden.consultant ? 0 : 1) + 2 + 1;
 
   return (
     <div ref={scrollRef} className={cn('overflow-x-auto rounded-lg border border-border', scrollable && REPORT_SCROLL_BOX_CLASS)}>
@@ -101,18 +139,8 @@ export function LabBillGroupTable({
             <th className="px-4 py-2.5">Invoice</th>
             <th className="px-4 py-2.5">Patient</th>
             {!hidden.consultant && <th className="px-4 py-2.5">Consultant</th>}
-            <th className="px-4 py-2.5" aria-sort={reportTimeSort && (reportTimeSort === 'asc' ? 'ascending' : 'descending')}>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-sm text-left uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                title={REPORT_TIME_SORT_TITLES[reportTimeSort ?? 'none']}
-                aria-busy={isSorting}
-                onClick={onReportTimeSortClick}
-              >
-                Report Generation Time
-                <ReportTimeSortIcon sort={reportTimeSort} isSorting={isSorting} />
-              </button>
-            </th>
+            <SortHeading label="Report Billing Time" column="billed" sort={sort} onSortClick={onSortClick} />
+            <SortHeading label="Report Generation Time" column="report" sort={sort} isSorting={isSortLoading} onSortClick={onSortClick} />
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
             <th className="px-4 py-2.5 text-right">{labels.profit}</th>
@@ -158,7 +186,12 @@ export function LabBillGroupTable({
                     <span className="ml-1 text-muted-foreground">({testCount(bill.rows.length)})</span>
                   </td>
                   {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{consultantNames.join(', ')}</td>}
-                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatReportDateTime(reportTimes?.get(bill.invoiceId)) || '—'}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    <ReportTime iso={first.createdAt} />
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    <ReportTime iso={reportTimes?.get(bill.invoiceId)} />
+                  </td>
                   <td className="px-4 py-3 text-right text-muted-foreground">{quantity}</td>
                   <td className={`px-4 py-3 text-right font-medium ${CHARGE_TEXT_CLASS}`}>{formatCurrency(bill.totals.totalCharge)}</td>
                   <td className="px-4 py-3 text-right font-medium text-success">{formatCurrency(displayedTotalProfit(bill.totals, labels))}</td>
@@ -174,7 +207,7 @@ export function LabBillGroupTable({
                         <td colSpan={(hidden.date ? 0 : 1) + 1} />
                         <td className="py-2 pl-8 pr-4 text-muted-foreground">{row.serviceLabel}</td>
                         {!hidden.consultant && <td className="px-4 py-2 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
-                        <td />
+                        <td colSpan={2} />
                         <td className="px-4 py-2 text-right text-muted-foreground">{row.quantity}</td>
                         <td className={`px-4 py-2 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(row.charge)}</td>
                         <td className={`px-4 py-2 text-right ${profit === null ? 'text-muted-foreground' : profit < 0 ? 'text-destructive' : 'text-success'}`}>

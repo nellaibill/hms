@@ -18,25 +18,36 @@ export function groupRowsByBill(rows: ProfitReportRow[]): LabBillGroup[] {
   return [...byInvoice.entries()].map(([invoiceId, lines]) => ({ invoiceId, rows: lines, totals: getProfitTotals(lines) }));
 }
 
-/** The Lab OP Report sorted by Report Generation Time (ADR-274): earliest or latest report first. */
-export type ReportTimeSort = 'asc' | 'desc';
+/** What the Lab OP Report is sorted by (ADR-274): when the bill was made (Report Billing Time) or
+ * when its results were last saved (Report Generation Time). */
+export type BillSortColumn = 'billed' | 'report';
 
-/** The heading's clicks: ascending, descending, then back to the report's own order. */
-export function nextReportTimeSort(sort: ReportTimeSort | undefined): ReportTimeSort | undefined {
-  if (!sort) return 'asc';
-  return sort === 'asc' ? 'desc' : undefined;
+export interface BillSort {
+  by: BillSortColumn;
+  direction: 'asc' | 'desc';
 }
 
-/** The bills by report time. A bill with no results saved yet goes last either way; bills with
- * the same time, or none, keep the report's order. */
-export function sortBillsByReportTime(bills: LabBillGroup[], reportTimes: ReadonlyMap<string, string>, sort: ReportTimeSort): LabBillGroup[] {
+/** The report's usual order: latest bill first. */
+export const DEFAULT_BILL_SORT: BillSort = { by: 'billed', direction: 'desc' };
+
+/** A heading's clicks: earliest first, then latest first. After that Report Generation Time goes
+ * back to the usual order, and Report Billing Time, whose latest first is that order, starts over. */
+export function nextBillSort(sort: BillSort, by: BillSortColumn): BillSort {
+  if (sort.by !== by) return { by, direction: 'asc' };
+  if (sort.direction === 'asc') return { by, direction: 'desc' };
+  return by === 'report' ? DEFAULT_BILL_SORT : { by, direction: 'asc' };
+}
+
+/** The bills in the sort's order. A bill with no results saved yet goes last either way by report
+ * time; bills with the same time, or none, keep the report's order. */
+export function sortBills(bills: LabBillGroup[], sort: BillSort, reportTimes?: ReadonlyMap<string, string>): LabBillGroup[] {
   const timed: { bill: LabBillGroup; time: number }[] = [];
   const untimed: LabBillGroup[] = [];
   for (const bill of bills) {
-    const time = Date.parse(reportTimes.get(bill.invoiceId) ?? '');
+    const time = Date.parse((sort.by === 'billed' ? bill.rows[0].createdAt : reportTimes?.get(bill.invoiceId)) ?? '');
     if (Number.isNaN(time)) untimed.push(bill);
     else timed.push({ bill, time });
   }
-  timed.sort((a, b) => (sort === 'asc' ? a.time - b.time : b.time - a.time));
+  timed.sort((a, b) => (sort.direction === 'asc' ? a.time - b.time : b.time - a.time));
   return [...timed.map(({ bill }) => bill), ...untimed];
 }

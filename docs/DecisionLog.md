@@ -37,23 +37,27 @@ _To be documented._
 
 ## Decisions
 
-### ADR-274: Lab OP Report sorted by Report Generation Time
+### ADR-274: Lab OP Report — Report Billing Time, and sorting by both report times
 **Date:** 2026-12-26
 **Status:** Accepted (extends ADR-270's column)
 
 **Context**
-The user asked for ascending and descending sorting from the Report Generation Time heading of the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`). The page only knew the times of the 50 bills it was showing, so sorting those alone would have given a wrong order from one page to the next.
+The user asked for ascending and descending sorting from the Report Generation Time heading of the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`), then for a "Report Billing Time" column there with the same sorting. The page only knew the report times of the 50 bills it was showing, so sorting those alone would have given a wrong order from one page to the next.
 
 **Decision**
-- **The heading is a button:** the first click lists the earliest report first, the second the latest first, the third goes back to the usual order (latest bill first). Its arrow and the line above the table say which.
-- **The sort covers every bill in the report, not just the page.** Only while sorted, the page asks for the times of all its bills, 150 a request (the API takes 200). Opening the report still asks for one page.
-- **A bill with no results saved yet ("—") goes last either way.** Bills with the same time keep the usual order.
-- If the times can't be loaded, the order and the arrow stay as they were, and clicking again retries.
-- Changing the sort goes back to page 1. Print and the Excel/PDF export, which list tests and don't have the column (ADR-270), keep the usual order.
+- **A Report Billing Time column** between Consultant and Report Generation Time: the date and time the bill was made (`createdAt`, IST), which the report already had. The Date column stays.
+- **Both headings are buttons, and one of them is always the order in use.** The first click lists the earliest first, the second the latest first. The arrow and the line above the table say which.
+- **The usual order, latest bill first, is Report Billing Time descending**, so the report opens with that arrow showing. A third click on Report Generation Time goes back to it.
+- **The sort covers every bill in the report, not just the page.** Only while sorted by Report Generation Time, the page asks for the report times of all its bills, 150 a request (the API takes 200). Opening the report still asks for one page.
+- **A bill with no results saved yet ("—") goes last either way** by Report Generation Time. Bills with the same time keep the usual order.
+- If the report times can't be loaded, the bills stay in the usual order with its arrow, and clicking again retries. Billing time still sorts.
+- Changing the sort goes back to page 1. Print and the Excel/PDF export, which list tests and have neither column (ADR-270), keep the usual order.
+- When the table is short of room, a time drops under its date instead of pushing the last columns out of view.
 
 **Consequences**
 - Web only; no API or database change, no Migrate.
-- Checked on the real page in a headless browser with 320 made-up bills: both orders, across pages, the way back to the usual order, and a failed load with a retry. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+- With the side menu open, the ten columns fit from a 1366 px wide screen. At 1280 px the table scrolls sideways a little.
+- Checked on the real page in a headless browser with 320 made-up bills: both headings in both orders, switching between them, across pages, opened bills, the total rows, and a failed load with a retry. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
 
 ### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
 **Date:** 2026-12-25
