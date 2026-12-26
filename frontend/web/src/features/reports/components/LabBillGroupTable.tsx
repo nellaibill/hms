@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2 } from 'lucide-react';
 import { Fragment, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { PatientNameLink } from '@/components/PatientNameLink';
@@ -7,7 +7,7 @@ import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate, formatReportDateTime } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
-import type { LabBillGroup } from '../labBillGroups';
+import type { LabBillGroup, ReportTimeSort } from '../labBillGroups';
 import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   displayedProfit,
@@ -28,6 +28,12 @@ interface LabBillGroupTableProps {
   /** ADR-270: each bill's lab report time (when results were last saved on its lab order), by
    * bill id, shown as Report Generation Time next to Consultant. A bill not in it shows "—". */
   reportTimes?: ReadonlyMap<string, string>;
+  /** ADR-274: how the bills are sorted by Report Generation Time, undefined for the report's own
+   * order. The page sorts, as a sort covers every page of bills. */
+  reportTimeSort?: ReportTimeSort;
+  /** The report times a sort needs are still loading. */
+  isSorting?: boolean;
+  onReportTimeSortClick: () => void;
   /** Scrolls inside its own box with the headings pinned, as ProfitTable's (ADR-269). */
   scrollable?: boolean;
   scrollRef?: Ref<HTMLDivElement>;
@@ -35,6 +41,19 @@ interface LabBillGroupTableProps {
 
 function testCount(count: number): string {
   return `${count} test${count === 1 ? '' : 's'}`;
+}
+
+const REPORT_TIME_SORT_TITLES = {
+  none: 'Click to sort: earliest report first.',
+  asc: 'Earliest report first. Click for latest first.',
+  desc: 'Latest report first. Click to go back to the latest bills first.',
+};
+
+function ReportTimeSortIcon({ sort, isSorting }: { sort?: ReportTimeSort; isSorting: boolean }) {
+  if (isSorting) return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />;
+  if (sort === 'asc') return <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden />;
+  if (sort === 'desc') return <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden />;
+  return <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden />;
 }
 
 function discountText(discount: number): string {
@@ -46,9 +65,21 @@ function discountText(discount: number): string {
  * patient with the bill's number of tests, the consultant, and the bill's total charge, hospital
  * cost and discount; clicking it opens the bill's tests underneath, each with its own figures.
  * Same columns as the other sub-reports, less Service, which moves into the opened rows, plus
- * Report Generation Time after Consultant (ADR-270): when the lab saved the bill's results.
+ * Report Generation Time after Consultant (ADR-270): when the lab saved the bill's results. Its
+ * heading sorts the bills by that time (ADR-274).
  */
-export function LabBillGroupTable({ bills, labels, hidden, reportTimes, grandTotal, scrollable = false, scrollRef }: LabBillGroupTableProps) {
+export function LabBillGroupTable({
+  bills,
+  labels,
+  hidden,
+  reportTimes,
+  reportTimeSort,
+  isSorting = false,
+  onReportTimeSortClick,
+  grandTotal,
+  scrollable = false,
+  scrollRef,
+}: LabBillGroupTableProps) {
   const [openBills, setOpenBills] = useState<Set<string>>(new Set());
   const toggle = (invoiceId: string) =>
     setOpenBills((current) => {
@@ -70,7 +101,18 @@ export function LabBillGroupTable({ bills, labels, hidden, reportTimes, grandTot
             <th className="px-4 py-2.5">Invoice</th>
             <th className="px-4 py-2.5">Patient</th>
             {!hidden.consultant && <th className="px-4 py-2.5">Consultant</th>}
-            <th className="px-4 py-2.5">Report Generation Time</th>
+            <th className="px-4 py-2.5" aria-sort={reportTimeSort && (reportTimeSort === 'asc' ? 'ascending' : 'descending')}>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-sm text-left uppercase tracking-wide hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                title={REPORT_TIME_SORT_TITLES[reportTimeSort ?? 'none']}
+                aria-busy={isSorting}
+                onClick={onReportTimeSortClick}
+              >
+                Report Generation Time
+                <ReportTimeSortIcon sort={reportTimeSort} isSorting={isSorting} />
+              </button>
+            </th>
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
             <th className="px-4 py-2.5 text-right">{labels.profit}</th>

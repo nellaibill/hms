@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-274: Lab OP Report sorted by Report Generation Time
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-270's column)
+
+**Context**
+The user asked for ascending and descending sorting from the Report Generation Time heading of the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`). The page only knew the times of the 50 bills it was showing, so sorting those alone would have given a wrong order from one page to the next.
+
+**Decision**
+- **The heading is a button:** the first click lists the earliest report first, the second the latest first, the third goes back to the usual order (latest bill first). Its arrow and the line above the table say which.
+- **The sort covers every bill in the report, not just the page.** Only while sorted, the page asks for the times of all its bills, 150 a request (the API takes 200). Opening the report still asks for one page.
+- **A bill with no results saved yet ("—") goes last either way.** Bills with the same time keep the usual order.
+- If the times can't be loaded, the order and the arrow stay as they were, and clicking again retries.
+- Changing the sort goes back to page 1. Print and the Excel/PDF export, which list tests and don't have the column (ADR-270), keep the usual order.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Checked on the real page in a headless browser with 320 made-up bills: both orders, across pages, the way back to the usual order, and a failed load with a retry. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
 ### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
 **Date:** 2026-12-25
 **Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label)

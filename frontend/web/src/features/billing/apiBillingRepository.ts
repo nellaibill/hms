@@ -187,10 +187,16 @@ export async function getRecentBills(count = 10, category?: AccountCategory): Pr
   return dtos.map(fromRecentBillDto);
 }
 
-/** ADR-270: each listed bill's lab report time, by bill id. */
+/** Under the API's limit of 200 bills a request, and short enough for a web address. */
+const LAB_REPORT_TIMES_PER_REQUEST = 150;
+
+/** ADR-270: each listed bill's lab report time, by bill id. A long list is asked for in parts. */
 export async function getLabReportTimes(invoiceIds: string[]): Promise<Map<string, string>> {
-  if (invoiceIds.length === 0) return new Map();
-  const times = await billingApi.getLabReportTimes(invoiceIds);
+  const requests: ReturnType<typeof billingApi.getLabReportTimes>[] = [];
+  for (let start = 0; start < invoiceIds.length; start += LAB_REPORT_TIMES_PER_REQUEST) {
+    requests.push(billingApi.getLabReportTimes(invoiceIds.slice(start, start + LAB_REPORT_TIMES_PER_REQUEST)));
+  }
+  const times = (await Promise.all(requests)).flat();
   return new Map(times.map((time) => [time.invoiceId, time.reportGeneratedAt]));
 }
 
