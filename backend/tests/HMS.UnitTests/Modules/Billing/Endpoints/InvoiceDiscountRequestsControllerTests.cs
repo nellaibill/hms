@@ -42,15 +42,15 @@ public class InvoiceDiscountRequestsControllerTests
             .Returns(new PagedResult<InvoiceDiscountRequestResponse>([], 1, 20, 0));
     }
 
-    // ADR-280: past requests from earlier days are for an Admin and a Super Admin only.
+    // ADR-281: past requests from before yesterday are for an Admin and a Super Admin only.
     [Theory]
     [InlineData("receptionist", "Receptionist", true)]
     [InlineData("superAdmin", "Super Admin", false)]
-    public async Task GetPaged_LimitsPastRequestsToTodayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool todayOnly)
+    public async Task GetPaged_LimitsPastRequestsToSinceYesterdayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool sinceYesterday)
     {
         SetCaller(loginType, "user1", roleName: roleName);
         _service.GetPagedAsync(Arg.Any<InvoiceDiscountRequestListQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<InvoiceDiscountRequestResponse>([], 1, 20, 0));
-        DateTimeOffset? expected = todayOnly ? new DateTimeOffset(HospitalTimeZone.TodayStartUtc, TimeSpan.Zero) : null;
+        DateTimeOffset? expected = sinceYesterday ? new DateTimeOffset(HospitalTimeZone.TodayStartUtc.AddDays(-1), TimeSpan.Zero) : null;
 
         await _sut.GetPaged(new InvoiceDiscountRequestListQuery(), CancellationToken.None);
 

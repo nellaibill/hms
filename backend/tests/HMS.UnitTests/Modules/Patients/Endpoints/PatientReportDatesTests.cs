@@ -14,8 +14,8 @@ using Xunit;
 
 namespace HMS.UnitTests.Modules.Patients.Endpoints;
 
-/// <summary>ADR-280: Patient Reports' table, summary and Excel export show earlier days to an Admin
-/// or a Super Admin only.</summary>
+/// <summary>ADR-281: Patient Reports' table, summary and Excel export show days before yesterday to an
+/// Admin or a Super Admin only.</summary>
 public class PatientReportDatesTests
 {
     private static readonly DateTime TodayStart = HospitalTimeZone.TodayStartUtc;
@@ -54,24 +54,35 @@ public class PatientReportDatesTests
     }
 
     [Fact]
-    public async Task AReceptionistsMonth_StartsToday()
+    public async Task AReceptionistsMonth_StartsYesterday()
     {
         SignInAs("receptionist", "Receptionist");
         var to = TodayStart.AddDays(1).AddMilliseconds(-1);
 
         await AskAllThreeAsync(TodayStart.AddDays(-25), to);
 
-        _asked.Should().OnlyContain(q => q.From == TodayStart && q.To == to);
+        _asked.Should().OnlyContain(q => q.From == TodayStart.AddDays(-1) && q.To == to);
     }
 
     [Fact]
-    public async Task AReceptionistsReportWithNoDates_IsTodays()
+    public async Task AReceptionistsYesterdayAlone_StaysAsAsked()
+    {
+        SignInAs("receptionist", "Receptionist");
+        var to = TodayStart.AddMilliseconds(-1);
+
+        await AskAllThreeAsync(TodayStart.AddDays(-1), to);
+
+        _asked.Should().OnlyContain(q => q.From == TodayStart.AddDays(-1) && q.To == to);
+    }
+
+    [Fact]
+    public async Task AReceptionistsReportWithNoDates_IsYesterdayAndToday()
     {
         SignInAs("receptionist", "Receptionist");
 
         await AskAllThreeAsync(null, null);
 
-        _asked.Should().OnlyContain(q => q.From == TodayStart && q.To == TodayStart.AddDays(1));
+        _asked.Should().OnlyContain(q => q.From == TodayStart.AddDays(-1) && q.To == TodayStart.AddDays(1));
     }
 
     [Theory]

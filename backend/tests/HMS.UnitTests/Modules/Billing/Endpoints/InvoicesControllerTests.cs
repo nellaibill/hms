@@ -346,15 +346,18 @@ public class InvoicesControllerTests
 
     private static readonly DateTimeOffset TodayStart = new(HospitalTimeZone.TodayStartUtc, TimeSpan.Zero);
 
-    // ADR-280: only an Admin and a Super Admin see earlier days' bills; everyone else's lists
-    // start today, whatever dates are asked for.
+    // ADR-281: only an Admin and a Super Admin see bills from before yesterday; everyone else's
+    // lists start yesterday at the earliest, whatever dates are asked for.
     [Theory]
-    [InlineData("receptionist", "Receptionist", -30, 0)]
-    [InlineData("receptionist", "Receptionist", null, 0)]
-    [InlineData("doctor", "Doctor / Consultant", -1, 0)]
+    [InlineData("receptionist", "Receptionist", -30, -1)]
+    [InlineData("receptionist", "Receptionist", null, -1)]
+    [InlineData("receptionist", "Receptionist", 0, 0)]
+    [InlineData("labTechnician", "Lab Technician", -2, -1)]
+    [InlineData("staff", "Scan Technician", -2, -1)]
+    [InlineData("doctor", "Doctor / Consultant", -1, -1)]
     [InlineData("staff", "Admin", -30, -30)]
     [InlineData("superAdmin", "Super Admin", null, null)]
-    public async Task GetPaged_StartsTheListTodayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int? askedDay, int? expectedDay)
+    public async Task GetPaged_StartsTheListYesterdayAtTheEarliestUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int? askedDay, int? expectedDay)
     {
         SetCaller(loginType, roleName: roleName);
         _service.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<InvoiceResponse>([], 1, 20, 0));
@@ -369,7 +372,7 @@ public class InvoicesControllerTests
     [Theory]
     [InlineData("receptionist", "Receptionist", true)]
     [InlineData("staff", "Admin", false)]
-    public async Task GetRecent_ListsTodaysBillsOnlyUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool todayOnly)
+    public async Task GetRecent_ListsBillsSinceYesterdayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool sinceYesterday)
     {
         SetCaller(loginType, roleName: roleName);
         _service.GetRecentAsync(Arg.Any<int>(), Arg.Any<AccountCategory?>(), Arg.Any<string?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
@@ -377,14 +380,14 @@ public class InvoicesControllerTests
 
         await _sut.GetRecent(10, AccountCategory.Op, CancellationToken.None);
 
-        await _service.Received(1).GetRecentAsync(10, AccountCategory.Op, Arg.Any<string?>(), todayOnly ? TodayStart : null, Arg.Any<CancellationToken>());
+        await _service.Received(1).GetRecentAsync(10, AccountCategory.Op, Arg.Any<string?>(), sinceYesterday ? TodayStart.AddDays(-1) : null, Arg.Any<CancellationToken>());
     }
 
     [Theory]
-    [InlineData("receptionist", "Receptionist", 0)]
+    [InlineData("receptionist", "Receptionist", -1)]
     [InlineData("staff", "Admin", -25)]
     [InlineData("superAdmin", "Super Admin", -25)]
-    public async Task GetCollections_OverAMonth_IsHeldToTodayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int expectedDay)
+    public async Task GetCollections_OverAMonth_StartsYesterdayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int expectedDay)
     {
         SetCaller(loginType, roleName: roleName);
         GivenCollections();
@@ -395,12 +398,25 @@ public class InvoicesControllerTests
             Arg.Is<CollectionListQuery>(q => q.From == TodayStart.AddDays(expectedDay) && q.To == TodayStart.AddDays(1)), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
+    // Early in the morning the front desk still needs yesterday's figures.
     [Fact]
-    public async Task GetCollections_ForAReceptionistAskingForYesterdayOnly_IsEmpty()
+    public async Task GetCollections_ForAReceptionistAskingForYesterdayOnly_IsYesterday()
+    {
+        SetCaller("receptionist", roleName: "Receptionist");
+        GivenCollections();
+        var query = new CollectionListQuery { From = TodayStart.AddDays(-1), To = TodayStart };
+
+        await _sut.GetCollections(query, CancellationToken.None);
+
+        await _service.Received(1).GetCollectionsAsync(query, Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetCollections_ForAReceptionistAskingForTheDayBeforeYesterday_IsEmpty()
     {
         SetCaller("receptionist", roleName: "Receptionist");
 
-        var result = await _sut.GetCollections(new CollectionListQuery { From = TodayStart.AddDays(-1), To = TodayStart }, CancellationToken.None);
+        var result = await _sut.GetCollections(new CollectionListQuery { From = TodayStart.AddDays(-2), To = TodayStart.AddDays(-1) }, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<ApiResponse<IReadOnlyList<CollectionPaymentResponse>>>().Which.Data.Should().BeEmpty();
         await _service.DidNotReceiveWithAnyArgs().GetCollectionsAsync(default!, default, default);

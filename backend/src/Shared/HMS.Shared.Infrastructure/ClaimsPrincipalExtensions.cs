@@ -72,14 +72,18 @@ public static class ClaimsPrincipalExtensions
     /// ADR-280: whether the caller may see earlier days in the Accounts and Finance reports and
     /// bill lists. Only a Super Admin and an Admin may: the "superAdmin" and "admin" login types,
     /// or a role named "Admin", whose users sign in as "staff" (ADR-228). Every other role, a
-    /// doctor's or an accountant's too, sees today only.
+    /// doctor's or an accountant's too, sees yesterday and today only (ADR-281).
     /// </summary>
     public static bool CanViewPastDays(this ClaimsPrincipal user)
         => user.FindFirst("LoginType")?.Value.ToLowerInvariant() is "superadmin" or "admin"
            || string.Equals(user.FindFirst("RoleName")?.Value.Trim(), "Admin", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>ADR-280: the earliest instant the caller may see those records from: the start of
-    /// today in India, or null for any day (<see cref="CanViewPastDays"/>).</summary>
+    /// <summary>ADR-281: the first hospital day (India) the caller may see those records from:
+    /// yesterday, or null for any day (<see cref="CanViewPastDays"/>).</summary>
+    public static DateOnly? GetEarliestVisibleDay(this ClaimsPrincipal user)
+        => user.CanViewPastDays() ? null : HospitalTimeZone.Today.AddDays(-1);
+
+    /// <summary>The instant <see cref="GetEarliestVisibleDay"/> starts at.</summary>
     public static DateTimeOffset? GetEarliestVisible(this ClaimsPrincipal user)
-        => user.CanViewPastDays() ? null : new DateTimeOffset(HospitalTimeZone.TodayStartUtc);
+        => user.GetEarliestVisibleDay() is { } day ? new DateTimeOffset(HospitalTimeZone.DayStartUtc(day)) : null;
 }

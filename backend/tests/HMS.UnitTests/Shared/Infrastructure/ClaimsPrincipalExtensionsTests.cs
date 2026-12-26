@@ -62,7 +62,7 @@ public class ClaimsPrincipalExtensionsTests
     }
 
     // ADR-280: only a Super Admin and an Admin — by login type, or a role named "Admin", which
-    // signs in as "staff" — see earlier days in Accounts and Finance.
+    // signs in as "staff" — see any day in Accounts and Finance. ADR-281: the others start yesterday.
     [Theory]
     [InlineData("superAdmin", "Super Admin", true)]
     [InlineData("admin", "Hospital Administrator", true)]
@@ -74,7 +74,7 @@ public class ClaimsPrincipalExtensionsTests
     [InlineData("staff", "OP Staff", false)]
     [InlineData("staff", "Administration Clerk", false)]
     [InlineData(null, null, false)]
-    public void GetEarliestVisible_IsTheStartOfTodayInIndia_ExceptForAnAdminOrSuperAdmin(string? loginType, string? roleName, bool anyDay)
+    public void GetEarliestVisible_IsTheStartOfYesterdayInIndia_ExceptForAnAdminOrSuperAdmin(string? loginType, string? roleName, bool anyDay)
     {
         var claims = new List<Claim>();
         if (loginType is not null) claims.Add(new Claim("LoginType", loginType));
@@ -82,7 +82,8 @@ public class ClaimsPrincipalExtensionsTests
         var user = new ClaimsPrincipal(new ClaimsIdentity(claims));
 
         user.CanViewPastDays().Should().Be(anyDay);
-        user.GetEarliestVisible().Should().Be(anyDay ? null : new DateTimeOffset(HospitalTimeZone.TodayStartUtc, TimeSpan.Zero));
+        user.GetEarliestVisibleDay().Should().Be(anyDay ? null : HospitalTimeZone.Today.AddDays(-1));
+        user.GetEarliestVisible().Should().Be(anyDay ? null : new DateTimeOffset(HospitalTimeZone.TodayStartUtc.AddDays(-1), TimeSpan.Zero));
     }
 
     [Fact]

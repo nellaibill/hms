@@ -11,8 +11,9 @@ using Xunit;
 namespace HMS.UnitTests.Modules.Billing.Infrastructure;
 
 /// <summary>
-/// ADR-280: the Cancellation Requests and Discount Requests lists for a role held to today's data
-/// keep every request still waiting for a decision, and today's others.
+/// ADR-281: the Cancellation Requests and Discount Requests lists for a role held to the latest days
+/// keep every request still waiting for a decision, and of the others those raised or decided since
+/// the day the API gives (here called Today).
 /// </summary>
 public class BillRequestHistoryTests
 {

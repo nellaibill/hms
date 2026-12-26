@@ -12,8 +12,8 @@ using Xunit;
 
 namespace HMS.UnitTests.Modules.Pharmacy.Endpoints;
 
-/// <summary>ADR-280: billing staff read the pharmacy's bills and reports in Accounts and Finance, and
-/// see today's only unless they are an Admin or a Super Admin. Pharmacy staff keep every day.</summary>
+/// <summary>ADR-281: billing staff read the pharmacy's bills and reports in Accounts and Finance, and
+/// see yesterday's and today's only unless they are an Admin or a Super Admin. Pharmacy staff keep every day.</summary>
 public class PharmacyAccountsDatesTests
 {
     private static readonly DateOnly Today = HospitalTimeZone.Today;
@@ -30,11 +30,11 @@ public class PharmacyAccountsDatesTests
     };
 
     [Theory]
-    [InlineData("receptionist", "Receptionist", "finance-billing.view", 0)]
+    [InlineData("receptionist", "Receptionist", "finance-billing.view", -1)]
     [InlineData("staff", "Admin", "finance-billing.view", -25)]
     [InlineData("superAdmin", "Super Admin", "finance-billing.view", -25)]
     [InlineData("pharmacist", "Pharmacist", "pharmacy.view", -25)]
-    public async Task AMonthsCollectionsReport_IsHeldToTodayForOtherBillingStaff(string loginType, string roleName, string permission, int expectedDay)
+    public async Task AMonthsCollectionsReport_StartsYesterdayForOtherBillingStaff(string loginType, string roleName, string permission, int expectedDay)
     {
         var sut = new ReportsController(_reports) { ControllerContext = SignedInAs(loginType, roleName, permission) };
 
@@ -44,11 +44,21 @@ public class PharmacyAccountsDatesTests
     }
 
     [Fact]
-    public async Task YesterdaysReport_IsRefusedToAReceptionist()
+    public async Task YesterdaysReport_OpensForAReceptionist()
     {
         var sut = new ReportsController(_reports) { ControllerContext = SignedInAs("receptionist", "Receptionist", "finance-billing.view") };
 
-        var result = await sut.GetDailySales(Today.AddDays(-1), Today.AddDays(-1), null, CancellationToken.None);
+        await sut.GetDailySales(Today.AddDays(-1), Today.AddDays(-1), null, CancellationToken.None);
+
+        await _reports.Received(1).GetDailySalesAsync(Today.AddDays(-1), Today.AddDays(-1), null, true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AReportFromBeforeYesterday_IsRefusedToAReceptionist()
+    {
+        var sut = new ReportsController(_reports) { ControllerContext = SignedInAs("receptionist", "Receptionist", "finance-billing.view") };
+
+        var result = await sut.GetDailySales(Today.AddDays(-2), Today.AddDays(-2), null, CancellationToken.None);
 
         result.Should().BeOfType<ForbidResult>();
         _reports.ReceivedCalls().Should().BeEmpty();
@@ -58,7 +68,7 @@ public class PharmacyAccountsDatesTests
     [InlineData("receptionist", "Receptionist", "finance-billing.view", true)]
     [InlineData("staff", "Admin", "finance-billing.view", false)]
     [InlineData("pharmacist", "Pharmacist", "pharmacy.view", false)]
-    public async Task TheBillAndReturnLists_StartTodayForOtherBillingStaff(string loginType, string roleName, string permission, bool todayOnly)
+    public async Task TheBillAndReturnLists_StartYesterdayForOtherBillingStaff(string loginType, string roleName, string permission, bool sinceYesterday)
     {
         _sales.GetPagedAsync(Arg.Any<SaleListQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<SaleResponse>([], 1, 20, 0));
         _sales.GetReturnsPagedAsync(Arg.Any<SaleReturnListQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<SaleReturnResponse>([], 1, 20, 0));
@@ -66,7 +76,7 @@ public class PharmacyAccountsDatesTests
         {
             ControllerContext = SignedInAs(loginType, roleName, permission),
         };
-        DateOnly? expected = todayOnly ? Today : null;
+        DateOnly? expected = sinceYesterday ? Today.AddDays(-1) : null;
 
         // A search sends no dates, so that it covers every day.
         await sut.GetPaged(new SaleListQuery { Search = "Murugesan" }, CancellationToken.None);

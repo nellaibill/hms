@@ -98,7 +98,7 @@ export default function AllInvoicesPage() {
             <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
               <p className="text-sm font-medium text-foreground">No {category.shortLabel} invoices found</p>
               <p className="text-sm text-muted-foreground">
-                {!canViewPastDays && "Your role shows today's bills only. "}
+                {!canViewPastDays && "Your role shows yesterday's and today's bills only. "}
                 {debouncedSearch || paymentStatus ? 'Try a different search or filter.' : `${category.shortLabel} bills will appear here once they're raised.`}
               </p>
             </CardContent>

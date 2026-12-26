@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
-import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
-import { defaultReportDateRange, todayDateInputValue } from '@/lib/reportDateRange';
+import { earliestReportDate, useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
+import { defaultReportDateRange, limitDateRange } from '@/lib/reportDateRange';
 import { onAccountsRefresh } from './accountsRefresh';
 import { normalizeBillingTypes, REPORT_BILLING_TYPES, type ProfitReportFilterState, type ReportBillingType } from './profitReport';
 import type { ReportDateRange } from './types';
@@ -19,30 +19,24 @@ export interface ReportFilterValues {
   filters: ProfitReportFilterState;
 }
 
-/** Today alone for a role that may not see earlier days (ADR-280), else yesterday to today. */
-function defaultRange(todayOnly: boolean): ReportDateRange {
-  if (!todayOnly) return defaultReportDateRange();
-  const today = todayDateInputValue();
-  return { from: today, to: today };
-}
-
-function defaultReportFilterValues(todayOnly: boolean): ReportFilterValues {
-  return { range: defaultRange(todayOnly), filters: {} };
+function defaultReportFilterValues(): ReportFilterValues {
+  return { range: defaultReportDateRange(), filters: {} };
 }
 
 function isSameRange(a: ReportDateRange, b: ReportDateRange): boolean {
   return a.from === b.from && a.to === b.to;
 }
 
-function readStoredFilters(storageKey: string, todayOnly: boolean): ReportFilterValues | null {
+function readStoredFilters(storageKey: string, earliest: string | undefined): ReportFilterValues | null {
   try {
     const raw = sessionStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { range?: Partial<ReportDateRange>; filters?: Record<string, unknown> };
-    const range =
-      !todayOnly && typeof parsed.range?.from === 'string' && typeof parsed.range.to === 'string'
+    const stored =
+      typeof parsed.range?.from === 'string' && typeof parsed.range.to === 'string'
         ? { from: parsed.range.from, to: parsed.range.to }
-        : defaultRange(todayOnly);
+        : defaultReportDateRange();
+    const range = isSameRange(stored, limitDateRange(stored, earliest)) ? stored : defaultReportDateRange();
     const text = (key: keyof ProfitReportFilterState) => {
       const value = parsed.filters?.[key];
       return typeof value === 'string' && value ? value : undefined;
@@ -68,11 +62,11 @@ function readStoredFilters(storageKey: string, todayOnly: boolean): ReportFilter
   }
 }
 
-function writeStoredFilters(storageKey: string, values: ReportFilterValues, todayOnly: boolean) {
+function writeStoredFilters(storageKey: string, values: ReportFilterValues) {
   try {
     // A range still at the default is left out rather than stored as two fixed dates, so a tab
     // kept open overnight comes back to the new day's default range, not yesterday's.
-    const range = isSameRange(values.range, defaultRange(todayOnly)) ? undefined : values.range;
+    const range = isSameRange(values.range, defaultReportDateRange()) ? undefined : values.range;
     sessionStorage.setItem(storageKey, JSON.stringify({ range, filters: values.filters }));
   } catch {
     // Best-effort only — worst case the filters just don't survive leaving the page.
@@ -107,19 +101,19 @@ function clearStoredFilters(storageKey: string) {
  * today's, so a report left open overnight doesn't keep showing yesterday's. Dates picked by hand
  * stay as they are.
  *
- * Only an Admin or a Super Admin picks the dates (ADR-280). For every other role both are today:
- * a range left in sessionStorage is ignored and setRange does nothing.
+ * Only an Admin or a Super Admin sees days before yesterday (ADR-281). For every other role a picked
+ * date is kept to yesterday or today, and a stored range outside them gives way to the default.
  */
 export function useReportFilters(reportKey: string, onApply?: () => void) {
   const { user } = useAuth();
-  const todayOnly = !useCanViewPastDays();
+  const canViewPastDays = useCanViewPastDays();
   const storageKey = `${STORAGE_PREFIX}:${user?.id ?? 'anonymous'}:${reportKey}`;
 
-  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey, todayOnly) ?? defaultReportFilterValues(todayOnly));
+  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey, earliestReportDate(canViewPastDays)) ?? defaultReportFilterValues());
   const [applied, setApplied] = useState(values);
   const pendingApply = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Same test writeStoredFilters uses: a range equal to the default when it was set is the default.
-  const datesAreDefault = useRef(isSameRange(values.range, defaultRange(todayOnly)));
+  const datesAreDefault = useRef(isSameRange(values.range, defaultReportDateRange()));
   const moveDefaultDatesToToday = useRef<() => void>(() => {});
 
   useEffect(() => () => clearTimeout(pendingApply.current), []);
@@ -136,33 +130,35 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
   }
 
   moveDefaultDatesToToday.current = () => {
-    const today = defaultRange(todayOnly);
-    if (!datesAreDefault.current || isSameRange(values.range, today)) return;
+    const today = defaultReportDateRange();
+    // Worked out now, not at the last render, which on a page left open can be days ago.
+    const outOfReach = !isSameRange(values.range, limitDateRange(values.range, earliestReportDate(canViewPastDays)));
+    if ((!datesAreDefault.current && !outOfReach) || isSameRange(values.range, today)) return;
     const next = { ...values, range: today };
-    writeStoredFilters(storageKey, next, todayOnly);
+    writeStoredFilters(storageKey, next);
     commit(next, 0);
   };
 
   useEffect(() => onAccountsRefresh(() => moveDefaultDatesToToday.current()), []);
 
-  function setRange(range: ReportDateRange) {
-    if (todayOnly) return;
-    datesAreDefault.current = isSameRange(range, defaultRange(todayOnly));
+  function setRange(picked: ReportDateRange) {
+    const range = limitDateRange(picked, earliestReportDate(canViewPastDays));
+    datesAreDefault.current = isSameRange(range, defaultReportDateRange());
     const next = { ...values, range };
-    writeStoredFilters(storageKey, next, todayOnly);
+    writeStoredFilters(storageKey, next);
     commit(next, TYPING_APPLY_DELAY_MS);
   }
 
   function setFilters(filters: ProfitReportFilterState) {
     const next = { ...values, filters };
-    writeStoredFilters(storageKey, next, todayOnly);
+    writeStoredFilters(storageKey, next);
     commit(next, filters.search === values.filters.search ? 0 : TYPING_APPLY_DELAY_MS);
   }
 
   function reset() {
     datesAreDefault.current = true;
     clearStoredFilters(storageKey);
-    commit(defaultReportFilterValues(todayOnly), 0);
+    commit(defaultReportFilterValues(), 0);
   }
 
   return {

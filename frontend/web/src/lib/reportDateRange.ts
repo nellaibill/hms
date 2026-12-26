@@ -19,6 +19,15 @@ export function defaultReportDateRange(): { from: string; to: string } {
   return { from: addDaysToDate(today, -1), to: today };
 }
 
+/** A From/To pair kept between `earliest` and today, for a role that may not see earlier days
+ * (ADR-281); unchanged without `earliest`. A date input's min/max stop the calendar, not typing. */
+export function limitDateRange(range: { from: string; to: string }, earliest: string | undefined): { from: string; to: string } {
+  if (!earliest) return range;
+  const today = hospitalToday();
+  const limit = (date: string) => (date < earliest ? earliest : date > today ? today : date);
+  return { from: limit(range.from), to: limit(range.to) };
+}
+
 /** A date-input value (YYYY-MM-DD) the way every report shows a date: "06 Nov 2026". Empty for
  * a missing or invalid value. */
 export function formatReportDate(date: string | undefined): string {
