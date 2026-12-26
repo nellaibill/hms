@@ -1,6 +1,5 @@
 using HMS.Modules.Pharmacy.Application;
 using HMS.Shared.Infrastructure;
-using HMS.Shared.Kernel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,16 +33,15 @@ public class ReportsController : PharmacyControllerBase
     private bool CanSeeCost => User.HasPermission("pharmacy.view-cost") || User.HasPermission("finance-billing.view");
 
     /// <summary>
-    /// ADR-280: in Accounts and Finance only an Admin or a Super Admin sees earlier days, so
-    /// billing staff without pharmacy access have the period moved up to today. True when nothing
+    /// ADR-281: in Accounts and Finance only an Admin or a Super Admin sees days before yesterday, so
+    /// billing staff without pharmacy access have the period moved up to start yesterday. True when nothing
     /// of it is left to show. Pharmacy staff keep every period of the pharmacy's own reports.
     /// </summary>
-    private bool HeldToToday(ref DateOnly fromDate, DateOnly toDate)
+    private bool HeldToRecentDays(ref DateOnly fromDate, DateOnly toDate)
     {
-        if (User.HasPermission("pharmacy.view") || User.CanViewPastDays()) return false;
-        var today = HospitalTimeZone.Today;
-        if (toDate < today) return true;
-        if (fromDate < today) fromDate = today;
+        if (User.HasPermission("pharmacy.view") || User.GetEarliestVisibleDay() is not { } earliest) return false;
+        if (toDate < earliest) return true;
+        if (fromDate < earliest) fromDate = earliest;
         return false;
     }
 
@@ -61,7 +59,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxPeriodDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetDailySalesAsync(fromDate, toDate, storeId, CanSeeCost, cancellationToken));
     }
 
@@ -71,7 +69,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxRegisterDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetSalesRegisterAsync(fromDate, toDate, storeId, cancellationToken));
     }
 
@@ -81,7 +79,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxPeriodDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetProductSalesAsync(fromDate, toDate, storeId, CanSeeCost, cancellationToken));
     }
 
@@ -91,7 +89,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxPeriodDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetCollectionsAsync(fromDate, toDate, storeId, cancellationToken));
     }
 
@@ -101,7 +99,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxPeriodDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetGstSummaryAsync(fromDate, toDate, storeId, CanSeeCost, cancellationToken));
     }
 
@@ -111,7 +109,7 @@ public class ReportsController : PharmacyControllerBase
     {
         if (!CanView || !CanSeeCost) return Forbid();
         if (CheckPeriod(fromDate, toDate, MaxPeriodDays) is { } invalid) return invalid;
-        if (HeldToToday(ref fromDate, toDate)) return Forbid();
+        if (HeldToRecentDays(ref fromDate, toDate)) return Forbid();
         return Data(await _service.GetPurchaseRegisterAsync(fromDate, toDate, storeId, cancellationToken));
     }
 

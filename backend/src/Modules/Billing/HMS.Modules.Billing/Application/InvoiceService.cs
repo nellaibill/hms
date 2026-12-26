@@ -50,7 +50,7 @@ public interface IInvoiceService
     /// <summary>As above, held to one consultant's lines when <paramref name="consultantId"/> is
     /// set (a consultant's own login, ADR-148): only bills with a line billed to them, with the
     /// discount and net amount of those lines alone. Only bills made from
-    /// <paramref name="createdFrom"/> on when it is set (a role held to today's, ADR-280).</summary>
+    /// <paramref name="createdFrom"/> on when it is set (a role held to yesterday and today, ADR-281).</summary>
     Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, DateTimeOffset? createdFrom, CancellationToken cancellationToken);
 
     Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken);

@@ -138,13 +138,13 @@ public class PatientsController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<PatientResponse>> { Data = paged.Items, Meta = meta });
     }
 
-    /// <summary>ADR-280: only an Admin or a Super Admin sees earlier days in Patient Reports, so for
-    /// anyone else the period starts today at the earliest.</summary>
-    private void HoldReportToToday(PatientListQuery query)
+    /// <summary>ADR-281: only an Admin or a Super Admin sees days before yesterday in Patient Reports,
+    /// so for anyone else the period starts yesterday at the earliest.</summary>
+    private void HoldReportToRecentDays(PatientListQuery query)
     {
         if (User.GetEarliestVisible() is not { } earliest) return;
         if (query.From is null || HospitalTimeZone.ToUtc(query.From.Value) < earliest.UtcDateTime) query.From = earliest.UtcDateTime;
-        query.To ??= earliest.UtcDateTime.AddDays(1);
+        query.To ??= HospitalTimeZone.TodayStartUtc.AddDays(1);
     }
 
     /// <summary>Patient Reports' table — same filters/pagination/sort as the plain list above,
@@ -154,7 +154,7 @@ public class PatientsController : ControllerBase
     [HttpGet("report")]
     public async Task<IActionResult> GetReportPaged([FromQuery] PatientListQuery query, CancellationToken cancellationToken)
     {
-        HoldReportToToday(query);
+        HoldReportToRecentDays(query);
         var paged = await _patientService.GetReportPagedAsync(query, cancellationToken);
 
         var meta = new PaginationMeta
@@ -174,7 +174,7 @@ public class PatientsController : ControllerBase
     [HttpGet("report/summary")]
     public async Task<IActionResult> GetReportSummary([FromQuery] PatientListQuery query, CancellationToken cancellationToken)
     {
-        HoldReportToToday(query);
+        HoldReportToRecentDays(query);
         var summary = await _patientService.GetReportSummaryAsync(query, cancellationToken);
         return Ok(new ApiResponse<PatientReportSummaryResponse> { Data = summary });
     }
@@ -191,7 +191,7 @@ public class PatientsController : ControllerBase
     public async Task<IActionResult> ExportReport([FromQuery] PatientListQuery query, CancellationToken cancellationToken)
     {
         const int maxRows = 5000;
-        HoldReportToToday(query);
+        HoldReportToRecentDays(query);
         var rows = await _patientService.GetReportExportRowsAsync(query, maxRows, cancellationToken);
 
         var departmentIds = rows.Select(r => r.LastVisitDepartmentId).Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();

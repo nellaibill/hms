@@ -37,9 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-281: Other roles see yesterday and today in Accounts and Finance
+**Date:** 2026-12-26
+**Status:** Accepted (changes ADR-280's "today only")
+
+**Context**
+ADR-280 held every role except Admin and Super Admin to today. Early in the morning the front desk, the lab and the scan room still need the previous day's figures, so the user asked for yesterday and today wherever ADR-280 set today alone.
+
+**Decision**
+- **Every other role sees yesterday and today**, by the hospital's day (India time, the server's clock), in the places ADR-280 lists. Admin and Super Admin still see any day.
+- **They can choose again:** yesterday, today or both. The reports open on yesterday to today, the default everyone has. The calendar offers no other day, and an earlier date typed by hand becomes yesterday.
+- **Pharmacy Report** opens on the same two days for them and offers the Today and Yesterday buttons. The longer periods are left out. Pharmacy Bills still opens on today, and a search there covers both days.
+- **Cancellation and Discount Requests** already decided show if raised or decided since yesterday. Those waiting for a decision show whatever their day, as before.
+- **The API enforces it.** `ClaimsPrincipalExtensions.GetEarliestVisibleDay` is the one place the limit is set. A range that starts earlier is moved up to start yesterday, and one wholly before yesterday returns nothing (a pharmacy report is refused).
+- **A page left open past midnight:** Refresh brings dates that are no longer allowed back to yesterday and today.
+
+**Consequences**
+- The previous day's collection can be closed in the morning without an Admin sign-in.
+- API and web go together. No database change, no Migrate of its own, and nobody needs to sign in again.
+- 2,742 unit and 131 architecture tests pass. The pages were checked in a headless browser with made-up data as a Receptionist, a doctor, a Lab Technician, a Scan Technician, OP Staff, an Admin and a Super Admin. `tsc --noEmit` is clean and eslint has no errors. Not checked against a live database.
+
 ### ADR-280: Only an Admin or a Super Admin sees earlier days in Accounts and Finance
 **Date:** 2026-12-26
-**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles)
+**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles; ADR-281 gives those roles yesterday as well)
 
 **Context**
 A Receptionist could open Collection Summary (`/finance/accounts/op/reports/collection/consultation`) for a whole month. The user asked that only the Admin and Super Admin roles see earlier days' data, and every other role the current day's alone.

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { dateTimeLabel, money, todayIso } from '@/features/pharmacy/common/format';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { limitDateRange } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { pharmacyApi } from '@/services/apiClient';
 
@@ -20,9 +21,9 @@ interface SalesBrowserProps {
   onOpenBill?: (saleId: string) => void;
   /** Focus the search box on mount — the pharmacy counter's habit, not Accounts'. */
   autoFocusSearch?: boolean;
-  /** Today's bills, dues and returns alone, a search included — Accounts and Finance, for a role that
-   * may not see earlier days (ADR-280). */
-  todayOnly?: boolean;
+  /** No bill, due or return from before this date, a search included — Accounts and Finance, for a
+   * role that may not see earlier days (ADR-281). */
+  earliest?: string;
 }
 
 /**
@@ -30,19 +31,18 @@ interface SalesBrowserProps {
  * goods returned against it. Shared by Pharmacy → Sales and returns and by Accounts and Finance →
  * Pharmacy Accounts (ADR-134), which reads the same lists.
  */
-export function SalesBrowser({ onOpenBill, autoFocusSearch = false, todayOnly = false }: SalesBrowserProps) {
+export function SalesBrowser({ onOpenBill, autoFocusSearch = false, earliest }: SalesBrowserProps) {
   const [view, setView] = useState<View>('bills');
   const [search, setSearch] = useState('');
   const [pickedFrom, setFromDate] = useState(todayIso());
   const [pickedTo, setToDate] = useState(todayIso());
-  const fromDate = todayOnly ? todayIso() : pickedFrom;
-  const toDate = todayOnly ? todayIso() : pickedTo;
+  const { from: fromDate, to: toDate } = limitDateRange({ from: pickedFrom, to: pickedTo }, earliest);
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
   // A search looks across all dates: the customer at the counter with last week's bill
   // should not need the date range widened first.
-  const range = !todayOnly && (debouncedSearch || view === 'due') ? {} : { fromDate: fromDate || undefined, toDate: toDate || undefined };
+  const range = debouncedSearch || view === 'due' ? { fromDate: earliest } : { fromDate: fromDate || undefined, toDate: toDate || undefined };
   const query = { page, pageSize: PAGE_SIZE, search: debouncedSearch || undefined, ...range };
 
   const bills = useQuery({
@@ -93,11 +93,11 @@ export function SalesBrowser({ onOpenBill, autoFocusSearch = false, todayOnly = 
           <>
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
               From
-              <input type="date" value={fromDate} disabled={todayOnly || Boolean(debouncedSearch)} onChange={(event) => change(setFromDate)(event.target.value)} className={field} />
+              <input type="date" value={fromDate} min={earliest} max={earliest && todayIso()} disabled={Boolean(debouncedSearch)} onChange={(event) => change(setFromDate)(event.target.value)} className={field} />
             </label>
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
               To
-              <input type="date" value={toDate} disabled={todayOnly || Boolean(debouncedSearch)} onChange={(event) => change(setToDate)(event.target.value)} className={field} />
+              <input type="date" value={toDate} min={earliest} max={earliest && todayIso()} disabled={Boolean(debouncedSearch)} onChange={(event) => change(setToDate)(event.target.value)} className={field} />
             </label>
           </>
         )}

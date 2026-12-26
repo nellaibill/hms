@@ -187,12 +187,12 @@ public class InvoiceRevertRequestsControllerTests
     /// Billing keys.</summary>
     private static readonly DateTimeOffset TodayStart = new(HospitalTimeZone.TodayStartUtc, TimeSpan.Zero);
 
-    // ADR-280: earlier days are for an Admin and a Super Admin only.
+    // ADR-281: days before yesterday are for an Admin and a Super Admin only.
     [Theory]
-    [InlineData("receptionist", "Receptionist", 0)]
+    [InlineData("receptionist", "Receptionist", -1)]
     [InlineData("staff", "Admin", -25)]
     [InlineData("superAdmin", "Super Admin", -25)]
-    public async Task GetCancelledBills_OverAMonth_IsHeldToTodayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int expectedDay)
+    public async Task GetCancelledBills_OverAMonth_StartsYesterdayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, int expectedDay)
     {
         SetCaller(loginType, roleName: roleName);
         _service.GetCancelledBillsAsync(Arg.Any<CancelledBillListQuery>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
@@ -205,11 +205,11 @@ public class InvoiceRevertRequestsControllerTests
     }
 
     [Fact]
-    public async Task GetCancelledBills_ForAReceptionistAskingForYesterdayOnly_IsEmpty()
+    public async Task GetCancelledBills_ForAReceptionistAskingForTheDayBeforeYesterday_IsEmpty()
     {
         SetCaller("receptionist", roleName: "Receptionist");
 
-        var result = await _sut.GetCancelledBills(new CancelledBillListQuery { From = TodayStart.AddDays(-1), To = TodayStart }, CancellationToken.None);
+        var result = await _sut.GetCancelledBills(new CancelledBillListQuery { From = TodayStart.AddDays(-2), To = TodayStart.AddDays(-1) }, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>();
         await _service.DidNotReceiveWithAnyArgs().GetCancelledBillsAsync(default!, default, default);
@@ -218,11 +218,11 @@ public class InvoiceRevertRequestsControllerTests
     [Theory]
     [InlineData("receptionist", "Receptionist", true)]
     [InlineData("staff", "Admin", false)]
-    public async Task GetPaged_LimitsPastRequestsToTodayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool todayOnly)
+    public async Task GetPaged_LimitsPastRequestsToSinceYesterdayUnlessTheCallerIsAnAdminOrSuperAdmin(string loginType, string roleName, bool sinceYesterday)
     {
         SetCaller(loginType, roleName: roleName);
         _service.GetPagedAsync(Arg.Any<InvoiceRevertRequestListQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<InvoiceRevertRequestResponse>([], 1, 20, 0));
-        DateTimeOffset? expected = todayOnly ? TodayStart : null;
+        DateTimeOffset? expected = sinceYesterday ? TodayStart.AddDays(-1) : null;
 
         // What the caller sends for it is never used.
         await _sut.GetPaged(new InvoiceRevertRequestListQuery { HistoryFrom = TodayStart.AddYears(-1) }, CancellationToken.None);

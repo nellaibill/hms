@@ -41,7 +41,7 @@ function RecentPatientBillsSection() {
       {!isPending && !isError && bills && bills.length === 0 && (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <p className="text-sm text-muted-foreground">No {category.shortLabel} bills recorded {canViewPastDays ? 'yet' : 'today yet'}.</p>
+            <p className="text-sm text-muted-foreground">No {category.shortLabel} bills recorded {canViewPastDays ? 'yet' : 'yesterday or today'}.</p>
           </CardContent>
         </Card>
       )}

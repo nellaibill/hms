@@ -91,7 +91,7 @@ public class InvoicesController : ControllerBase
             query = query with { ConsultantId = scoped };
         }
 
-        // ADR-280: only an Admin or a Super Admin sees earlier days' bills.
+        // ADR-281: only an Admin or a Super Admin sees bills from before yesterday.
         if (User.GetEarliestVisible() is { } earliest && (query.CreatedFrom is null || query.CreatedFrom < earliest))
         {
             query = query with { CreatedFrom = earliest };
@@ -278,7 +278,7 @@ public class InvoicesController : ControllerBase
     /// <c>from</c> (inclusive) and <c>to</c> (exclusive), with its bill line and the visit's
     /// encounter type — backs the Collection Summary. Payments on voided bills are left out. A
     /// consultant's own login sees only payments for their lines, like the Procedures List. Only
-    /// an Admin or a Super Admin sees earlier days (ADR-280), except for one bill's own payments
+    /// an Admin or a Super Admin sees days before yesterday (ADR-281), except for one bill's own payments
     /// (<c>invoiceId</c>).</summary>
     /// <response code="200">The payments, oldest first.</response>
     /// <response code="400">From/To missing, To not after From, or more than 366 days apart.</response>
