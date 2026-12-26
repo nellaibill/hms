@@ -8,6 +8,7 @@ internal class CreateConsultantRequestValidator : AbstractValidator<CreateConsul
     public CreateConsultantRequestValidator()
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.ShortName).MaximumLength(40);
         RuleFor(x => x.Specialization).MaximumLength(150);
         RuleFor(x => x.Priority).GreaterThanOrEqualTo(1).When(x => x.Priority.HasValue)
             .WithMessage("Priority must be 1 or greater.");
@@ -52,6 +53,7 @@ internal class UpdateConsultantRequestValidator : AbstractValidator<UpdateConsul
     public UpdateConsultantRequestValidator()
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.ShortName).MaximumLength(40);
         RuleFor(x => x.Specialization).MaximumLength(150);
         RuleFor(x => x.Priority).GreaterThanOrEqualTo(1).When(x => x.Priority.HasValue)
             .WithMessage("Priority must be 1 or greater.");

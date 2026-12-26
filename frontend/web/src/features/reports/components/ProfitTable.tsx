@@ -5,6 +5,7 @@ import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
+import { consultantLabel } from '../consultantLabel';
 import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   DEFAULT_PROFIT_LABELS,
@@ -169,7 +170,7 @@ export function ProfitTable({
               {!hidden.type && <td className="px-4 py-3 text-muted-foreground">{row.billingType}</td>}
               <td className="px-4 py-3 text-muted-foreground">{row.serviceLabel}</td>
               {!hidden.department && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('department', row.departmentId)}</td>}
-              {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+              {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{consultantLabel(row.billedConsultantId)}</td>}
               {showToken && (
                 <td className="px-4 py-3 text-center">
                   <OpdTokenBadge label={row.tokenLabel} queue={row.tokenQueue} />

@@ -3,10 +3,10 @@ import { Fragment, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
-import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate, formatReportDateTime } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
+import { consultantLabel } from '../consultantLabel';
 import type { BillSort, BillSortColumn, LabBillGroup } from '../labBillGroups';
 import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
@@ -151,7 +151,7 @@ export function LabBillGroupTable({
           {bills.map((bill) => {
             const first = bill.rows[0];
             const isOpen = openBills.has(bill.invoiceId);
-            const consultantNames = [...new Set(bill.rows.map((row) => resolveRecordLabel('consultant', row.billedConsultantId)))];
+            const consultantNames = [...new Set(bill.rows.map((row) => row.billedConsultantId))].map((id) => consultantLabel(id));
             const quantity = bill.rows.reduce((sum, row) => sum + row.quantity, 0);
             return (
               <Fragment key={bill.invoiceId}>
@@ -206,7 +206,7 @@ export function LabBillGroupTable({
                       <tr key={row.id} className="bg-muted/20 text-xs">
                         <td colSpan={(hidden.date ? 0 : 1) + 1} />
                         <td className="py-2 pl-8 pr-4 text-muted-foreground">{row.serviceLabel}</td>
-                        {!hidden.consultant && <td className="px-4 py-2 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+                        {!hidden.consultant && <td className="px-4 py-2 text-muted-foreground">{consultantLabel(row.billedConsultantId)}</td>}
                         <td colSpan={2} />
                         <td className="px-4 py-2 text-right text-muted-foreground">{row.quantity}</td>
                         <td className={`px-4 py-2 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(row.charge)}</td>

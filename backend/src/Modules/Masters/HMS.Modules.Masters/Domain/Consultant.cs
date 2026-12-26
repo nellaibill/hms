@@ -12,6 +12,15 @@ namespace HMS.Modules.Masters.Domain;
 internal class Consultant : Entity
 {
     public string Name { get; private set; } = null!;
+
+    /// <summary>The short name typed for this consultant (ADR-277); null while they have the
+    /// default. Read EffectiveShortName for the one to show.</summary>
+    public string? ShortName { get; private set; }
+
+    /// <summary>The short name to show: the typed one, otherwise the default for the name (see
+    /// ConsultantShortName).</summary>
+    public string EffectiveShortName => ShortName ?? ConsultantShortName.DefaultFor(Name);
+
     public Guid? DepartmentId { get; private set; }
     public string? Specialization { get; private set; }
     public bool IsActive { get; private set; } = true;
@@ -73,9 +82,11 @@ internal class Consultant : Entity
         TimeOnly? visitEndTime,
         TimeOnly? visitStartTime2,
         TimeOnly? visitEndTime2,
+        string? shortName,
         Guid? createdBy)
         : base(id, createdBy)
     {
+        ShortName = shortName;
         VisitStartTime2 = visitStartTime2;
         VisitEndTime2 = visitEndTime2;
         Name = name;
@@ -100,7 +111,8 @@ internal class Consultant : Entity
         IReadOnlyList<ConsultationTypeSelection> consultationTypes,
         Guid? createdBy,
         TimeOnly? visitStartTime2 = null,
-        TimeOnly? visitEndTime2 = null)
+        TimeOnly? visitEndTime2 = null,
+        string? shortName = null)
     {
         Guard.AgainstNullOrWhiteSpace(name, nameof(name));
         GuardAvailability(availableDays, visitStartTime, visitEndTime, visitStartTime2, visitEndTime2);
@@ -117,6 +129,7 @@ internal class Consultant : Entity
             visitEndTime,
             visitStartTime2,
             visitEndTime2,
+            TypedShortName(shortName, ConsultantShortName.DefaultFor(name)),
             createdBy);
 
         consultant.SetConsultationTypes(consultationTypes);
@@ -136,11 +149,17 @@ internal class Consultant : Entity
         IReadOnlyList<ConsultationTypeSelection> consultationTypes,
         Guid? updatedBy,
         TimeOnly? visitStartTime2 = null,
-        TimeOnly? visitEndTime2 = null)
+        TimeOnly? visitEndTime2 = null,
+        string? shortName = null)
     {
         Guard.AgainstNullOrWhiteSpace(name, nameof(name));
         GuardAvailability(availableDays, visitStartTime, visitEndTime, visitStartTime2, visitEndTime2);
 
+        // The form sends back the default it showed; that isn't a typed one, so the default goes on
+        // following the name when the name is corrected.
+        ShortName = ShortName is null && shortName?.Trim() == EffectiveShortName
+            ? null
+            : TypedShortName(shortName, ConsultantShortName.DefaultFor(name));
         Name = name.Trim();
         DepartmentId = departmentId;
         Specialization = specialization?.Trim();
@@ -161,6 +180,12 @@ internal class Consultant : Entity
     {
         PhotoUrl = photoUrl;
         MarkUpdated(updatedBy);
+    }
+
+    private static string? TypedShortName(string? shortName, string defaultShortName)
+    {
+        var typed = shortName?.Trim();
+        return string.IsNullOrEmpty(typed) || typed == defaultShortName ? null : typed;
     }
 
     private void SetConsultationTypes(IReadOnlyList<ConsultationTypeSelection> consultationTypes)

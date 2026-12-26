@@ -11,6 +11,7 @@ import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   billingTypesSummary,
   consultantCostPrintColumns,
+  consultantLabel,
   DEFAULT_BILL_SORT,
   filterProfitRows,
   getAccountsCategory,
@@ -208,7 +209,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
     // A sub-report's own type is in its title.
     !subReport.billingType && billingTypesSummary(appliedFilters),
     departmentId && `Department: ${resolveRecordLabel('department', departmentId)}`,
-    appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.consultantId && `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.scanCategoryId &&
       `Category: ${scanCategoryOptions?.find((option) => option.value === appliedFilters.scanCategoryId)?.label ?? appliedFilters.scanCategoryId}`,
     appliedFilters.serviceLabel && `Service: ${appliedFilters.serviceLabel}`,

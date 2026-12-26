@@ -13,6 +13,7 @@ import {
   AccountsNavTabs,
   CHARGE_TEXT_CLASS,
   billingTypesSummary,
+  consultantLabel,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -127,7 +128,7 @@ export default function DayWiseProfitReportPage({
     appliedFilters.departmentId &&
       `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
     appliedFilters.consultantId &&
-      `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+      `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
   const periodLine = [

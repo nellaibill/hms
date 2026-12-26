@@ -90,7 +90,8 @@ internal class ConsultantService : IConsultantService
             ToSelections(request.ConsultationTypeCharges),
             actorId,
             request.VisitStartTime2,
-            request.VisitEndTime2);
+            request.VisitEndTime2,
+            request.ShortName);
 
         await _repository.AddAsync(consultant, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -135,7 +136,8 @@ internal class ConsultantService : IConsultantService
             ToSelections(request.ConsultationTypeCharges),
             actorId,
             request.VisitStartTime2,
-            request.VisitEndTime2);
+            request.VisitEndTime2,
+            request.ShortName);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = consultant.ToResponse();

@@ -37,6 +37,43 @@ _To be documented._
 
 ## Decisions
 
+### ADR-278: Reports show the consultant as "Dr." and their short name
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for the Lab OP Report's Consultant column (`/finance/accounts/op/reports/profit/lab`) to show the doctor's short name (ADR-277) with a "Dr." prefix, and the same in the other reports that showed the consultant's full name.
+
+**Decision**
+- **"Dr. SM" in place of "Dr. S. Meena, M.D (OBG)"** in every Accounts report: OP Report and its sub-reports, Profit Report, Collection Summary, Cancelled Bills, Consultant, Laboratory and Radiology. It is the same on screen, in print, in the exported files and in the "Consultant: …" line of a report filtered to one doctor.
+- One function does it, `consultantLabel` in `features/reports`. A short name typed with its own "Dr." isn't given a second one. A consultant whose short name isn't to hand shows by name.
+- **Rows are still grouped and totalled by the consultant, not by the letters**, so two doctors with the same short name keep their own rows. The Lab OP Report's bill row lists each of a bill's consultants by id for the same reason.
+- **The Consultant filter keeps full names**, as that is where one doctor is picked from another.
+- Not changed: bills, labels, the patient's lab report, and the pharmacy sales report, whose Doctor is text typed on the sale.
+
+**Consequences**
+- **Doctors with the same short name can't be told apart in a report.** In the hospital's seed list of 36 doctors, 10 share the default: SS for six (Sankara Narayanan, Senthil Babu, Shahana Parvin, Sivanupandiyan, Subha Ganesh, Suresh Kumar), GB for two and RP for two. Type a different short name for these on the consultant master.
+- Web only, but it needs ADR-277's API and Masters Migrate. With an older API the reports show full names, as before.
+- `tsc --noEmit` is clean and eslint has no errors. All the reports above were checked on the real pages in a headless browser with made-up bills, with two doctors sharing SS. Not checked with the hospital's data.
+
+### ADR-277: Consultant Short Name on the consultant master
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for a short name on the consultant master (`/admin/masters/consultant`), with a default for every consultant: the initial and the first character of the first name, two characters in all, or the first two characters of the first name when there is no initial. It was first asked for to print in the labels' Consultant field. Before release the user decided that the labels keep the doctor's name as ADR-273 prints it, and that the short name stays on the master.
+
+**Decision**
+- **A Short Name on the consultant master**, next to the Consultant Name on the form and as a column in the list, up to 40 characters.
+- **Left blank, it is the default, in capitals:** "Dr. S. Meena, M.D (OBG)" is SM, "Dr. Arun Kumar" is AR. The title, and whatever follows a comma or a bracket, don't count. With several initials the first is used ("Dr. K.S. Ramesh" is KR). An initial may also stand alone after the name ("Dr. Meena S" is SM); a dotted pair there is taken as a degree ("Dr. Arun Kumar M.D" is AR).
+- **The default is worked out from the name, not stored.** Every consultant has one at once, new and imported ones too, and it follows the name when that is corrected. `masters.consultants.short_name` holds only a short name someone typed. Clearing it brings the default back.
+- **Only the reports use it** (ADR-278). Labels, bills, lists and pickers keep the consultant's name.
+
+**Consequences**
+- **Needs Masters Migrate** (`AddConsultantShortName`, a nullable column), run before the new API is used: every read of a consultant asks for the new column.
+- Two doctors can have the same default (S. Meena and S. Murugan are both SM), and nothing stops it. The list's Short Name column shows them; type a different one for either.
+- Unit and architecture tests pass, `tsc --noEmit` is clean and eslint has no errors. The migration was applied to a throwaway PostgreSQL 18 database that already had a consultant. The list and form were checked on the real pages in a headless browser with made-up data, and the labels still print the doctor's name for a consultant who has a short name. Not checked with the hospital's data.
+
 ### ADR-276: No Case on the printed labels
 **Date:** 2026-12-26
 **Status:** Accepted (changes ADR-273)

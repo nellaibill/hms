@@ -24,6 +24,7 @@ export * from './components/ReportSummaryCards';
 export * from './components/RequireAccountsReportRoute';
 export * from './useAccountsReportVisibility';
 export * from './chargeStyle';
+export * from './consultantLabel';
 export * from './collectionReport';
 export * from './cancelledBillsReport';
 export * from './exportUtils';
