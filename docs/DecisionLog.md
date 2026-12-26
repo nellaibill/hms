@@ -37,6 +37,28 @@ _To be documented._
 
 ## Decisions
 
+### ADR-280: Only an Admin or a Super Admin sees earlier days in Accounts and Finance
+**Date:** 2026-12-26
+**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles)
+
+**Context**
+A Receptionist could open Collection Summary (`/finance/accounts/op/reports/collection/consultation`) for a whole month. The user asked that only the Admin and Super Admin roles see earlier days' data, and every other role the current day's alone.
+
+**Decision**
+- **Who sees any day:** the Super Admin and Admin sign-ins, and a role named "Admin", whose users sign in as staff (the same test as ADR-228). Everyone else, a doctor's or an accountant's login too, sees today only. It goes by role, as asked: there is no new permission or switch.
+- **Where:** everything under Accounts and Finance: OP Report, Collection Summary, Profit Report, Income & Expense, Consultant, Laboratory, Radiology, Cancelled Bills, Recent Bills, All Invoices, Pharmacy Bills, Pharmacy Report and Patient Reports, with their prints and exports. From and To show today and can't be changed; a longer range left in the tab is ignored.
+- **The API enforces it** (`ClaimsPrincipalExtensions.GetEarliestVisible`), not just the pages. A range that starts earlier is moved up to the start of today, India time by the server's clock; one wholly in the past returns nothing.
+- **Cancellation Requests and Discount Requests** keep every request still waiting for a decision, whatever its day, so none is missed. Decided ones show only if raised or decided today.
+- **One bill can still be opened on any day**, from the patient's page or its link, and a patient's own bills are all listed there, so an old balance can still be collected. Its printout still says how it was paid: the payments are asked for by bill (`invoiceId` on `billing/invoices/collections`).
+- **Pharmacy staff keep every period** in the pharmacy's own menu (its reports, and Sales and returns), as returns and GST need earlier days.
+- Not changed: the dashboard (Revenue by Service and Month-wise Revenue show months to a role with billing access that isn't signed in as a receptionist), and the clinical lists (OPD, IPD, Lab, Radiology, patients).
+
+**Consequences**
+- API and web go together. No database change, no Migrate, and nobody needs to sign in again.
+- A Receptionist searching All Invoices for an earlier bill finds nothing; the page says the role shows today's bills only. The bill is on the patient's page.
+- Whoever closes the previous day's collection in the morning needs an Admin or a Super Admin sign-in.
+- Unit tests cover each limited endpoint by role (2,736 unit and 131 architecture tests pass). The pages were checked in a headless browser with made-up data as a Receptionist, a doctor, OP Staff, an Admin and a Super Admin. `tsc --noEmit` is clean and eslint has no errors. Not checked against a live database.
+
 ### ADR-279: Done On goes below a long Test Name on the OP test label
 **Date:** 2026-12-26
 **Status:** Accepted (changes the last row of ADR-273's OP test label)

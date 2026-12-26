@@ -87,7 +87,8 @@ public class InvoiceDiscountRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<InvoiceDiscountRequestResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaged([FromQuery] InvoiceDiscountRequestListQuery query, CancellationToken cancellationToken)
     {
-        var paged = await _service.GetPagedAsync(query, cancellationToken);
+        // ADR-280: a role held to today's data sees today's requests and the ones still waiting.
+        var paged = await _service.GetPagedAsync(query with { HistoryFrom = User.GetEarliestVisible() }, cancellationToken);
         var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
 
         return Ok(new ApiResponse<IReadOnlyList<InvoiceDiscountRequestResponse>> { Data = paged.Items, Meta = meta });

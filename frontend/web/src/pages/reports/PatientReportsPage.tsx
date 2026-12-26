@@ -14,6 +14,7 @@ import { PageBanner } from '@/components/PageBanner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast-context';
 import { branding } from '@/config/branding';
+import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
@@ -24,7 +25,7 @@ import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { patientsApi } from '@/services/apiClient';
 import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { PatientNameLink } from '@/components/PatientNameLink';
-import { defaultReportDateRange, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
+import { defaultReportDateRange, todayDateInputValue, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 import { serverNow } from '@/lib/hospitalTime';
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -38,9 +39,11 @@ interface Filters {
   departmentId: string;
 }
 
-function defaultFilters(): Filters {
-  // Same From = yesterday / To = today default as every other report (lib/reportDateRange).
-  return { ...defaultReportDateRange(), search: '', gender: '', bloodGroup: '', departmentId: '' };
+function defaultFilters(todayOnly: boolean): Filters {
+  // Same From = yesterday / To = today default as every other report (lib/reportDateRange); today
+  // alone for a role that may not see earlier days (ADR-280).
+  const today = todayDateInputValue();
+  return { ...(todayOnly ? { from: today, to: today } : defaultReportDateRange()), search: '', gender: '', bloodGroup: '', departmentId: '' };
 }
 
 function toQuery(filters: Filters, page: number, pageSize: number, sort: string): PatientListQuery {
@@ -67,12 +70,13 @@ function toQuery(filters: Filters, page: number, pageSize: number, sort: string)
  * PatientRepository.BuildFilteredQuery). */
 export default function PatientReportsPage() {
   const { toast } = useToast();
+  const todayOnly = !useCanViewPastDays();
   const queryClient = useQueryClient();
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
 
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
-  const [appliedFilters, setAppliedFilters] = useState<Filters>(defaultFilters);
+  const [filters, setFilters] = useState<Filters>(() => defaultFilters(todayOnly));
+  const [appliedFilters, setAppliedFilters] = useState<Filters>(() => defaultFilters(todayOnly));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(50);
   const [sort, setSort] = useState('-createdAt');
@@ -108,7 +112,7 @@ export default function PatientReportsPage() {
   }
 
   function handleReset() {
-    const reset = defaultFilters();
+    const reset = defaultFilters(todayOnly);
     setFilters(reset);
     setAppliedFilters(reset);
     setPage(1);
@@ -200,6 +204,7 @@ export default function PatientReportsPage() {
                   id="report-from"
                   value={filters.from}
                   max={filters.to}
+                  disabled={todayOnly}
                   onChange={(e) => setFilters({ ...filters, from: e.target.value })}
                   className="w-44"
                 />
@@ -210,6 +215,7 @@ export default function PatientReportsPage() {
                   id="report-to"
                   value={filters.to}
                   min={filters.from}
+                  disabled={todayOnly}
                   onChange={(e) => setFilters({ ...filters, to: e.target.value })}
                   className="w-44"
                 />

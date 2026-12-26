@@ -90,6 +90,10 @@ public record InvoiceRevertRequestListQuery
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
     public InvoiceRevertRequestStatus? Status { get; init; }
+
+    /// <summary>ADR-280: set by the API for a role held to today's data. Requests still waiting for a
+    /// decision are listed whatever their day; the others only if raised or decided from here on.</summary>
+    public DateTimeOffset? HistoryFrom { get; init; }
 }
 
 /// <summary>The Cancelled Bills report's period (ADR-188): bills whose cancellation was approved
