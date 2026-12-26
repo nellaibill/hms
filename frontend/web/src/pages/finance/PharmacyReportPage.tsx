@@ -2,6 +2,7 @@ import { Pill } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
+import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
 import { PeriodPicker } from '@/features/pharmacy/reports/PeriodPicker';
 import { presetPeriod, type ReportPeriod } from '@/features/pharmacy/reports/period';
 import { CollectionsReport, DailySalesReport, ProductSalesReport } from '@/features/pharmacy/reports/SalesReports';
@@ -24,7 +25,10 @@ type View = (typeof VIEWS)[number]['key'];
  * reports here; this tab reads the same figures the pharmacy's own reports do.
  */
 export default function PharmacyReportPage() {
-  const [period, setPeriod] = useState<ReportPeriod>(() => presetPeriod('month'));
+  // Only an Admin or a Super Admin picks the period; for every other role it is today (ADR-280).
+  const todayOnly = !useCanViewPastDays();
+  const [pickedPeriod, setPeriod] = useState<ReportPeriod>(() => presetPeriod('month'));
+  const period = todayOnly ? presetPeriod('today') : pickedPeriod;
   const [view, setView] = useState<View>('daily');
 
   return (
@@ -48,7 +52,7 @@ export default function PharmacyReportPage() {
               </button>
             ))}
           </div>
-          <PeriodPicker value={period} onChange={setPeriod} />
+          <PeriodPicker value={period} onChange={setPeriod} fixed={todayOnly} />
         </div>
 
         {view === 'daily' && <DailySalesReport period={period} storeId="" />}

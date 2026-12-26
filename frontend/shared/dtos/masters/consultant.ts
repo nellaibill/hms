@@ -2,6 +2,8 @@
 export interface Consultant {
   id: string;
   name: string;
+  /** The one typed, otherwise the API's default for the name ("SM" for "Dr. S. Meena", ADR-277). */
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;
@@ -44,6 +46,7 @@ export function effectiveConsultationFee(charge: Pick<ConsultationTypeCharge, 'h
 /** Mirrors HMS.Modules.Masters.Contracts.CreateConsultantRequest. */
 export interface CreateConsultantRequest {
   name: string;
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;
@@ -60,6 +63,7 @@ export interface CreateConsultantRequest {
 /** Mirrors HMS.Modules.Masters.Contracts.UpdateConsultantRequest. */
 export interface UpdateConsultantRequest {
   name: string;
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;

@@ -109,6 +109,7 @@ export interface VisitLabel {
   tokenLabel?: string | null;
   visitedAt?: string | null;
   consultantName?: string | null;
+  /** Still sent, but no label prints it any more (ADR-276). */
   case?: string | null;
 }
 

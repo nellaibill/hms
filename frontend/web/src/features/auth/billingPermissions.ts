@@ -44,7 +44,7 @@ const BILLING_DETAIL_KEYS: readonly string[] = [
 const LEGACY_CREATE_KEYS: readonly string[] = [...Object.values(BILLING_TYPE_PERMISSIONS), BILLING_PERMISSIONS.edit, BILLING_PERMISSIONS.cancel];
 
 /** ADR-228's Admin: the "admin" login type, or a role literally named "Admin". */
-function isLegacyAdmin(user: Pick<AuthUser, 'role' | 'roleName'>): boolean {
+export function isLegacyAdmin(user: Pick<AuthUser, 'role' | 'roleName'>): boolean {
   return user.role === 'admin' || user.roleName.trim().toLowerCase() === 'admin';
 }
 

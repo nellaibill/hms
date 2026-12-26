@@ -22,6 +22,7 @@ import {
   type ProfitReportRow,
   type ProfitTotals,
 } from '../profitReport';
+import { consultantLabel } from '../consultantLabel';
 import type { ReportDateRange } from '../types';
 import { serverNow } from '@/lib/hospitalTime';
 
@@ -133,7 +134,7 @@ export function ProfitReportPrint({
         {!hidden.type && <td className="py-1 pr-2">{row.billingType}</td>}
         <td className="py-1 pr-2">{row.serviceLabel}</td>
         {!hidden.department && <td className="py-1 pr-2">{resolveRecordLabel('department', row.departmentId)}</td>}
-        {!hidden.consultant && <td className="py-1 pr-2">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+        {!hidden.consultant && <td className="py-1 pr-2">{consultantLabel(row.billedConsultantId)}</td>}
         {showToken && <td className="py-1 pr-2 whitespace-nowrap">{row.tokenLabel ?? '—'}</td>}
         <td className="py-1 pr-2 text-right">{row.quantity}</td>
         {!hidden.charge && <td className="py-1 pr-2 text-right whitespace-nowrap">{formatCurrency(row.charge)}</td>}

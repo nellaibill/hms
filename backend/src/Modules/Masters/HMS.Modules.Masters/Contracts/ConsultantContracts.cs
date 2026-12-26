@@ -5,6 +5,8 @@ namespace HMS.Modules.Masters.Contracts;
 public record CreateConsultantRequest
 {
     public string Name { get; init; } = string.Empty;
+    /// <summary>Blank gives the default for the name, e.g. "SM" for "Dr. S. Meena" (ADR-277).</summary>
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; } = true;
@@ -27,6 +29,7 @@ public record CreateConsultantRequest
 public record UpdateConsultantRequest
 {
     public string Name { get; init; } = string.Empty;
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; } = true;
@@ -56,6 +59,8 @@ public record ConsultantResponse
 {
     public Guid Id { get; init; }
     public string Name { get; init; } = string.Empty;
+    /// <summary>The typed short name, otherwise the default for the name (ADR-277).</summary>
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; }

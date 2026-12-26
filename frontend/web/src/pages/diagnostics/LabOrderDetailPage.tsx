@@ -265,7 +265,6 @@ export default function LabOrderDetailPage() {
       isIpVisit: Boolean(visit.visitType && visit.visitType !== 'OP'),
       visitNumber: visit.visitNumber,
       tokenLabel: visit.tokenLabel,
-      caseText: visit.case,
       visitedAt: visit.visitedAt,
       consultantName: visit.consultantName,
       testName: labLabelTestNames(resultItems, bill),

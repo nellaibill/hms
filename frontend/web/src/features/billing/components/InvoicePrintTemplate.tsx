@@ -90,7 +90,7 @@ export function InvoicePrintTemplate({ billing }: InvoicePrintTemplateProps) {
   const visitNumber = billing.opNumber ?? visit?.visitNumber ?? undefined;
   // The OPD token the patient is called by (ADR-199) — printed big, beside the visit number.
   const tokens = billTokens(billing, visit);
-  const { data: collections } = useCollectionsQuery({ from: toLocalDateInputValue(new Date(billing.createdAt)), to: todayDateInputValue() });
+  const { data: collections } = useCollectionsQuery({ from: toLocalDateInputValue(new Date(billing.createdAt)), to: todayDateInputValue() }, billing.id);
   const payments = (collections ?? []).filter((payment) => payment.invoiceId === billing.id);
   const paidBy = Object.entries(
     payments.reduce<Record<string, number>>((byMethod, payment) => ({ ...byMethod, [payment.method]: (byMethod[payment.method] ?? 0) + payment.amount }), {}),

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
 import { SalesBrowser } from '@/features/pharmacy/sales/SalesBrowser';
 import { ACCOUNTS_HUB_PATH, AccountsNavTabs, useAccountsCategory } from '@/features/reports';
 
@@ -15,6 +16,7 @@ export default function PharmacyBillsPage() {
   const { hasPermission } = useAuth();
   const category = useAccountsCategory();
   const canOpenBills = hasPermission('pharmacy.view');
+  const todayOnly = !useCanViewPastDays();
 
   return (
     <div className="flex flex-1 flex-col">
@@ -29,7 +31,7 @@ export default function PharmacyBillsPage() {
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">
         <AccountsNavTabs />
 
-        <SalesBrowser onOpenBill={canOpenBills ? (saleId) => navigate(`/pharmacy/sales/${saleId}`) : undefined} />
+        <SalesBrowser onOpenBill={canOpenBills ? (saleId) => navigate(`/pharmacy/sales/${saleId}`) : undefined} todayOnly={todayOnly} />
 
         {canOpenBills && (
           <p className="text-xs text-muted-foreground">

@@ -37,6 +37,13 @@ export const consultantConfig: MasterEntityConfig = {
     // "Dr. Sharma"s) — see ConsultantSelect's own comment on using Specialization instead of
     // a Code to tell them apart.
     { key: 'name', label: 'Consultant Name', type: 'text', required: true, skipUniquenessCheck: true },
+    {
+      key: 'shortName',
+      label: 'Short Name',
+      type: 'text',
+      placeholder: 'e.g. SM',
+      helpText: 'Shown in the reports, e.g. Dr. SM. Leave blank for the default: the initial and the first letter of the name, e.g. SM for Dr. S. Meena. Up to 40 characters.',
+    },
     { key: 'departmentId', label: 'Department', type: 'reference', referenceEntityKey: 'department' },
     { key: 'specialization', label: 'Specialization', type: 'text' },
     {
@@ -91,7 +98,7 @@ export const consultantConfig: MasterEntityConfig = {
     { key: 'visitEndTime2', label: 'Second Session End Time', type: 'time', showInTable: false },
   ],
   fieldGroups: [
-    { key: 'info', label: 'Consultant Information', icon: User, fieldKeys: ['name', 'departmentId', 'specialization', 'priority'] },
+    { key: 'info', label: 'Consultant Information', icon: User, fieldKeys: ['name', 'shortName', 'departmentId', 'specialization', 'priority'] },
     {
       key: 'consultationTypes',
       label: 'Consultation Types',

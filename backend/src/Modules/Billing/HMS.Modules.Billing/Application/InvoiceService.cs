@@ -49,8 +49,9 @@ public interface IInvoiceService
 
     /// <summary>As above, held to one consultant's lines when <paramref name="consultantId"/> is
     /// set (a consultant's own login, ADR-148): only bills with a line billed to them, with the
-    /// discount and net amount of those lines alone.</summary>
-    Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, CancellationToken cancellationToken);
+    /// discount and net amount of those lines alone. Only bills made from
+    /// <paramref name="createdFrom"/> on when it is set (a role held to today's, ADR-280).</summary>
+    Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, DateTimeOffset? createdFrom, CancellationToken cancellationToken);
 
     Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken);
 
@@ -1155,13 +1156,13 @@ internal partial class InvoiceService : IInvoiceService
     }
 
     public Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, CancellationToken cancellationToken)
-        => GetRecentAsync(count, category, consultantId: null, cancellationToken);
+        => GetRecentAsync(count, category, consultantId: null, createdFrom: null, cancellationToken);
 
-    public async Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, DateTimeOffset? createdFrom, CancellationToken cancellationToken)
     {
         var boundedCount = Math.Clamp(count, 1, 50);
         var (invoices, _) = await _repository.GetPagedAsync(
-            new InvoiceListQuery { Page = 1, PageSize = boundedCount, Sort = "-createdAt", Category = category, ConsultantId = consultantId },
+            new InvoiceListQuery { Page = 1, PageSize = boundedCount, Sort = "-createdAt", Category = category, ConsultantId = consultantId, CreatedFrom = createdFrom },
             cancellationToken);
 
         // Each invoice's patient/visit context is fetched via the other module's public
@@ -1647,6 +1648,7 @@ internal partial class InvoiceService : IInvoiceService
         var rows = new List<(Payment Payment, Invoice Invoice, InvoiceLineItem Line)>(taken.Count);
         foreach (var (payment, invoice) in taken)
         {
+            if (query.InvoiceId is { } invoiceId && invoice.Id != invoiceId) continue;
             // A lab test taken off a paid bill (ADR-224) keeps its payment on the day it was paid
             // and its refund on the day it was taken off, so the line is looked up removed or not.
             var line = invoice.FindLineIncludingRemoved(payment.InvoiceLineItemId);
@@ -1683,8 +1685,8 @@ internal partial class InvoiceService : IInvoiceService
 
         // ADR-257: an IP advance is money taken on the day it's taken, so it's listed then, before
         // there's a bill; the final-bill lines it later pays are FromIpAdvance, not counted again.
-        // It names no consultant, so a consultant's own login doesn't see it.
-        if (_ipAdvances is not null && scopedConsultantId is null)
+        // It names no consultant, so a consultant's own login doesn't see it, and it is on no bill.
+        if (_ipAdvances is not null && scopedConsultantId is null && query.InvoiceId is null)
         {
             var advances = await _ipAdvances.GetTakenAsync(from.UtcDateTime, to.UtcDateTime, cancellationToken);
             responses.AddRange(advances.Select(ToCollection));

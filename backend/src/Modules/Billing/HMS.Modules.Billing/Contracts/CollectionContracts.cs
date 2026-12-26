@@ -14,6 +14,10 @@ public record CollectionListQuery
 
     /// <summary>End of the period, exclusive. At most 366 days after <see cref="From"/>.</summary>
     public DateTimeOffset? To { get; init; }
+
+    /// <summary>Only this bill's payments (ADR-280), for its printout. A bill can be opened on any
+    /// day, so a role held to today's data still gets them for an older one.</summary>
+    public Guid? InvoiceId { get; init; }
 }
 
 /// <summary>

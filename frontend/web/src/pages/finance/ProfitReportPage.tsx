@@ -11,6 +11,8 @@ import { formatDateRangeLabel } from '@/lib/reportDateRange';
 import {
   billingTypesSummary,
   consultantCostPrintColumns,
+  consultantLabel,
+  DEFAULT_BILL_SORT,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -23,6 +25,7 @@ import {
   OP_SUB_REPORTS,
   groupRowsByBill,
   LabBillGroupTable,
+  nextBillSort,
   Pagination,
   paginate,
   ProfitExportButtons,
@@ -33,8 +36,11 @@ import {
   ReportFilterBar,
   AccountsNavTabs,
   serviceFilterOptions,
+  sortBills,
   useReportFilters,
   withOwnServiceChoice,
+  type BillSort,
+  type BillSortColumn,
   type OpReportKey,
   type ProfitHeadGroup,
 } from '@/features/reports';
@@ -138,20 +144,38 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
   const groupByBill = subReportKey === 'laboratory';
   const billGroups = useMemo(() => (groupByBill ? groupRowsByBill(orderedRows) : []), [groupByBill, orderedRows]);
 
+  // ADR-274: a sort puts every page's bills in order, so one by Report Generation Time needs all
+  // their times, asked for only while sorted by it. Until they arrive the bills keep the usual order.
+  const [chosenBillSort, setChosenBillSort] = useState<BillSort>(DEFAULT_BILL_SORT);
+  const isSortedByReport = chosenBillSort.by === 'report';
+  const billIdsToSort = useMemo(() => (isSortedByReport ? billGroups.map((bill) => bill.invoiceId) : []), [isSortedByReport, billGroups]);
+  const { data: allReportTimes, isFetching: isFetchingAllReportTimes, isError: isSortFailed, refetch: retrySort } = useLabReportTimesQuery(billIdsToSort);
+  const billSort = isSortedByReport && !allReportTimes ? DEFAULT_BILL_SORT : chosenBillSort;
+  const sortedBills = useMemo(() => sortBills(billGroups, billSort, allReportTimes), [billGroups, billSort, allReportTimes]);
+  function changeBillSort(column: BillSortColumn) {
+    if (column === 'report' && isSortFailed && !allReportTimes) {
+      void retrySort();
+      return;
+    }
+    setChosenBillSort(nextBillSort(chosenBillSort, column));
+    setPage(1);
+  }
+
   const pagedRows = paginate(orderedRows, page, ROWS_PER_PAGE);
-  const pagedBills = paginate(billGroups, page, ROWS_PER_PAGE);
+  const pagedBills = paginate(sortedBills, page, ROWS_PER_PAGE);
   const pageMeta = groupByBill ? pagedBills.meta : pagedRows.meta;
   // ADR-270: the Lab OP Report's Report Generation Time, asked for the bills on this page.
-  const { data: reportTimes } = useLabReportTimesQuery(groupByBill ? pagedBills.items.map((bill) => bill.invoiceId) : []);
+  const { data: pageReportTimes } = useLabReportTimesQuery(groupByBill && !allReportTimes ? pagedBills.items.map((bill) => bill.invoiceId) : []);
+  const reportTimes = allReportTimes ?? pageReportTimes;
   const isLastPage = pageMeta.page >= pageMeta.totalPages;
 
   // The table scrolls inside its own box (ADR-269), which starts at the top of each page and of a
-  // new date range or filter. Not on a reload of the same figures (Refresh), so it stays put then.
+  // new date range, filter or sort. Not on a reload of the same figures (Refresh), so it stays put then.
   const tableTopRef = useRef<HTMLDivElement>(null);
   const tableBoxRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     tableBoxRef.current?.scrollTo({ top: 0 });
-  }, [page, appliedRange, storedFilters]);
+  }, [page, appliedRange, storedFilters, billSort]);
 
   // A head's chip in the totals bar goes to the page its first line is on, and the box scrolls to
   // that head's heading row, just under the pinned column headings.
@@ -185,12 +209,18 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
     // A sub-report's own type is in its title.
     !subReport.billingType && billingTypesSummary(appliedFilters),
     departmentId && `Department: ${resolveRecordLabel('department', departmentId)}`,
-    appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.consultantId && `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.scanCategoryId &&
       `Category: ${scanCategoryOptions?.find((option) => option.value === appliedFilters.scanCategoryId)?.label ?? appliedFilters.scanCategoryId}`,
     appliedFilters.serviceLabel && `Service: ${appliedFilters.serviceLabel}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
+
+  const listOrder = headGroups
+    ? 'head by head, latest first in each'
+    : billSort.by === 'report'
+      ? `${billSort.direction === 'asc' ? 'earliest' : 'latest'} report first`
+      : `${billSort.direction === 'asc' ? 'earliest' : 'latest'} first`;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -249,7 +279,7 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                 Billed Services{' '}
                 <span className="font-normal text-muted-foreground">
                   ({groupByBill && `${billGroups.length} bills, `}
-                  {filteredRows.length} line items, {headGroups ? 'head by head, latest first in each' : 'latest first'})
+                  {filteredRows.length} line items, {listOrder})
                 </span>
               </h2>
               <p className="text-xs text-muted-foreground">{[formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ')}</p>
@@ -269,6 +299,9 @@ export default function ProfitReportPage({ subReport: subReportKey = 'all' }: { 
                     labels={labels}
                     hidden={hidden}
                     reportTimes={reportTimes}
+                    sort={billSort}
+                    isSortLoading={isFetchingAllReportTimes && !allReportTimes}
+                    onSortClick={changeBillSort}
                     grandTotal={isLastPage ? { totals, lineCount: filteredRows.length } : undefined}
                     scrollable
                     scrollRef={tableBoxRef}

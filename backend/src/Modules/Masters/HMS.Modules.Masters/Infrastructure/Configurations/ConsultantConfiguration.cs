@@ -14,6 +14,7 @@ internal class ConsultantConfiguration : IEntityTypeConfiguration<Consultant>
         builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
 
         builder.Property(c => c.Name).HasColumnName("name").HasMaxLength(150).IsRequired();
+        builder.Property(c => c.ShortName).HasColumnName("short_name").HasMaxLength(40);
         builder.Property(c => c.DepartmentId).HasColumnName("department_id");
         builder.Property(c => c.Specialization).HasColumnName("specialization").HasMaxLength(150);
         builder.Property(c => c.IsActive).HasColumnName("is_active").IsRequired().HasDefaultValue(true);

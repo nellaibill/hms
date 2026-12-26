@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
 import { formatCurrency } from '@/features/billing';
-import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
@@ -13,6 +12,7 @@ import {
   type DailyCollectionRow,
   type HeadCollectionSection,
 } from '../collectionReport';
+import { consultantLabel } from '../consultantLabel';
 
 export interface CollectionSummaryData {
   days: DailyCollectionRow[];
@@ -73,7 +73,7 @@ const STYLES = {
 
 function consultantName(row: Pick<ConsultantCollectionRow, 'consultantId' | 'performingDoctor'>): string {
   if (row.performingDoctor) return PERFORMING_DOCTOR_LABELS[row.performingDoctor];
-  return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
+  return consultantLabel(row.consultantId, 'No consultant');
 }
 
 function consultantKey(row: Pick<ConsultantCollectionRow, 'consultantId' | 'performingDoctor'>): string {

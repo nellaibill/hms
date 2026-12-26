@@ -370,6 +370,11 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("priority");
 
+                    b.Property<string>("ShortName")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("short_name");
+
                     b.Property<string>("Specialization")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")

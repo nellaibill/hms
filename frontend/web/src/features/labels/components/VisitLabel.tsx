@@ -17,8 +17,6 @@ interface PatientOnLabel {
   gender?: string | null;
   /** The OP No / IP No as stored ("OP-2026-12"); blank until it is issued. */
   visitNumber?: string | null;
-  /** Prints as "Case:" with nothing after it when there is none. */
-  caseText?: string | null;
   consultantName?: string | null;
 }
 
@@ -40,9 +38,14 @@ export interface OpTestLabelFields extends PatientOnLabel {
 /** Two sides of a row, the right one starting at the same place down the whole label. */
 const SPLIT_ROW = 'grid grid-cols-[53%_minmax(0,1fr)] items-baseline';
 
-/** The label's rows. Each long text has a most number of lines, then is cut with "…"; with every
- * one of them full, nine lines at this spacing still fit the 44 mm inside the margins. */
-const ROWS = 'flex flex-col gap-[1.9mm] leading-[1.2]';
+/** The label's rows, with a RowGap between each. Each long text has a most number of lines, then is
+ * cut with "…"; with every one of them full, the ten lines still fit the 44 mm inside the margins. */
+const ROWS = 'flex max-h-full flex-col leading-[1.2] [&>*]:shrink-0';
+
+/** The space between two rows. It gives way, not the text, when the rows need the whole label. */
+function RowGap() {
+  return <div className="!shrink basis-[1.9mm]" />;
+}
 
 /** The rows every label starts with: the numbers, then the patient. The name gets three lines, as
  * a long one ("BALASUBRAMANIAN ESAKKIMUTHU") starts below "Pt.Name:" and takes a line a word. */
@@ -66,18 +69,12 @@ function PatientRows({
         </LabelField>
         {last}
       </div>
+      <RowGap />
       <div className={SPLIT_ROW}>
         <LabelField name="Pt.Name" className="mr-[3mm] line-clamp-3 break-words">
           <b>{fields.patientName.toUpperCase()}</b>
         </LabelField>
-        <div className="flex items-baseline gap-[3mm]">
-          <span className="shrink-0 whitespace-nowrap">
-            {formatLabelAgeSex(fields.age, fields.gender)}
-          </span>
-          <LabelField name="Case" className="line-clamp-3 min-w-0 break-words">
-            {fields.caseText}
-          </LabelField>
-        </div>
+        <span className="whitespace-nowrap">{formatLabelAgeSex(fields.age, fields.gender)}</span>
       </div>
     </>
   );
@@ -118,9 +115,11 @@ export function IpLabel({ fields }: { fields: IpLabelFields }) {
             </LabelField>
           }
         />
+        <RowGap />
         <LabelField name="Address" className="line-clamp-2 break-words">
           {fields.address}
         </LabelField>
+        <RowGap />
         <DateAndConsultantRow
           dateName="DOA"
           at={fields.admittedAt}
@@ -145,19 +144,22 @@ export function OpTestLabel({ fields }: { fields: OpTestLabelFields }) {
             </LabelField>
           }
         />
+        <RowGap />
         <DateAndConsultantRow
           dateName="DOV"
           at={fields.visitedAt}
           consultantName={fields.consultantName}
         />
-        {/* Done On floats, so a long list of tests runs on under it, across the whole label. */}
-        <div className="line-clamp-3 break-words">
-          <div>
-            <LabelField name="Done On" className="float-right ml-[3mm] whitespace-nowrap">
-              {formatLabelDateTime(fields.doneAt)}
-            </LabelField>
-            <LabelField name="Test Name">{fields.testName}</LabelField>
-          </div>
+        <RowGap />
+        {/* One row while both fit on it whole; otherwise the test takes the full width and Done On
+            goes on the row below it. */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-[3mm] gap-y-[1.5mm]">
+          <LabelField name="Test Name" className="line-clamp-3 min-w-0 break-words">
+            {fields.testName}
+          </LabelField>
+          <LabelField name="Done On" className="whitespace-nowrap">
+            {formatLabelDateTime(fields.doneAt)}
+          </LabelField>
         </div>
       </div>
     </LabelSheet>

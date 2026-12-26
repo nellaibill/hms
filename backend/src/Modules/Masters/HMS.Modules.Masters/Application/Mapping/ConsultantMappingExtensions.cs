@@ -9,6 +9,7 @@ internal static class ConsultantMappingExtensions
     {
         Id = consultant.Id,
         Name = consultant.Name,
+        ShortName = consultant.EffectiveShortName,
         DepartmentId = consultant.DepartmentId,
         Specialization = consultant.Specialization,
         IsActive = consultant.IsActive,

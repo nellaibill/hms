@@ -76,6 +76,46 @@ public class ConsultantServiceTests
         consultant.Priority.Should().Be(1);
     }
 
+    private static Consultant NewConsultant(string name, string? shortName = null) => Consultant.Create(
+        name, null, null, isActive: true, priority: null, availableDays: [], visitStartTime: null, visitEndTime: null,
+        consultationTypes: [], createdBy: null, shortName: shortName);
+
+    [Theory]
+    [InlineData(" Dr. Meena ", "Dr. Meena", "Dr. Meena")]
+    [InlineData("SM", "SM", null)]
+    [InlineData("   ", "SM", null)]
+    [InlineData(null, "SM", null)]
+    public async Task CreateAsync_KeepsATypedShortName_AndGivesTheDefaultForABlankOne(string? typed, string shown, string? stored)
+    {
+        Consultant? saved = null;
+        await _repository.AddAsync(Arg.Do<Consultant>(c => saved = c), Arg.Any<CancellationToken>());
+
+        var result = await _sut.CreateAsync(NewCreateRequest() with { Name = "Dr. S. Meena, M.D (OBG)", ShortName = typed }, actorId: null, CancellationToken.None);
+
+        result.Value!.ShortName.Should().Be(shown);
+        saved!.ShortName.Should().Be(stored);
+    }
+
+    [Theory]
+    // The form sends back the default it showed: it follows the corrected name.
+    [InlineData(null, "Dr. S. Meena", "ME", "SM")]
+    // A typed one stays, whatever the name becomes.
+    [InlineData("Dr. Meena", "Dr. S. Meena", "Dr. Meena", "Dr. Meena")]
+    [InlineData(null, "Dr. Meena", "Meena OBG", "Meena OBG")]
+    // Clearing it brings the default back.
+    [InlineData("Dr. Meena", "Dr. Meena", "", "ME")]
+    public async Task UpdateAsync_KeepsATypedShortName_AndLetsTheDefaultFollowTheName(string? before, string newName, string sent, string shown)
+    {
+        var consultant = NewConsultant("Dr. Meena", before);
+        _repository.GetByIdAsync(consultant.Id, Arg.Any<CancellationToken>()).Returns(consultant);
+
+        var result = await _sut.UpdateAsync(
+            consultant.Id, new UpdateConsultantRequest { Name = newName, ShortName = sent, IsActive = true }, actorId: null, CancellationToken.None);
+
+        result.Value!.ShortName.Should().Be(shown);
+        result.Value.Name.Should().Be(newName);
+    }
+
     [Fact]
     public async Task UpdateAsync_WhenConsultantDoesNotExist_ReturnsNotFound()
     {

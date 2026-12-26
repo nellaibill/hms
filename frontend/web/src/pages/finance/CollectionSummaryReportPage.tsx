@@ -15,6 +15,7 @@ import {
   CHARGE_TEXT_CLASS,
   CollectionSummarySections,
   COLLECTION_HEADS,
+  consultantLabel,
   exportReportToCsv,
   exportReportToExcel,
   exportReportToPdf,
@@ -60,7 +61,7 @@ function collectedFrom(totals: CollectionTotals): string {
 
 function consultantName(row: { consultantId?: string; performingDoctor?: PerformingDoctor }): string {
   if (row.performingDoctor) return PERFORMING_DOCTOR_LABELS[row.performingDoctor];
-  return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
+  return consultantLabel(row.consultantId, 'No consultant');
 }
 
 /** Every section as plain rows, for CSV / Excel / PDF — the same figures and sections the page
@@ -182,7 +183,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
     // A sub-report's own type is in its title.
     !singleHead && billingTypesSummary(appliedFilters),
     appliedFilters.departmentId && `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
-    appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.consultantId && `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
   const periodLine = [formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ');

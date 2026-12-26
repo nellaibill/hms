@@ -37,9 +37,143 @@ _To be documented._
 
 ## Decisions
 
+### ADR-280: Only an Admin or a Super Admin sees earlier days in Accounts and Finance
+**Date:** 2026-12-26
+**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles)
+
+**Context**
+A Receptionist could open Collection Summary (`/finance/accounts/op/reports/collection/consultation`) for a whole month. The user asked that only the Admin and Super Admin roles see earlier days' data, and every other role the current day's alone.
+
+**Decision**
+- **Who sees any day:** the Super Admin and Admin sign-ins, and a role named "Admin", whose users sign in as staff (the same test as ADR-228). Everyone else, a doctor's or an accountant's login too, sees today only. It goes by role, as asked: there is no new permission or switch.
+- **Where:** everything under Accounts and Finance: OP Report, Collection Summary, Profit Report, Income & Expense, Consultant, Laboratory, Radiology, Cancelled Bills, Recent Bills, All Invoices, Pharmacy Bills, Pharmacy Report and Patient Reports, with their prints and exports. From and To show today and can't be changed; a longer range left in the tab is ignored.
+- **The API enforces it** (`ClaimsPrincipalExtensions.GetEarliestVisible`), not just the pages. A range that starts earlier is moved up to the start of today, India time by the server's clock; one wholly in the past returns nothing.
+- **Cancellation Requests and Discount Requests** keep every request still waiting for a decision, whatever its day, so none is missed. Decided ones show only if raised or decided today.
+- **One bill can still be opened on any day**, from the patient's page or its link, and a patient's own bills are all listed there, so an old balance can still be collected. Its printout still says how it was paid: the payments are asked for by bill (`invoiceId` on `billing/invoices/collections`).
+- **Pharmacy staff keep every period** in the pharmacy's own menu (its reports, and Sales and returns), as returns and GST need earlier days.
+- Not changed: the dashboard (Revenue by Service and Month-wise Revenue show months to a role with billing access that isn't signed in as a receptionist), and the clinical lists (OPD, IPD, Lab, Radiology, patients).
+
+**Consequences**
+- API and web go together. No database change, no Migrate, and nobody needs to sign in again.
+- A Receptionist searching All Invoices for an earlier bill finds nothing; the page says the role shows today's bills only. The bill is on the patient's page.
+- Whoever closes the previous day's collection in the morning needs an Admin or a Super Admin sign-in.
+- Unit tests cover each limited endpoint by role (2,736 unit and 131 architecture tests pass). The pages were checked in a headless browser with made-up data as a Receptionist, a doctor, OP Staff, an Admin and a Super Admin. `tsc --noEmit` is clean and eslint has no errors. Not checked against a live database.
+
+### ADR-279: Done On goes below a long Test Name on the OP test label
+**Date:** 2026-12-26
+**Status:** Accepted (changes the last row of ADR-273's OP test label)
+
+**Context**
+Test Name and Done On shared the label's last row, with the test name flowing around Done On. Most names didn't fit beside it, so they broke after a word or two ("Follicular / Study - LH"). The user asked for Done On to come after the test name when the name takes more than one row.
+
+**Decision**
+- **Test Name and Done On share a row only when both fit on it whole** ("ESR", "Iron Profile"). Otherwise the test name takes the full width, up to three lines, and Done On goes on its own row below, at the left.
+- It is the same label for a scan (Complete scan, Reprint label) and a lab order. The IP label prints exactly as before.
+- **The space between rows gives way when every long text is full**, so the extra row still fits the 50 mm label and no text is cut to make room.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- A long list of tests now shows more of itself, as Done On no longer takes part of its first line.
+- Checked on the real pages in a headless browser with made-up patients, with short, long and very long names: one 100 × 50 mm page each. Over 437 test names, Done On moves exactly when the name used to wrap. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
+### ADR-278: Reports show the consultant as "Dr." and their short name
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for the Lab OP Report's Consultant column (`/finance/accounts/op/reports/profit/lab`) to show the doctor's short name (ADR-277) with a "Dr." prefix, and the same in the other reports that showed the consultant's full name.
+
+**Decision**
+- **"Dr. SM" in place of "Dr. S. Meena, M.D (OBG)"** in every Accounts report: OP Report and its sub-reports, Profit Report, Collection Summary, Cancelled Bills, Consultant, Laboratory and Radiology. It is the same on screen, in print, in the exported files and in the "Consultant: …" line of a report filtered to one doctor.
+- One function does it, `consultantLabel` in `features/reports`. A short name typed with its own "Dr." isn't given a second one. A consultant whose short name isn't to hand shows by name.
+- **Rows are still grouped and totalled by the consultant, not by the letters**, so two doctors with the same short name keep their own rows. The Lab OP Report's bill row lists each of a bill's consultants by id for the same reason.
+- **The Consultant filter keeps full names**, as that is where one doctor is picked from another.
+- Not changed: bills, labels, the patient's lab report, and the pharmacy sales report, whose Doctor is text typed on the sale.
+
+**Consequences**
+- **Doctors with the same short name can't be told apart in a report.** In the hospital's seed list of 36 doctors, 10 share the default: SS for six (Sankara Narayanan, Senthil Babu, Shahana Parvin, Sivanupandiyan, Subha Ganesh, Suresh Kumar), GB for two and RP for two. Type a different short name for these on the consultant master.
+- Web only, but it needs ADR-277's API and Masters Migrate. With an older API the reports show full names, as before.
+- `tsc --noEmit` is clean and eslint has no errors. All the reports above were checked on the real pages in a headless browser with made-up bills, with two doctors sharing SS. Not checked with the hospital's data.
+
+### ADR-277: Consultant Short Name on the consultant master
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for a short name on the consultant master (`/admin/masters/consultant`), with a default for every consultant: the initial and the first character of the first name, two characters in all, or the first two characters of the first name when there is no initial. It was first asked for to print in the labels' Consultant field. Before release the user decided that the labels keep the doctor's name as ADR-273 prints it, and that the short name stays on the master.
+
+**Decision**
+- **A Short Name on the consultant master**, next to the Consultant Name on the form and as a column in the list, up to 40 characters.
+- **Left blank, it is the default, in capitals:** "Dr. S. Meena, M.D (OBG)" is SM, "Dr. Arun Kumar" is AR. The title, and whatever follows a comma or a bracket, don't count. With several initials the first is used ("Dr. K.S. Ramesh" is KR). An initial may also stand alone after the name ("Dr. Meena S" is SM); a dotted pair there is taken as a degree ("Dr. Arun Kumar M.D" is AR).
+- **The default is worked out from the name, not stored.** Every consultant has one at once, new and imported ones too, and it follows the name when that is corrected. `masters.consultants.short_name` holds only a short name someone typed. Clearing it brings the default back.
+- **Only the reports use it** (ADR-278). Labels, bills, lists and pickers keep the consultant's name.
+
+**Consequences**
+- **Needs Masters Migrate** (`AddConsultantShortName`, a nullable column), run before the new API is used: every read of a consultant asks for the new column.
+- Two doctors can have the same default (S. Meena and S. Murugan are both SM), and nothing stops it. The list's Short Name column shows them; type a different one for either.
+- Unit and architecture tests pass, `tsc --noEmit` is clean and eslint has no errors. The migration was applied to a throwaway PostgreSQL 18 database that already had a consultant. The list and form were checked on the real pages in a headless browser with made-up data, and the labels still print the doctor's name for a consultant who has a short name. Not checked with the hospital's data.
+
+### ADR-276: No Case on the printed labels
+**Date:** 2026-12-26
+**Status:** Accepted (changes ADR-273)
+
+**Context**
+ADR-273's labels printed the patient's case next to the age and sex: the reason for admission on the IP label, the doctor's diagnosis or complaint on the OP test label. The user asked to remove "Case" from label printing.
+
+**Decision**
+- **Neither label prints Case**, its name or its value: the IP label, and the OP test label from Radiology (with its preview in Complete scan) and from a lab order. The patient's page label (ADR-272) never had it.
+- **Every other field stays where it was.** The age and sex keep their place to the right of the name.
+- Complete scan's warning, shown when the visit can't be read, no longer lists Case among what prints blank.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. `visit-label` still sends the case, and no screen uses it.
+- Each label was test-printed from its real page in a headless browser with made-up patients who have a case, with short and with very long details: one 100 × 50 mm page each, no Case, and everything fits. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
+### ADR-275: Lab reports are listed among the patient's documents
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-122's documents by visit; follows ADR-207 and ADR-270)
+
+**Context**
+The user reported that a generated lab report doesn't show on the patient's page (`/patients/registration/:id`) under Documents. It never could: the lab report isn't a stored file. It is drawn from the lab order's results each time it is opened or printed, and Documents listed only uploaded files.
+
+**Decision**
+- **The Documents tab lists each lab report under the visit it was billed on**, newest first together with the uploaded files. The Overview's Recent Documents card lists and counts them too.
+- **A lab order has a report once at least one of its tests has results.** The line gives the Report Generation Time (ADR-270) and the tests, with "Available", or "1 of 2 tests" while some are still to be entered. Scans on an old lab order are left out, as on the lab's pages.
+- **View opens the lab order's Report tab in a new tab**, where it is printed. No PDF copy is stored: results can be edited at any time (ADR-207), and a copy would go on showing the old ones.
+- **Only a viewer who can open the lab's pages sees them**: the hospital has the `laboratory` module and the role has `diagnostics.view`, the same rule as the Timeline tab. Others see the uploaded files as before.
+- Delete stays on uploaded files only. If the lab reports can't be loaded, the uploaded files still show, with a note.
+- A report with no visit, from an IPD ward order, is listed under "Not linked to a visit".
+
+**Consequences**
+- Web only; no API or database change, no Migrate. Reports made before this change show as well.
+- The hospital's document zip (ADR-086) and the Document Management page hold stored files only, so lab reports are not in them.
+- Checked on the real page in a headless browser with a made-up patient: both places, the visit grouping, a part-done report, View in a new tab still signed in, a role without lab access, the lab module off, and a failed load. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
+### ADR-274: Lab OP Report — Report Billing Time, and sorting by both report times
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-270's column)
+
+**Context**
+The user asked for ascending and descending sorting from the Report Generation Time heading of the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`), then for a "Report Billing Time" column there with the same sorting. The page only knew the report times of the 50 bills it was showing, so sorting those alone would have given a wrong order from one page to the next.
+
+**Decision**
+- **A Report Billing Time column** between Consultant and Report Generation Time: the date and time the bill was made (`createdAt`, IST), which the report already had. The Date column stays.
+- **Both headings are buttons, and one of them is always the order in use.** The first click lists the earliest first, the second the latest first. The arrow and the line above the table say which.
+- **The usual order, latest bill first, is Report Billing Time descending**, so the report opens with that arrow showing. A third click on Report Generation Time goes back to it.
+- **The sort covers every bill in the report, not just the page.** Only while sorted by Report Generation Time, the page asks for the report times of all its bills, 150 a request (the API takes 200). Opening the report still asks for one page.
+- **A bill with no results saved yet ("—") goes last either way** by Report Generation Time. Bills with the same time keep the usual order.
+- If the report times can't be loaded, the bills stay in the usual order with its arrow, and clicking again retries. Billing time still sorts.
+- Changing the sort goes back to page 1. Print and the Excel/PDF export, which list tests and have neither column (ADR-270), keep the usual order.
+- When the table is short of room, a time drops under its date instead of pushing the last columns out of view.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- With the side menu open, the ten columns fit from a 1366 px wide screen. At 1280 px the table scrolls sideways a little.
+- Checked on the real page in a headless browser with 320 made-up bills: both headings in both orders, switching between them, across pages, opened bills, the total rows, and a failed load with a retry. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
 ### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
 **Date:** 2026-12-25
-**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label)
+**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label) — Case removed by ADR-276
 
 **Context**
 The hospital sent its own label formats for its 10 × 5 cm label printer, one for an IP patient and one for an OP patient's finished test, with the note that the UHID must print as 00-00-00. The app had only the scan label (ADR-211) and the patient's page label (ADR-272).
