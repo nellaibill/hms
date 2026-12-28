@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Building2, CalendarRange, ChevronDown, Layers, ListFilter, RotateCcw, ScanLine, Search, User } from 'lucide-react';
-import { useEarliestReportDate } from '@/features/auth/useCanViewPastDays';
 import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery, type MasterRecord } from '@/features/masters';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -14,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { todayDateInputValue } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import {
   billingTypeFilterLabel,
@@ -155,8 +153,6 @@ export function ReportFilterBar({
   exportSlot,
   searchPlaceholder = 'Search by service, package, patient or invoice…',
 }: ReportFilterBarProps) {
-  // A role that may not see earlier days picks between yesterday and today (ADR-281).
-  const earliest = useEarliestReportDate();
   const { data: departments } = useMasterOptionsQuery('department');
   const { data: consultants } = useMasterOptionsQuery('consultant');
   const departmentOptions = masterFilterOptions('department', departments, 'All departments');
@@ -175,7 +171,6 @@ export function ReportFilterBar({
             <DateInput
               aria-label="From"
               value={range.from}
-              min={earliest}
               max={range.to}
               onChange={(e) => onRangeChange({ ...range, from: e.target.value })}
               className="w-40"
@@ -187,7 +182,6 @@ export function ReportFilterBar({
               aria-label="To"
               value={range.to}
               min={range.from}
-              max={earliest && todayDateInputValue()}
               onChange={(e) => onRangeChange({ ...range, to: e.target.value })}
               className="w-40"
             />

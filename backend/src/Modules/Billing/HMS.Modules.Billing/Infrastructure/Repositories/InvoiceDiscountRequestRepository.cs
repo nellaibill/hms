@@ -40,12 +40,6 @@ internal class InvoiceDiscountRequestRepository : IInvoiceDiscountRequestReposit
             requests = requests.Where(r => r.Status == status);
         }
 
-        if (query.HistoryFrom is { } historyFrom)
-        {
-            var fromUtc = historyFrom.UtcDateTime;
-            requests = requests.Where(r => r.Status == InvoiceDiscountRequestStatus.Pending || r.CreatedAt >= fromUtc || r.DecidedAt >= fromUtc);
-        }
-
         requests = query.Status == InvoiceDiscountRequestStatus.Pending
             ? requests.OrderBy(r => r.CreatedAt)
             : requests.OrderByDescending(r => r.CreatedAt);

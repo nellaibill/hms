@@ -2,13 +2,11 @@ import { Pill } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageBanner } from '@/components/PageBanner';
-import { useEarliestReportDate } from '@/features/auth/useCanViewPastDays';
 import { PeriodPicker } from '@/features/pharmacy/reports/PeriodPicker';
 import { presetPeriod, type ReportPeriod } from '@/features/pharmacy/reports/period';
 import { CollectionsReport, DailySalesReport, ProductSalesReport } from '@/features/pharmacy/reports/SalesReports';
 import { GstReport } from '@/features/pharmacy/reports/TaxReports';
 import { AccountsNavTabs } from '@/features/reports/components/AccountsNavTabs';
-import { limitDateRange } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 
 const VIEWS = [
@@ -26,11 +24,7 @@ type View = (typeof VIEWS)[number]['key'];
  * reports here; this tab reads the same figures the pharmacy's own reports do.
  */
 export default function PharmacyReportPage() {
-  // Only an Admin or a Super Admin sees days before yesterday (ADR-281).
-  const earliest = useEarliestReportDate();
-  const [pickedPeriod, setPeriod] = useState<ReportPeriod>(() => (earliest ? { ...presetPeriod('today'), fromDate: earliest } : presetPeriod('month')));
-  const { from, to } = limitDateRange({ from: pickedPeriod.fromDate, to: pickedPeriod.toDate }, earliest);
-  const period: ReportPeriod = { fromDate: from, toDate: to };
+  const [period, setPeriod] = useState<ReportPeriod>(() => presetPeriod('month'));
   const [view, setView] = useState<View>('daily');
 
   return (
@@ -54,7 +48,7 @@ export default function PharmacyReportPage() {
               </button>
             ))}
           </div>
-          <PeriodPicker value={period} onChange={setPeriod} earliest={earliest} />
+          <PeriodPicker value={period} onChange={setPeriod} />
         </div>
 
         {view === 'daily' && <DailySalesReport period={period} storeId="" />}

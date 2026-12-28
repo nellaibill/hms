@@ -7,20 +7,17 @@ import { matchPreset, PERIOD_PRESETS, presetPeriod, type ReportPeriod } from './
 interface PeriodPickerProps {
   value: ReportPeriod;
   onChange: (period: ReportPeriod) => void;
-  /** Accounts and Finance, for a role that may not see earlier days (ADR-281): the first date that
-   * can be picked. Quick periods that start before it are left out. */
-  earliest?: string;
 }
 
 /** Quick periods a pharmacy asks for most (today, this month, the financial year…) and a from/to pair for anything else. */
-export function PeriodPicker({ value, onChange, earliest }: PeriodPickerProps) {
+export function PeriodPicker({ value, onChange }: PeriodPickerProps) {
   const active = matchPreset(value);
   const today = todayIso();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap overflow-hidden rounded-md border border-border text-xs font-medium">
-        {PERIOD_PRESETS.filter((preset) => !earliest || presetPeriod(preset.key).fromDate >= earliest).map((preset) => (
+        {PERIOD_PRESETS.map((preset) => (
           <button
             key={preset.key}
             type="button"
@@ -33,7 +30,7 @@ export function PeriodPicker({ value, onChange, earliest }: PeriodPickerProps) {
       </div>
       <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
         From
-        <DateInput value={value.fromDate} min={earliest} max={value.toDate} onChange={(event) => event.target.value && onChange({ ...value, fromDate: event.target.value })} className="h-8 w-36 px-2 text-xs" />
+        <DateInput value={value.fromDate} max={value.toDate} onChange={(event) => event.target.value && onChange({ ...value, fromDate: event.target.value })} className="h-8 w-36 px-2 text-xs" />
       </label>
       <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
         To

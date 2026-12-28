@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
-import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
 import { ACCOUNTS_HUB_PATH, AccountsNavTabs, useAccountsCategory } from '@/features/reports';
 import { RecentPatientBillsTable, useRecentBillsQuery } from '../../features/billing';
 
@@ -15,7 +14,6 @@ const RECENT_BILLS_COUNT = 10;
  * ledger is the "All Invoices" tab (AllInvoicesPage.tsx). */
 function RecentPatientBillsSection() {
   const category = useAccountsCategory();
-  const canViewPastDays = useCanViewPastDays();
   const { data: bills, isPending, isError } = useRecentBillsQuery(RECENT_BILLS_COUNT, category.invoiceCategory);
 
   return (
@@ -41,7 +39,7 @@ function RecentPatientBillsSection() {
       {!isPending && !isError && bills && bills.length === 0 && (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <p className="text-sm text-muted-foreground">No {category.shortLabel} bills recorded {canViewPastDays ? 'yet' : 'yesterday or today'}.</p>
+            <p className="text-sm text-muted-foreground">No {category.shortLabel} bills recorded yet.</p>
           </CardContent>
         </Card>
       )}

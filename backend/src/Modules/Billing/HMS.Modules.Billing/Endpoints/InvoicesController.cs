@@ -91,12 +91,6 @@ public class InvoicesController : ControllerBase
             query = query with { ConsultantId = scoped };
         }
 
-        // ADR-281: only an Admin or a Super Admin sees bills from before yesterday.
-        if (User.GetEarliestVisible() is { } earliest && (query.CreatedFrom is null || query.CreatedFrom < earliest))
-        {
-            query = query with { CreatedFrom = earliest };
-        }
-
         var paged = await _service.GetPagedAsync(query, cancellationToken);
         var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
         var items = string.IsNullOrWhiteSpace(query.ConsultantId)
@@ -140,7 +134,7 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RecentPatientBillResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRecent([FromQuery] int count, [FromQuery] AccountCategory? category, CancellationToken cancellationToken)
     {
-        var result = await _service.GetRecentAsync(count <= 0 ? 10 : count, category, ScopedConsultantId(), User.GetEarliestVisible(), cancellationToken);
+        var result = await _service.GetRecentAsync(count <= 0 ? 10 : count, category, ScopedConsultantId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -277,9 +271,7 @@ public class InvoicesController : ControllerBase
     /// <summary>Money received in a period (ADR-125): every payment taken between
     /// <c>from</c> (inclusive) and <c>to</c> (exclusive), with its bill line and the visit's
     /// encounter type — backs the Collection Summary. Payments on voided bills are left out. A
-    /// consultant's own login sees only payments for their lines, like the Procedures List. Only
-    /// an Admin or a Super Admin sees days before yesterday (ADR-281), except for one bill's own payments
-    /// (<c>invoiceId</c>).</summary>
+    /// consultant's own login sees only payments for their lines, like the Procedures List.</summary>
     /// <response code="200">The payments, oldest first.</response>
     /// <response code="400">From/To missing, To not after From, or more than 366 days apart.</response>
     [Authorize]
@@ -288,12 +280,6 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<CollectionPaymentResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCollections([FromQuery] CollectionListQuery query, CancellationToken cancellationToken)
     {
-        if (query.InvoiceId is null && User.GetEarliestVisible() is { } earliest && query.From < earliest)
-        {
-            if (query.To <= earliest) return Ok(Envelope<IReadOnlyList<CollectionPaymentResponse>>([]));
-            query = query with { From = earliest };
-        }
-
         var result = await _service.GetCollectionsAsync(query, User.GetScopedConsultantId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }

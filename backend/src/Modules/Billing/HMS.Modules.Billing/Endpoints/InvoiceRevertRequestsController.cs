@@ -98,8 +98,7 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<InvoiceRevertRequestResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaged([FromQuery] InvoiceRevertRequestListQuery query, CancellationToken cancellationToken)
     {
-        // ADR-281: a role held to yesterday and today sees those days' requests and the ones still waiting.
-        var paged = await _service.GetPagedAsync(query with { HistoryFrom = User.GetEarliestVisible() }, cancellationToken);
+        var paged = await _service.GetPagedAsync(query, cancellationToken);
         var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
 
         return Ok(new ApiResponse<IReadOnlyList<InvoiceRevertRequestResponse>> { Data = paged.Items, Meta = meta });
@@ -116,13 +115,6 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetCancelledBills([FromQuery] CancelledBillListQuery query, CancellationToken cancellationToken)
     {
-        // ADR-281: only an Admin or a Super Admin sees days before yesterday.
-        if (User.GetEarliestVisible() is { } earliest && query.From < earliest)
-        {
-            if (query.To <= earliest) return Ok(Envelope<IReadOnlyList<CancelledBillResponse>>([]));
-            query = query with { From = earliest };
-        }
-
         var result = await _service.GetCancelledBillsAsync(query, User.GetScopedConsultantId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }

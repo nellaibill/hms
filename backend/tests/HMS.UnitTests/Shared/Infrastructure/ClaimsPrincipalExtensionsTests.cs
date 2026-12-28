@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using FluentAssertions;
 using HMS.Shared.Infrastructure;
-using HMS.Shared.Kernel;
 using Xunit;
 
 namespace HMS.UnitTests.Shared.Infrastructure;
@@ -59,31 +58,6 @@ public class ClaimsPrincipalExtensionsTests
         var user = PrincipalWith(consultantId, roleName: "CONSULTANT");
 
         user.GetScopedConsultantId().Should().Be(consultantId);
-    }
-
-    // ADR-280: only a Super Admin and an Admin — by login type, or a role named "Admin", which
-    // signs in as "staff" — see any day in Accounts and Finance. ADR-281: the others start yesterday.
-    [Theory]
-    [InlineData("superAdmin", "Super Admin", true)]
-    [InlineData("admin", "Hospital Administrator", true)]
-    [InlineData("staff", "Admin", true)]
-    [InlineData("staff", " admin ", true)]
-    [InlineData("receptionist", "Receptionist", false)]
-    [InlineData("accounts", "Accountant", false)]
-    [InlineData("doctor", "Doctor / Consultant", false)]
-    [InlineData("staff", "OP Staff", false)]
-    [InlineData("staff", "Administration Clerk", false)]
-    [InlineData(null, null, false)]
-    public void GetEarliestVisible_IsTheStartOfYesterdayInIndia_ExceptForAnAdminOrSuperAdmin(string? loginType, string? roleName, bool anyDay)
-    {
-        var claims = new List<Claim>();
-        if (loginType is not null) claims.Add(new Claim("LoginType", loginType));
-        if (roleName is not null) claims.Add(new Claim("RoleName", roleName));
-        var user = new ClaimsPrincipal(new ClaimsIdentity(claims));
-
-        user.CanViewPastDays().Should().Be(anyDay);
-        user.GetEarliestVisibleDay().Should().Be(anyDay ? null : HospitalTimeZone.Today.AddDays(-1));
-        user.GetEarliestVisible().Should().Be(anyDay ? null : new DateTimeOffset(HospitalTimeZone.TodayStartUtc.AddDays(-1), TimeSpan.Zero));
     }
 
     [Fact]

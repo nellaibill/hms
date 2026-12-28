@@ -1118,27 +1118,6 @@ public class InvoiceServiceTests
         result.Value!.Should().OnlyContain(r => r.Source == CollectionSource.Counter);
     }
 
-    // ADR-280: an older bill's printout asks for its own payments alone.
-    [Fact]
-    public async Task GetCollectionsAsync_ForOneBill_LeavesOutOtherBillsAndIpAdvances()
-    {
-        Invoice Bill(string number, string patient) => Invoice.Create(
-            number, _patientId, Guid.NewGuid(), patient, "41305",
-            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", "dr-karthikeyan", null, null, 1, 400m, 0m, false, null)],
-            createdBy: null, VisitType.OP);
-        var printed = Bill("INV-2026-001201", "Muthulakshmi Sankaran");
-        var other = Bill("INV-2026-001202", "Esakkiappan Thevar");
-        var payment = Payment.Create(printed.Id, printed.Items.Single().Id, 400m, PaymentMethod.Upi, "UPI-55210", null);
-        _repository.GetPaymentsTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns([(Payment.Create(other.Id, other.Items.Single().Id, 400m, PaymentMethod.Cash, null, null), other), (payment, printed)]);
-        var from = new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.FromHours(5.5));
-
-        var result = await _sut.GetCollectionsAsync(new CollectionListQuery { From = from, To = from.AddDays(13), InvoiceId = printed.Id }, null, CancellationToken.None);
-
-        result.Value!.Select(r => r.PaymentId).Should().Equal(payment.Id);
-        await _ipAdvances.DidNotReceiveWithAnyArgs().GetTakenAsync(default, default, default);
-    }
-
     [Fact]
     public async Task GetCollectionsAsync_ListsEachIpAdvanceOnTheDayItWasTaken_AndMarksTheBillLinesItLaterPaid()
     {
@@ -1446,19 +1425,6 @@ public class InvoiceServiceTests
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task GetRecentAsync_FromAGivenInstant_AsksTheRepositoryForBillsMadeSince()
-    {
-        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>())
-            .Returns((new List<Invoice>(), 0));
-        var today = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.FromHours(5.5));
-
-        await _sut.GetRecentAsync(10, AccountCategory.Op, null, today, CancellationToken.None);
-
-        await _repository.Received(1).GetPagedAsync(
-            Arg.Is<InvoiceListQuery>(q => q.CreatedFrom == today && q.CreatedTo == null && q.PageSize == 10), Arg.Any<CancellationToken>());
-    }
-
     // ADR-148: a consultant's own login lists only bills with their lines, and each bill's
     // discount and net amount are those of their lines alone.
     [Fact]
@@ -1483,7 +1449,7 @@ public class InvoiceServiceTests
         _patientVisitService.GetByIdAsync(_patientId, invoice.VisitId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientVisitResponse>.Failure("PATIENTS.VISIT_NOT_FOUND", "gone"));
 
-        var result = await _sut.GetRecentAsync(10, null, "dr-karthikeyan", null, CancellationToken.None);
+        var result = await _sut.GetRecentAsync(10, null, "dr-karthikeyan", CancellationToken.None);
 
         await _repository.Received(1).GetPagedAsync(
             Arg.Is<InvoiceListQuery>(q => q.ConsultantId == "dr-karthikeyan"),
