@@ -27,8 +27,12 @@ internal class DischargeMedication : Entity
     public int DurationDays { get; private set; }
     public FoodInstruction FoodInstruction { get; private set; }
 
-    /// <summary>"TDS", "SOS"… — only the Orthopaedic form has this column (ADR-283).</summary>
+    /// <summary>"TDS", "SOS"… — not on the standard form (ADR-283).</summary>
     public string? Frequency { get; private set; }
+
+    /// <summary>How much to give in all — only on the Obstetrics and Gynaecology forms
+    /// (ADR-284).</summary>
+    public string? Quantity { get; private set; }
 
     // Required by EF Core materialization.
     private DischargeMedication()
@@ -49,6 +53,7 @@ internal class DischargeMedication : Entity
         int durationDays,
         FoodInstruction foodInstruction,
         string? frequency,
+        string? quantity,
         Guid? createdBy)
         : base(id, createdBy)
     {
@@ -64,6 +69,7 @@ internal class DischargeMedication : Entity
         DurationDays = durationDays;
         FoodInstruction = foodInstruction;
         Frequency = frequency;
+        Quantity = quantity;
     }
 
     public static DischargeMedication Create(
@@ -79,7 +85,8 @@ internal class DischargeMedication : Entity
         int durationDays,
         FoodInstruction foodInstruction,
         Guid? createdBy,
-        string? frequency = null)
+        string? frequency = null,
+        string? quantity = null)
     {
         Guard.AgainstNullOrWhiteSpace(drugName, nameof(drugName));
         Guard.AgainstNullOrWhiteSpace(dose, nameof(dose));
@@ -100,6 +107,7 @@ internal class DischargeMedication : Entity
             durationDays,
             foodInstruction,
             string.IsNullOrWhiteSpace(frequency) ? null : frequency.Trim(),
+            string.IsNullOrWhiteSpace(quantity) ? null : quantity.Trim(),
             createdBy);
     }
 }

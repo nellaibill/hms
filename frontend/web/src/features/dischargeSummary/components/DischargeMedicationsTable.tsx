@@ -15,8 +15,9 @@ interface DischargeMedicationsTableProps {
   control: Control<DischargeSummaryFormValues>;
   register: UseFormRegister<DischargeSummaryFormValues>;
   errors: FieldErrors<DischargeSummaryFormValues>;
-  /** 'orthopaedic' adds the Frequency column and uses that form's own headings (ADR-283). */
-  layout?: 'standard' | 'orthopaedic';
+  /** The departments' own forms have their own headings and a Frequency column: 'orthopaedic'
+   * (ADR-283) beside the four quantities, 'obgyn' (ADR-284) with one Quantity instead of them. */
+  layout?: 'standard' | 'orthopaedic' | 'obgyn';
 }
 
 const COLUMN_LABELS = {
@@ -31,6 +32,7 @@ const COLUMN_LABELS = {
     days: 'No. of Days',
     food: 'BF/AF (Food)',
   },
+  obgyn: { drug: 'Name of the Drug', dose: 'Dosage', morning: '', noon: '', evening: '', night: '', days: 'No. of Days', food: 'BF/AF (Food)' },
 };
 
 /**
@@ -42,7 +44,8 @@ const COLUMN_LABELS = {
  */
 export function DischargeMedicationsTable({ control, register, errors, layout = 'standard' }: DischargeMedicationsTableProps) {
   const labels = COLUMN_LABELS[layout];
-  const showFrequency = layout === 'orthopaedic';
+  const showFrequency = layout !== 'standard';
+  const showTotalQuantity = layout === 'obgyn';
   // Wide enough to read a "0.5" beside the number box's own arrows.
   const quantityWidth = layout === 'orthopaedic' ? 'w-[4.5rem]' : 'w-14';
   const { fields, append, remove } = useFieldArray({ control, name: 'medications' });
@@ -60,24 +63,30 @@ export function DischargeMedicationsTable({ control, register, errors, layout = 
       durationDays: 0,
       foodInstruction: 'AfterFood',
       frequency: '',
+      quantity: '',
     });
   }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-x-auto rounded-md border border-border">
-        <table className={cn('w-full text-sm', showFrequency ? 'min-w-[1080px]' : 'min-w-[880px]')}>
+        <table className={cn('w-full text-sm', layout === 'orthopaedic' ? 'min-w-[1080px]' : 'min-w-[880px]')}>
           <thead className="bg-sidebar-active text-xs uppercase text-sidebar-active-foreground">
             <tr>
               <th className={cn(showFrequency && 'w-56', 'px-2 py-2 text-left')}>{labels.drug}</th>
               <th className={cn(showFrequency && 'w-28', 'px-2 py-2 text-left')}>{labels.dose}</th>
               <th className={cn(showFrequency && 'w-24', 'px-2 py-2 text-left')}>Route</th>
               {showFrequency && <th className="w-28 px-2 py-2 text-left">Frequency</th>}
-              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.morning}</th>
-              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.noon}</th>
-              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.evening}</th>
-              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.night}</th>
-              <th className={cn(showFrequency ? 'w-[4.5rem]' : 'w-16', 'px-2 py-2 text-left')}>{labels.days}</th>
+              {!showTotalQuantity && (
+                <>
+                  <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.morning}</th>
+                  <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.noon}</th>
+                  <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.evening}</th>
+                  <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.night}</th>
+                </>
+              )}
+              <th className={cn(showTotalQuantity ? 'w-24' : showFrequency ? 'w-[4.5rem]' : 'w-16', 'px-2 py-2 text-left')}>{labels.days}</th>
+              {showTotalQuantity && <th className="w-28 px-2 py-2 text-left">Quantity</th>}
               <th className={cn(showFrequency && 'w-32', 'px-2 py-2 text-left')}>{labels.food}</th>
               <th className="w-10 px-2 py-2" />
             </tr>
@@ -85,7 +94,7 @@ export function DischargeMedicationsTable({ control, register, errors, layout = 
           <tbody>
             {fields.length === 0 && (
               <tr>
-                <td colSpan={showFrequency ? 11 : 10} className="px-2 py-4 text-center text-muted-foreground">
+                <td colSpan={showTotalQuantity ? 8 : showFrequency ? 11 : 10} className="px-2 py-4 text-center text-muted-foreground">
                   No medications added yet.
                 </td>
               </tr>
@@ -100,15 +109,11 @@ export function DischargeMedicationsTable({ control, register, errors, layout = 
                 </td>
                 <td className="px-2 py-1.5">
                   <Input aria-label="Dose" {...register(`medications.${index}.dose`)} />
-                  {errors.medications?.[index]?.dose && (
-                    <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.dose?.message}</p>
-                  )}
+                  {errors.medications?.[index]?.dose && <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.dose?.message}</p>}
                 </td>
                 <td className="px-2 py-1.5">
                   <Input aria-label="Route" {...register(`medications.${index}.route`)} />
-                  {errors.medications?.[index]?.route && (
-                    <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.route?.message}</p>
-                  )}
+                  {errors.medications?.[index]?.route && <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.route?.message}</p>}
                 </td>
                 {showFrequency && (
                   <td className="px-2 py-1.5">
@@ -118,21 +123,33 @@ export function DischargeMedicationsTable({ control, register, errors, layout = 
                     )}
                   </td>
                 )}
-                <td className="px-2 py-1.5">
-                  <Input aria-label="Morning quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.morningQty`)} />
-                </td>
-                <td className="px-2 py-1.5">
-                  <Input aria-label="Noon quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.noonQty`)} />
-                </td>
-                <td className="px-2 py-1.5">
-                  <Input aria-label="Evening quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.eveningQty`)} />
-                </td>
-                <td className="px-2 py-1.5">
-                  <Input aria-label="Night quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.nightQty`)} />
-                </td>
+                {!showTotalQuantity && (
+                  <>
+                    <td className="px-2 py-1.5">
+                      <Input aria-label="Morning quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.morningQty`)} />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <Input aria-label="Noon quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.noonQty`)} />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <Input aria-label="Evening quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.eveningQty`)} />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <Input aria-label="Night quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.nightQty`)} />
+                    </td>
+                  </>
+                )}
                 <td className="px-2 py-1.5">
                   <Input aria-label="Duration in days" type="number" min={0} {...register(`medications.${index}.durationDays`)} />
                 </td>
+                {showTotalQuantity && (
+                  <td className="px-2 py-1.5">
+                    <Input aria-label="Quantity" {...register(`medications.${index}.quantity`)} />
+                    {errors.medications?.[index]?.quantity && (
+                      <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.quantity?.message}</p>
+                    )}
+                  </td>
+                )}
                 <td className="px-2 py-1.5">
                   <Controller
                     control={control}

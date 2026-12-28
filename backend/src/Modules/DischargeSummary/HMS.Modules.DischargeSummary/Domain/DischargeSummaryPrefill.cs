@@ -1,10 +1,12 @@
 namespace HMS.Modules.DischargeSummary.Domain;
 
-/// <summary>What a new Orthopaedic draft starts with, gathered from the patient's existing records
-/// by Application.OrthopaedicPrefillService (ADR-283). Anything not on record stays null.</summary>
+/// <summary>What a new draft on a department's own form starts with, gathered from the patient's
+/// existing records by Application.DischargeSummaryPrefillService (ADR-283, ADR-284). Anything not
+/// on record stays null.</summary>
 internal record DischargeSummaryPrefill
 {
     public string? ReportHeaderJson { get; init; }
+    public string? ObstetricsGynaecologyJson { get; init; }
     public string? ProceduresDone { get; init; }
     public string? ChiefComplaints { get; init; }
     public string? HistoryOfPresentingIllness { get; init; }

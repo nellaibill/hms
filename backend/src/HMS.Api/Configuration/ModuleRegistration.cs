@@ -98,7 +98,7 @@ public static class ModuleRegistration
         // cross-module reference validation, so it must register after both — same reasoning
         // as IPD above (both are already satisfied by this point). It also reads Masters'
         // IDepartmentService and OpdConsultation's IOpdConsultationService (just below) for the
-        // Orthopaedic form (ADR-283); those are only resolved per request, so the order between
+        // departments' own forms (ADR-283, ADR-284); those are only resolved per request, so the order between
         // these two doesn't matter.
         services.AddDischargeSummaryModule(configuration);
 

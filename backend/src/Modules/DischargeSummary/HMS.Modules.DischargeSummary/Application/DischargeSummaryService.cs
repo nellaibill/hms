@@ -20,7 +20,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
     private readonly IAdmissionService _admissionService;
     private readonly IPatientService _patientService;
     private readonly IDischargeSummaryTemplateResolver _templateResolver;
-    private readonly IOrthopaedicPrefillService _orthopaedicPrefillService;
+    private readonly IDischargeSummaryPrefillService _prefillService;
     private readonly ILogger<DischargeSummaryService> _logger;
 
     public DischargeSummaryService(
@@ -28,14 +28,14 @@ internal class DischargeSummaryService : IDischargeSummaryService
         IAdmissionService admissionService,
         IPatientService patientService,
         IDischargeSummaryTemplateResolver templateResolver,
-        IOrthopaedicPrefillService orthopaedicPrefillService,
+        IDischargeSummaryPrefillService prefillService,
         ILogger<DischargeSummaryService> logger)
     {
         _repository = repository;
         _admissionService = admissionService;
         _patientService = patientService;
         _templateResolver = templateResolver;
-        _orthopaedicPrefillService = orthopaedicPrefillService;
+        _prefillService = prefillService;
         _logger = logger;
     }
 
@@ -75,10 +75,15 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         var summary = Domain.DischargeSummary.Create(admissionId, admission.PatientId, admission.FinalDiagnosis, actorId);
 
-        var template = await _templateResolver.ResolveForDepartmentAsync(admission.DepartmentId, cancellationToken);
-        if (template == DischargeSummaryTemplate.Orthopaedic)
+        var forms = await _templateResolver.GetFormsForDepartmentAsync(admission.DepartmentId, cancellationToken);
+        if (forms.Contains(DischargeSummaryTemplate.Orthopaedic))
         {
-            summary.Prefill(await _orthopaedicPrefillService.BuildAsync(admission, cancellationToken));
+            summary.Prefill(await _prefillService.BuildOrthopaedicAsync(admission, cancellationToken));
+        }
+        else if (forms.Contains(DischargeSummaryTemplate.Obstetrics) || forms.Contains(DischargeSummaryTemplate.Gynaecology))
+        {
+            // The two are filled in alike, so this doesn't have to wait for the choice between them.
+            summary.Prefill(await _prefillService.BuildObstetricsGynaecologyAsync(admission, cancellationToken));
         }
 
         await _repository.AddAsync(summary, cancellationToken);
@@ -86,7 +91,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         _logger.LogInformation("Created discharge summary {DischargeSummaryId} for admission {AdmissionId}", summary.Id, admissionId);
 
-        return Result<DischargeSummaryResponse>.Success(summary.ToResponse(template));
+        return Result<DischargeSummaryResponse>.Success(summary.ToResponse(forms));
     }
 
     public async Task<Result<DischargeSummaryResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -169,6 +174,13 @@ internal class DischargeSummaryService : IDischargeSummaryService
             request.ScrubNurse,
             actorId);
 
+        var forms = await _templateResolver.GetFormsForAdmissionAsync(summary.AdmissionId, cancellationToken);
+        summary.UpdateObstetricsGynaecologyDetails(
+            // Kept only where the department leaves a choice; anywhere else its name decides.
+            forms.Count > 1 && request.Template is { } chosen && forms.Contains(chosen) ? chosen : null,
+            ObstetricsGynaecologySerializer.Serialize(request.ObstetricsGynaecology),
+            actorId);
+
         var medications = request.Medications
             .Select(line => Domain.DischargeMedication.Create(
                 summary.Id,
@@ -183,7 +195,8 @@ internal class DischargeSummaryService : IDischargeSummaryService
                 line.DurationDays,
                 line.FoodInstruction,
                 actorId,
-                line.Frequency))
+                line.Frequency,
+                line.Quantity))
             .ToList();
         summary.ReplaceMedications(medications, actorId);
 
@@ -191,7 +204,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         _logger.LogInformation("Updated discharge summary {DischargeSummaryId}", summary.Id);
 
-        return Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
+        return Result<DischargeSummaryResponse>.Success(summary.ToResponse(forms));
     }
 
     public async Task<Result<DischargeSummaryResponse>> FinalizeAsync(Guid id, FinalizeDischargeSummaryRequest request, Guid? actorId, CancellationToken cancellationToken)
@@ -209,6 +222,14 @@ internal class DischargeSummaryService : IDischargeSummaryService
                 $"Discharge summary '{id}' has already been finalized.");
         }
 
+        var forms = await _templateResolver.GetFormsForAdmissionAsync(summary.AdmissionId, cancellationToken);
+        if (forms.Count > 1 && DischargeSummaryTemplateResolver.Pick(forms, summary.ChosenTemplate) == DischargeSummaryTemplate.Standard)
+        {
+            return Result<DischargeSummaryResponse>.Failure(
+                DischargeSummaryErrorCodes.FormNotChosen,
+                "Choose the Obstetrics or the Gynaecology form and save before finalizing.");
+        }
+
         summary.Finalize(
             request.PreparedByUserId,
             request.CheckedByUserId,
@@ -220,9 +241,9 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         _logger.LogInformation("Finalized discharge summary {DischargeSummaryId}", summary.Id);
 
-        return Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
+        return Result<DischargeSummaryResponse>.Success(summary.ToResponse(forms));
     }
 
     private async Task<DischargeSummaryResponse> ToResponseAsync(Domain.DischargeSummary summary, CancellationToken cancellationToken)
-        => summary.ToResponse(await _templateResolver.ResolveForAdmissionAsync(summary.AdmissionId, cancellationToken));
+        => summary.ToResponse(await _templateResolver.GetFormsForAdmissionAsync(summary.AdmissionId, cancellationToken));
 }

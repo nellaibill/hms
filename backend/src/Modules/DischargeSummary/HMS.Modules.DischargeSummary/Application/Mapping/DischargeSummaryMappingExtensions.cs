@@ -8,13 +8,14 @@ namespace HMS.Modules.DischargeSummary.Application.Mapping;
 /// </summary>
 internal static class DischargeSummaryMappingExtensions
 {
-    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary, DischargeSummaryTemplate template) => new()
+    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary, IReadOnlyList<DischargeSummaryTemplate> forms) => new()
     {
         Id = summary.Id,
         AdmissionId = summary.AdmissionId,
         PatientId = summary.PatientId,
         Status = summary.Status,
-        Template = template,
+        Template = DischargeSummaryTemplateResolver.Pick(forms, summary.ChosenTemplate),
+        TemplateChoices = forms.Count > 1 ? forms : [],
         ReportHeader = ReportHeaderSerializer.Deserialize(summary.ReportHeaderJson),
         FinalDiagnosis = summary.FinalDiagnosis,
         ProceduresDone = summary.ProceduresDone,
@@ -59,6 +60,7 @@ internal static class DischargeSummaryMappingExtensions
         ReviewInstructions = summary.ReviewInstructions,
         EmergencyInstructions = summary.EmergencyInstructions,
         ConditionAtDischarge = summary.ConditionAtDischarge,
+        ObstetricsGynaecology = ObstetricsGynaecologySerializer.Deserialize(summary.ObstetricsGynaecologyJson),
         Medications = summary.Medications
             .OrderBy(m => m.SortOrder)
             .Select(m => new DischargeMedicationResponse
@@ -75,6 +77,7 @@ internal static class DischargeSummaryMappingExtensions
                 DurationDays = m.DurationDays,
                 FoodInstruction = m.FoodInstruction,
                 Frequency = m.Frequency,
+                Quantity = m.Quantity,
             })
             .ToList(),
         PreparedByUserId = summary.PreparedByUserId,

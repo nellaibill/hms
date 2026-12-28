@@ -35,9 +35,12 @@ internal class DischargeSummaryConfiguration : IEntityTypeConfiguration<Domain.D
 
         builder.Property(x => x.FinalDiagnosis).HasColumnName("final_diagnosis").HasMaxLength(2000);
 
-        // Orthopaedic form (ADR-283). The header is only ever read and printed whole, never
-        // queried, so it is one jsonb value rather than eleven columns.
+        // The departments' own forms (ADR-283, ADR-284). The header and the Obstetrics/Gynaecology
+        // details are only ever read and printed whole, never queried, so each is one jsonb value
+        // rather than a column for every box on the form.
         builder.Property(x => x.ReportHeaderJson).HasColumnName("report_header").HasColumnType("jsonb");
+        builder.Property(x => x.ObstetricsGynaecologyJson).HasColumnName("obstetrics_gynaecology").HasColumnType("jsonb");
+        builder.Property(x => x.ChosenTemplate).HasColumnName("chosen_template").HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.ProceduresDone).HasColumnName("procedures_done").HasMaxLength(2000);
 
         // Clinical.

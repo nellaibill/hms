@@ -30,6 +30,10 @@ internal static class DischargeSummaryErrorCodes
     /// <summary>Finalize was attempted while Status is already Finalized.</summary>
     public const string AlreadyFinalized = "DISCHARGE_SUMMARY.ALREADY_FINALIZED";
 
+    /// <summary>Finalize was attempted on a summary whose department has both an Obstetrics and a
+    /// Gynaecology form, before one was chosen — see ADR-284.</summary>
+    public const string FormNotChosen = "DISCHARGE_SUMMARY.FORM_NOT_CHOSEN";
+
     /// <summary>AI drafting was attempted but no API key is configured for the selected
     /// Ai:Provider — surfaced as a real error (the clinician is waiting), never a silent no-op.</summary>
     public const string AiNotConfigured = "DISCHARGE_SUMMARY.AI_NOT_CONFIGURED";

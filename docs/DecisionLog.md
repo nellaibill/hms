@@ -37,6 +37,27 @@ _To be documented._
 
 ## Decisions
 
+### ADR-284: Obstetrics and Gynaecology have their own discharge summary forms and printouts
+**Date:** 2026-12-28
+**Status:** Accepted (extends ADR-283)
+
+**Context**
+The hospital's "Discharge Summary" Word file holds two forms, four pages for Obstetrics and three for Gynaecology. The user asked for them as two separate templates, each with its own web form, in the same way as Orthopaedics (ADR-283): what HMS already knows filled in, the rest blank, everything editable in a text box.
+
+**Decision**
+- **The department's name still picks the form.** "Obstetrics" gets the Obstetrics form and "Gynaecology" or "Gynecology" the Gynaecology one. The code only counts when the name says nothing.
+- **A joint department asks.** Lakshmi Hospitals has one "Obs & Gyn" department, so nothing on record says which form a patient needs. The edit page asks first, and the choice is saved with the summary (`chosen_template`). It can be changed until the summary is finalized, and what was typed is kept. Without a choice the API refuses to finalize.
+- **The two forms share their code and their storage.** They are alike but for a few boxes, so there is one form component, one printout and one set of fields, each showing its own part. Fields the other forms have too stay in their own columns. The rest is one `obstetrics_gynaecology` value, only ever read whole. Discharge drugs gain a Quantity.
+- **Filled in when the draft is created:** what ADR-283 fills in, with complaints and history joined in the one History box; the first vitals for Clinical Examination and the last for Condition at Discharge; Treatment Given from the admission's medication orders; Investigations and Hb from its verified lab tests. W/O is the patient's Spouse contact.
+- **The form's ready-made wording is on buttons, not filled in.** The Word file comes with sentences such as "All antenatal scans were normal" and "Afebrile, Vitals stable". Left unread they would state things nobody checked, so the doctor adds them box by box. Open places, and the example patient's own details in the Gynaecology form, are `____`.
+- **The printout** follows the Word forms like ADR-283's does. The drawing code both need moved to `departmentFormPdf.ts`; the Orthopaedic printout came out identical before and after. The records department's form number is printed for Lakshmi Hospitals only.
+
+**Consequences**
+- API and web go together, and the discharge summary database needs Migrate (`AddObstetricsGynaecologyDischargeSummary`: three new optional columns, no data changed).
+- Drafts created before this release open on the new forms, but the new fields are not filled in afterwards. In a joint department, a summary finalized earlier keeps the standard printout.
+- LMP, EDC, parity and earlier deliveries are recorded nowhere else in HMS, so they are always typed in.
+- 2,736 unit and 131 architecture tests pass. The forms, saving and the PDFs were checked in a browser with made-up data, not against a live database.
+
 ### ADR-283: Orthopaedics has its own discharge summary form and printout
 **Date:** 2026-12-28
 **Status:** Accepted

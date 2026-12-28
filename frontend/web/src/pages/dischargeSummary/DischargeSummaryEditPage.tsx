@@ -1,4 +1,4 @@
-import { ApiError, type DischargeSummaryFormValues } from '@hms/shared';
+import { ApiError, type DischargeSummaryFormValues, type DischargeSummaryTemplate } from '@hms/shared';
 import { useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -12,6 +12,9 @@ import {
   DischargeSummaryForm,
   FinalizationCard,
   FinalizeConfirmDialog,
+  FormChoiceCard,
+  isObGynTemplate,
+  ObGynDischargeSummaryForm,
   OrthoDischargeSummaryForm,
   toUpdateRequest,
   useDischargeSummaryByAdmissionQuery,
@@ -28,19 +31,23 @@ export default function DischargeSummaryEditPage() {
   const { data: admission, isPending: isAdmissionPending } = useAdmissionQuery(admissionId);
   const { data: patient, isPending: isPatientPending } = usePatientQuery(admission?.patientId);
   const summaryQuery = useDischargeSummaryByAdmissionQuery(admissionId);
-  // The Orthopaedic department fills in its own form (ADR-283), patient details included.
-  const isOrthopaedic = summaryQuery.data?.template === 'Orthopaedic';
-  const recordsHeader = useRecordsReportHeader(patient, admission, isOrthopaedic);
+  // Orthopaedics, Obstetrics and Gynaecology fill in their own forms (ADR-283, ADR-284), patient
+  // details included. A department that covers both of the last two chooses between them here.
+  const formChoices = summaryQuery.data?.templateChoices ?? [];
+  const isFormChosenHere = formChoices.length > 0;
+  const hasOwnForm = isFormChosenHere || (summaryQuery.data !== undefined && summaryQuery.data.template !== 'Standard');
+  const recordsHeader = useRecordsReportHeader(patient, admission, hasOwnForm);
 
   const updateMutation = useUpdateDischargeSummaryMutation();
   const finalizeMutation = useFinalizeDischargeSummaryMutation();
 
+  const [chosenTemplate, setChosenTemplate] = useState<DischargeSummaryTemplate | null>(null);
   const [preparedByUserId, setPreparedByUserId] = useState('');
   const [checkedByUserId, setCheckedByUserId] = useState('');
   const [consultantApprovedByUserId, setConsultantApprovedByUserId] = useState('');
   const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
 
-  if (isAdmissionPending || isPatientPending || summaryQuery.isPending || (isOrthopaedic && admission && patient && !recordsHeader)) {
+  if (isAdmissionPending || isPatientPending || summaryQuery.isPending || (hasOwnForm && admission && patient && !recordsHeader)) {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -68,7 +75,10 @@ export default function DischargeSummaryEditPage() {
             ? 'No discharge summary has been created for this admission yet.'
             : `Failed to load the discharge summary. ${summaryQuery.error instanceof Error ? summaryQuery.error.message : ''}`}
         </p>
-        <Link to={`/clinical/ipd/admissions/${admission.id}`} className="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          to={`/clinical/ipd/admissions/${admission.id}`}
+          className="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4" />
           Back to admission
         </Link>
@@ -100,9 +110,14 @@ export default function DischargeSummaryEditPage() {
   // `string`, not `string | undefined`.
   const admissionRouteId = admission.id;
 
+  const template = isFormChosenHere ? (chosenTemplate ?? summary.template) : summary.template;
+  const isWaitingForChoice = isFormChosenHere && template === 'Standard';
+  // Finalizing goes by the form last saved, not the one just switched to on screen.
+  const isFormUnsaved = template !== summary.template;
+
   function handleSave(values: DischargeSummaryFormValues) {
     updateMutation.mutate(
-      { id: summary.id, request: toUpdateRequest(values) },
+      { id: summary.id, request: toUpdateRequest(values, isFormChosenHere ? template : null) },
       {
         onSuccess: () => {
           toast({ title: 'Saved', description: 'The discharge summary has been saved.' });
@@ -131,6 +146,24 @@ export default function DischargeSummaryEditPage() {
     );
   }
 
+  function renderForm() {
+    const formProps = {
+      summary,
+      isSubmitting: updateMutation.isPending,
+      apiError: updateMutation.error instanceof ApiError ? updateMutation.error : null,
+      onSave: handleSave,
+    };
+    if (recordsHeader && template === 'Orthopaedic') return <OrthoDischargeSummaryForm {...formProps} recordsHeader={recordsHeader} />;
+    if (recordsHeader && isObGynTemplate(template))
+      return <ObGynDischargeSummaryForm {...formProps} recordsHeader={recordsHeader} template={template} />;
+    return (
+      <>
+        <AdmissionHeaderCard patient={patient!} admission={admission!} />
+        <DischargeSummaryForm {...formProps} />
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <PageBanner
@@ -141,41 +174,29 @@ export default function DischargeSummaryEditPage() {
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-        {recordsHeader ? (
-          <OrthoDischargeSummaryForm
-            summary={summary}
-            recordsHeader={recordsHeader}
-            isSubmitting={updateMutation.isPending}
-            apiError={updateMutation.error instanceof ApiError ? updateMutation.error : null}
-            onSave={handleSave}
-          />
-        ) : (
-          <>
-            <AdmissionHeaderCard patient={patient} admission={admission} />
+        {isFormChosenHere && <FormChoiceCard choices={formChoices} value={isWaitingForChoice ? null : template} onChange={setChosenTemplate} />}
 
-            <DischargeSummaryForm
-              summary={summary}
-              isSubmitting={updateMutation.isPending}
-              apiError={updateMutation.error instanceof ApiError ? updateMutation.error : null}
-              onSave={handleSave}
+        {!isWaitingForChoice && (
+          <>
+            {renderForm()}
+
+            <FinalizationCard
+              preparedByUserId={preparedByUserId}
+              checkedByUserId={checkedByUserId}
+              consultantApprovedByUserId={consultantApprovedByUserId}
+              onPreparedByChange={setPreparedByUserId}
+              onCheckedByChange={setCheckedByUserId}
+              onConsultantApprovedByChange={setConsultantApprovedByUserId}
             />
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="destructive" disabled={isFormUnsaved} onClick={() => setIsFinalizeDialogOpen(true)}>
+                Finalize
+              </Button>
+              {isFormUnsaved && <p className="text-sm text-muted-foreground">Save the {template} form first.</p>}
+            </div>
           </>
         )}
-
-        <FinalizationCard
-          preparedByUserId={preparedByUserId}
-          checkedByUserId={checkedByUserId}
-          consultantApprovedByUserId={consultantApprovedByUserId}
-          onPreparedByChange={setPreparedByUserId}
-          onCheckedByChange={setCheckedByUserId}
-          onConsultantApprovedByChange={setConsultantApprovedByUserId}
-        />
-
-        <div>
-          <Button type="button" variant="destructive" onClick={() => setIsFinalizeDialogOpen(true)}>
-            Finalize
-          </Button>
-        </div>
       </div>
 
       <FinalizeConfirmDialog

@@ -38,7 +38,7 @@
     <!-- The admission's department decides which form the summary uses, via Masters' public
          IDepartmentService (ADR-283). -->
     <ProjectReference Include="..\..\Masters\HMS.Modules.Masters\HMS.Modules.Masters.csproj" />
-    <!-- An Orthopaedic draft is prefilled from the OPD consultation before the admission, via
+    <!-- A draft on a department's own form is prefilled from the OPD consultation before the admission, via
          OpdConsultation's public IOpdConsultationService (ADR-283). -->
     <ProjectReference Include="..\..\OpdConsultation\HMS.Modules.OpdConsultation\HMS.Modules.OpdConsultation.csproj" />
   </ItemGroup>

@@ -98,6 +98,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasColumnType("numeric(6,2)")
                         .HasColumnName("noon_qty");
 
+                    b.Property<string>("Quantity")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("quantity");
+
                     b.Property<string>("Route")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -174,6 +179,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("chief_complaints");
+
+                    b.Property<string>("ChosenTemplate")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("chosen_template");
 
                     b.Property<string>("CnsFindings")
                         .HasMaxLength(1000)
@@ -292,6 +302,10 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("local_examination");
+
+                    b.Property<string>("ObstetricsGynaecologyJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("obstetrics_gynaecology");
 
                     b.Property<string>("OperativeNotes")
                         .HasMaxLength(8000)

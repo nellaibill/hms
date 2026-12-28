@@ -27,6 +27,46 @@ const reportHeaderSchema = z.object({
   referralDoctor: headerText(200),
   dischargeStatus: headerText(200),
   drugAllergy: headerText(1000),
+  age: headerText(100),
+  husbandName: headerText(200),
+  ipNumber: headerText(50),
+  contactNumber: headerText(100),
+  bloodGroup: headerText(50),
+});
+
+export const MAX_PREVIOUS_DELIVERIES = 20;
+
+/** Mirrors ObstetricsGynaecologyDetailsValidator. */
+const obstetricsGynaecologySchema = z.object({
+  indication: optionalTrimmedString(2000),
+  antenatalHistory: optionalTrimmedString(4000),
+  medicineOnAdmission: optionalTrimmedString(2000),
+  menstrualCycles: optionalTrimmedString(500),
+  hmb: optionalTrimmedString(500),
+  dysmenorrhoea: optionalTrimmedString(500),
+  lmp: optionalTrimmedString(100),
+  pmp: optionalTrimmedString(100),
+  edc: optionalTrimmedString(100),
+  maritalHistory: optionalTrimmedString(1000),
+  obstetricHistory: optionalTrimmedString(2000),
+  previousDeliveries: z
+    .array(
+      z.object({
+        year: optionalTrimmedString(50),
+        gestationalAge: optionalTrimmedString(100),
+        modeOfDelivery: optionalTrimmedString(200),
+        indication: optionalTrimmedString(500),
+        babyDetails: optionalTrimmedString(500),
+      }),
+    )
+    .max(MAX_PREVIOUS_DELIVERIES),
+  psFindings: optionalTrimmedString(2000),
+  pvFindings: optionalTrimmedString(2000),
+  investigations: optionalTrimmedString(4000),
+  treatmentGiven: optionalTrimmedString(4000),
+  hbAtDischarge: optionalTrimmedString(50),
+  bpAtDischarge: optionalTrimmedString(50),
+  dischargeAdvice: optionalTrimmedString(4000),
 });
 
 /** Empty-string, undefined, or NaN (from a number input's raw text value on a blank field)
@@ -58,6 +98,7 @@ export const dischargeMedicationSchema = z.object({
   durationDays: z.coerce.number().int().min(0, 'Must be zero or greater'),
   foodInstruction: z.enum(FOOD_INSTRUCTIONS, { message: 'Food instruction is required' }),
   frequency: optionalTrimmedString(100),
+  quantity: optionalTrimmedString(50),
 });
 
 export type DischargeMedicationFormValues = z.infer<typeof dischargeMedicationSchema>;
@@ -114,6 +155,8 @@ export const updateDischargeSummarySchema = z.object({
   reviewInstructions: optionalTrimmedString(2000),
   emergencyInstructions: optionalTrimmedString(2000),
   conditionAtDischarge: optionalTrimmedString(2000),
+
+  obstetricsGynaecology: obstetricsGynaecologySchema.optional(),
 
   medications: z.array(dischargeMedicationSchema),
 });

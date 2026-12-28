@@ -25,11 +25,20 @@ internal class DischargeSummary : Entity
     public string? FinalDiagnosis { get; private set; }
 
     /// <summary>A serialized Contracts.DischargeSummaryReportHeader: what the doctor typed over
-    /// the patient/admission details the Orthopaedic form prints (ADR-283). Null when nothing
+    /// the patient/admission details a department's own form prints (ADR-283). Null when nothing
     /// was, so the printout follows the records.</summary>
     public string? ReportHeaderJson { get; private set; }
 
-    /// <summary>The Orthopaedic form's "Procedure(s) Done" line — see also ProcedureName.</summary>
+    /// <summary>The form chosen for a department that covers both Obstetrics and Gynaecology
+    /// (ADR-284). Null for every other department, whose name decides.</summary>
+    public DischargeSummaryTemplate? ChosenTemplate { get; private set; }
+
+    /// <summary>A serialized Contracts.ObstetricsGynaecologyDetails (ADR-284). Null when none of it
+    /// is filled in.</summary>
+    public string? ObstetricsGynaecologyJson { get; private set; }
+
+    /// <summary>The "Procedure(s) Done" line of the departments' own forms — see also
+    /// ProcedureName.</summary>
     public string? ProceduresDone { get; private set; }
 
     // Clinical.
@@ -242,12 +251,24 @@ internal class DischargeSummary : Entity
         MarkUpdated(updatedBy);
     }
 
+    /// <summary>Replaces what only the Obstetrics and Gynaecology forms hold (ADR-284), under the
+    /// same rules as <see cref="UpdateClinicalDetails"/>. A null template keeps the one chosen
+    /// before; the caller checks that the department offers it.</summary>
+    public void UpdateObstetricsGynaecologyDetails(DischargeSummaryTemplate? chosenTemplate, string? detailsJson, Guid? updatedBy)
+    {
+        ChosenTemplate = chosenTemplate ?? ChosenTemplate;
+        ObstetricsGynaecologyJson = detailsJson;
+
+        MarkUpdated(updatedBy);
+    }
+
     /// <summary>Fills a new draft with what the hospital already has on record (ADR-283). Only
     /// for a summary that has just been created — it overwrites these fields. Not an edit, so
     /// UpdatedAt stays empty.</summary>
     public void Prefill(DischargeSummaryPrefill prefill)
     {
         ReportHeaderJson = prefill.ReportHeaderJson;
+        ObstetricsGynaecologyJson = prefill.ObstetricsGynaecologyJson;
         ProceduresDone = Normalize(prefill.ProceduresDone);
         ChiefComplaints = Normalize(prefill.ChiefComplaints);
         HistoryOfPresentingIllness = Normalize(prefill.HistoryOfPresentingIllness);

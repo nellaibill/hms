@@ -65,6 +65,9 @@ internal class UpdateDischargeSummaryRequestValidator : AbstractValidator<Update
         RuleFor(x => x.EmergencyInstructions).MaximumLength(2000);
         RuleFor(x => x.ConditionAtDischarge).MaximumLength(2000);
 
+        RuleFor(x => x.Template).IsInEnum();
+        RuleFor(x => x.ObstetricsGynaecology!).SetValidator(new ObstetricsGynaecologyDetailsValidator()).When(x => x.ObstetricsGynaecology is not null);
+
         RuleForEach(x => x.Medications).SetValidator(new DischargeMedicationRequestValidator());
     }
 }
@@ -85,6 +88,51 @@ internal class DischargeSummaryReportHeaderValidator : AbstractValidator<Dischar
         RuleFor(x => x.ReferralDoctor).MaximumLength(200);
         RuleFor(x => x.DischargeStatus).MaximumLength(200);
         RuleFor(x => x.DrugAllergy).MaximumLength(1000);
+        RuleFor(x => x.Age).MaximumLength(100);
+        RuleFor(x => x.HusbandName).MaximumLength(200);
+        RuleFor(x => x.IpNumber).MaximumLength(50);
+        RuleFor(x => x.ContactNumber).MaximumLength(100);
+        RuleFor(x => x.BloodGroup).MaximumLength(50);
+    }
+}
+
+/// <summary>Stored as one jsonb value too, so its limits are only here (ADR-284).</summary>
+internal class ObstetricsGynaecologyDetailsValidator : AbstractValidator<ObstetricsGynaecologyDetails>
+{
+    internal const int MaxPreviousDeliveries = 20;
+
+    public ObstetricsGynaecologyDetailsValidator()
+    {
+        RuleFor(x => x.Indication).MaximumLength(2000);
+        RuleFor(x => x.AntenatalHistory).MaximumLength(4000);
+        RuleFor(x => x.MedicineOnAdmission).MaximumLength(2000);
+        RuleFor(x => x.MenstrualCycles).MaximumLength(500);
+        RuleFor(x => x.Hmb).MaximumLength(500);
+        RuleFor(x => x.Dysmenorrhoea).MaximumLength(500);
+        RuleFor(x => x.Lmp).MaximumLength(100);
+        RuleFor(x => x.Pmp).MaximumLength(100);
+        RuleFor(x => x.Edc).MaximumLength(100);
+        RuleFor(x => x.MaritalHistory).MaximumLength(1000);
+        RuleFor(x => x.ObstetricHistory).MaximumLength(2000);
+        RuleFor(x => x.PsFindings).MaximumLength(2000);
+        RuleFor(x => x.PvFindings).MaximumLength(2000);
+        RuleFor(x => x.Investigations).MaximumLength(4000);
+        RuleFor(x => x.TreatmentGiven).MaximumLength(4000);
+        RuleFor(x => x.HbAtDischarge).MaximumLength(50);
+        RuleFor(x => x.BpAtDischarge).MaximumLength(50);
+        RuleFor(x => x.DischargeAdvice).MaximumLength(4000);
+
+        RuleFor(x => x.PreviousDeliveries).NotNull()
+            .Must(rows => rows is null || rows.Count <= MaxPreviousDeliveries)
+            .WithMessage($"No more than {MaxPreviousDeliveries} previous deliveries can be entered.");
+        RuleForEach(x => x.PreviousDeliveries).NotNull().ChildRules(row =>
+        {
+            row.RuleFor(x => x.Year).MaximumLength(50);
+            row.RuleFor(x => x.GestationalAge).MaximumLength(100);
+            row.RuleFor(x => x.ModeOfDelivery).MaximumLength(200);
+            row.RuleFor(x => x.Indication).MaximumLength(500);
+            row.RuleFor(x => x.BabyDetails).MaximumLength(500);
+        });
     }
 }
 
@@ -107,5 +155,6 @@ internal class DischargeMedicationRequestValidator : AbstractValidator<HMS.Modul
         RuleFor(x => x.NightQty).GreaterThanOrEqualTo(0);
         RuleFor(x => x.DurationDays).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Frequency).MaximumLength(100);
+        RuleFor(x => x.Quantity).MaximumLength(50);
     }
 }

@@ -12,11 +12,13 @@ public enum DischargeSummaryStatus
 }
 
 /// <summary>Which of the hospital's discharge summary forms an admission uses, decided by its
-/// department (ADR-283). Every department without a form of its own uses Standard.</summary>
+/// department (ADR-283, ADR-284). Every department without a form of its own uses Standard.</summary>
 public enum DischargeSummaryTemplate
 {
     Standard,
     Orthopaedic,
+    Obstetrics,
+    Gynaecology,
 }
 
 /// <summary>Whether a discharge medication line is taken before or after food.</summary>

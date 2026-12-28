@@ -34,6 +34,7 @@ internal class DischargeMedicationConfiguration : IEntityTypeConfiguration<Domai
 
         builder.Property(x => x.FoodInstruction).HasColumnName("food_instruction").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.Frequency).HasColumnName("frequency").HasMaxLength(100);
+        builder.Property(x => x.Quantity).HasColumnName("quantity").HasMaxLength(50);
 
         // Standard audit columns (docs/DatabaseArchitecture.md §5).
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();

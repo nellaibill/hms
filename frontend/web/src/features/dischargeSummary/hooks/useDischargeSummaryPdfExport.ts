@@ -8,8 +8,10 @@ import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { loadImageForPdf } from '@/lib/loadImageForPdf';
 import { consultantsApi } from '@/services/apiClient';
 import { exportDischargeSummaryPdf, type LetterheadDoctor } from '../exportDischargeSummaryPdf';
+import { exportObGynDischargeSummaryPdf } from '../exportObGynDischargeSummaryPdf';
 import { exportOrthoDischargeSummaryPdf } from '../exportOrthoDischargeSummaryPdf';
 import { prepareLogoForPrint } from '../logoForPrint';
+import { isObGynTemplate, type ObGynTemplate } from '../obgynTemplateText';
 import { resolvePatientAddress } from '../patientAddress';
 import { staffFullName } from '../reportFormat';
 import { headerFromRecords, resolveReportHeader } from '../reportHeader';
@@ -27,8 +29,8 @@ function toLetterheadDoctor(consultant: Consultant): LetterheadDoctor {
  * admission's consultant for the header panel, and the patient's district/state names. Each
  * lookup shares its query key with the component that already caches it (ConsultantSelect,
  * StateName, DistrictName), and any lookup that fails just drops that part of the letterhead —
- * the PDF itself still downloads. An Orthopaedic summary prints on that department's own form
- * instead (ADR-283), which needs only the logo and the address.
+ * the PDF itself still downloads. Orthopaedic, Obstetrics and Gynaecology summaries print on their
+ * department's own form instead (ADR-283, ADR-284), which needs only the logo and the address.
  */
 export function useDischargeSummaryPdfExport() {
   const queryClient = useQueryClient();
@@ -78,11 +80,34 @@ export function useDischargeSummaryPdfExport() {
     });
   }
 
+  async function exportObGynPdf(summary: DischargeSummary, template: ObGynTemplate, patient: Patient, admission: Admission) {
+    const [logo, patientAddress] = await Promise.all([
+      loadImageForPdf(resolveBrandLogoUrl(brandingConfig, 'print') ?? defaultLogoUrl),
+      resolvePatientAddress(queryClient, patient),
+    ]);
+    const printLogo = logo ? await prepareLogoForPrint(logo) : null;
+    const staff = directoryQuery.data ?? [];
+    exportObGynDischargeSummaryPdf({
+      summary,
+      template,
+      header: resolveReportHeader(summary.reportHeader, headerFromRecords(patient, admission, patientAddress)),
+      admissionNumber: admission.admissionNumber,
+      hospitalName: brandingConfig?.hospitalName ?? branding.hospitalName,
+      logo: printLogo?.logo ?? null,
+      preparedBy: staffFullName(summary.preparedByUserId, staff),
+      checkedBy: staffFullName(summary.checkedByUserId, staff),
+    });
+  }
+
   async function exportPdf(summary: DischargeSummary, patient: Patient, admission: Admission) {
     setIsExporting(true);
     try {
       if (summary.template === 'Orthopaedic') {
         await exportOrthopaedicPdf(summary, patient, admission);
+        return;
+      }
+      if (isObGynTemplate(summary.template)) {
+        await exportObGynPdf(summary, summary.template, patient, admission);
         return;
       }
       const [logo, { consultant, consultants }, patientAddress] = await Promise.all([

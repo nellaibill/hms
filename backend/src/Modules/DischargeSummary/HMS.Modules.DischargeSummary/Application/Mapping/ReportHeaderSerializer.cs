@@ -33,6 +33,11 @@ internal static class ReportHeaderSerializer
             ReferralDoctor = header.ReferralDoctor?.Trim(),
             DischargeStatus = header.DischargeStatus?.Trim(),
             DrugAllergy = header.DrugAllergy?.Trim(),
+            Age = header.Age?.Trim(),
+            HusbandName = header.HusbandName?.Trim(),
+            IpNumber = header.IpNumber?.Trim(),
+            ContactNumber = header.ContactNumber?.Trim(),
+            BloodGroup = header.BloodGroup?.Trim(),
         };
 
         return trimmed == Empty ? null : JsonSerializer.Serialize(trimmed, Options);

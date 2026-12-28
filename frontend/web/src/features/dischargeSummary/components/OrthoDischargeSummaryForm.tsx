@@ -1,36 +1,13 @@
-import { ApiError, updateDischargeSummarySchema, type DischargeSummary, type DischargeSummaryFormValues } from '@hms/shared';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
-import { get, useForm, type FieldPath } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/AuthContext';
-import { toFormValues } from '../mapDischargeSummaryForm';
-import { REPORT_HEADER_LABELS, resolveReportHeader, toTypedHeader, type ReportHeaderText } from '../reportHeader';
+import { useDepartmentSummaryForm, type DepartmentSummaryFormProps } from '../hooks/useDepartmentSummaryForm';
+import { REPORT_HEADER_LABELS } from '../reportHeader';
 import { AiDraftPanel } from './AiDraftPanel';
 import { DischargeMedicationsTable } from './DischargeMedicationsTable';
 import { NumberField, TextAreaField, TextField } from './SummaryFields';
-
-type FieldName = FieldPath<DischargeSummaryFormValues>;
-
-/** "ReportHeader.WardBed" / "Medications[0].Route" → the form's own field name. */
-function toFieldName(serverField: string): FieldName {
-  return serverField
-    .split('.')
-    .map((part) => part.charAt(0).toLowerCase() + part.slice(1))
-    .join('.') as FieldName;
-}
-
-interface OrthoDischargeSummaryFormProps {
-  summary: DischargeSummary;
-  /** The patient and admission details as the records have them — see useRecordsReportHeader. */
-  recordsHeader: ReportHeaderText;
-  isSubmitting: boolean;
-  apiError: ApiError | null;
-  onSave: (values: DischargeSummaryFormValues) => void;
-}
 
 /**
  * The Draft-editable Orthopaedic discharge summary (ADR-283): the hospital's printed
@@ -39,46 +16,20 @@ interface OrthoDischargeSummaryFormProps {
  * over them goes on this summary alone. Prepared By and Checked By are chosen in the Finalization
  * card below the form, as for every other department.
  */
-export function OrthoDischargeSummaryForm({ summary, recordsHeader, isSubmitting, apiError, onSave }: OrthoDischargeSummaryFormProps) {
+export function OrthoDischargeSummaryForm(props: DepartmentSummaryFormProps) {
+  const { summary, isSubmitting } = props;
   const { hasFeature } = useAuth();
-  // The records as this form was opened with them: a background refetch must not make an
-  // untouched detail look edited.
-  const [openedWith] = useState(recordsHeader);
+  const { form, field, headerField, onSubmit, generalError } = useDepartmentSummaryForm(props, REPORT_HEADER_LABELS);
   const {
     control,
     register,
-    handleSubmit,
     getValues,
     setValue,
-    setError,
     formState: { errors },
-  } = useForm<DischargeSummaryFormValues>({
-    resolver: zodResolver(updateDischargeSummarySchema),
-    defaultValues: { ...toFormValues(summary), reportHeader: resolveReportHeader(summary.reportHeader, openedWith) },
-  });
-
-  useEffect(() => {
-    for (const issue of apiError?.validationErrors ?? []) {
-      setError(toFieldName(issue.field), { type: 'server', message: issue.message });
-    }
-  }, [apiError, setError]);
-
-  const generalError = apiError && !apiError.validationErrors ? apiError.message : null;
-
-  function field(name: FieldName) {
-    return { id: name.replace('.', '-'), registration: register(name), error: get(errors, name)?.message as string | undefined };
-  }
-
-  function headerField(key: keyof ReportHeaderText) {
-    return { label: REPORT_HEADER_LABELS[key], ...field(`reportHeader.${key}`) };
-  }
+  } = form;
 
   return (
-    <form
-      onSubmit={handleSubmit((values) => onSave({ ...values, reportHeader: toTypedHeader(values.reportHeader, openedWith) }))}
-      noValidate
-      className="flex flex-col gap-6"
-    >
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
       {generalError && (
         <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {generalError}
