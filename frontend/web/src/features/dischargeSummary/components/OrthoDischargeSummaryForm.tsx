@@ -36,7 +36,9 @@ export function OrthoDischargeSummaryForm(props: DepartmentSummaryFormProps) {
         </p>
       )}
 
-      {hasFeature('discharge-summary-ai-draft') && <AiDraftPanel summaryId={summary.id} getValues={getValues} setValue={setValue} />}
+      {summary.status === 'Draft' && hasFeature('discharge-summary-ai-draft') && (
+        <AiDraftPanel summaryId={summary.id} getValues={getValues} setValue={setValue} />
+      )}
 
       <Card>
         <CardHeader>

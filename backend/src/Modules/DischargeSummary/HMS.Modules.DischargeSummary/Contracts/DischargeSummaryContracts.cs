@@ -265,6 +265,10 @@ public record DischargeSummaryResponse
     public Guid PatientId { get; init; }
     public DischargeSummaryStatus Status { get; init; }
 
+    /// <summary>Whether it isn't locked for the caller (ADR-285): a draft, or finalized today, or on
+    /// any day for an Admin or Super Admin. Saving still needs discharge-summary.edit.</summary>
+    public bool CanEdit { get; init; }
+
     /// <summary>The form this summary is filled in and printed on, from the admission's
     /// department.</summary>
     public DischargeSummaryTemplate Template { get; init; }

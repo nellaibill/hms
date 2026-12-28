@@ -203,6 +203,9 @@ export interface DischargeSummary {
   admissionId: string;
   patientId: string;
   status: DischargeSummaryStatus;
+  /** Whether it isn't locked for the signed-in user (ADR-285): a draft, or finalized today, or on
+   * any day for an Admin or Super Admin. */
+  canEdit: boolean;
   /** The form this summary is filled in and printed on. */
   template: DischargeSummaryTemplate;
   /** The forms to choose from when the department covers both Obstetrics and Gynaecology (ADR-284),

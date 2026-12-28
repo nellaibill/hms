@@ -19,13 +19,19 @@ public interface IDischargeSummaryService
     /// already exists for this AdmissionId.</summary>
     Task<Result<DischargeSummaryResponse>> CreateDraftAsync(Guid admissionId, Guid? actorId, CancellationToken cancellationToken);
 
-    Task<Result<DischargeSummaryResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+    /// <param name="canEditAnyDay">The caller is an Admin or Super Admin (ADR-285) — decides the
+    /// response's CanEdit.</param>
+    Task<Result<DischargeSummaryResponse>> GetByIdAsync(Guid id, bool canEditAnyDay, CancellationToken cancellationToken);
 
-    Task<Result<DischargeSummaryResponse>> GetByAdmissionIdAsync(Guid admissionId, CancellationToken cancellationToken);
+    /// <inheritdoc cref="GetByIdAsync"/>
+    Task<Result<DischargeSummaryResponse>> GetByAdmissionIdAsync(Guid admissionId, bool canEditAnyDay, CancellationToken cancellationToken);
 
     /// <summary>Full-record update of every clinical/examination/vitals/course/surgical/
-    /// advice field. Fails with DischargeSummaryErrorCodes.NotDraft once Finalized.</summary>
-    Task<Result<DischargeSummaryResponse>> UpdateAsync(Guid id, UpdateDischargeSummaryRequest request, Guid? actorId, CancellationToken cancellationToken);
+    /// advice field. Fails with DischargeSummaryErrorCodes.NotDraft once Finalized, except where
+    /// ADR-285 still allows it: on the day it was finalized, or on any day with
+    /// <paramref name="canEditAnyDay"/>.</summary>
+    Task<Result<DischargeSummaryResponse>> UpdateAsync(
+        Guid id, UpdateDischargeSummaryRequest request, Guid? actorId, bool canEditAnyDay, CancellationToken cancellationToken);
 
     /// <summary>Transitions Draft → Finalized, stamping FinalizedAt/FinalizedByUserId. Fails
     /// with DischargeSummaryErrorCodes.AlreadyFinalized if already Finalized.</summary>

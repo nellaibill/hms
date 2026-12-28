@@ -54,7 +54,7 @@ public class DischargeSummariesController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _service.GetByIdAsync(id, cancellationToken);
+        var result = await _service.GetByIdAsync(id, User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -63,7 +63,7 @@ public class DischargeSummariesController : ControllerBase
     [HttpGet("/api/v1/admissions/{admissionId:guid}/discharge-summary")]
     public async Task<IActionResult> GetByAdmissionId(Guid admissionId, CancellationToken cancellationToken)
     {
-        var result = await _service.GetByAdmissionIdAsync(admissionId, cancellationToken);
+        var result = await _service.GetByAdmissionIdAsync(admissionId, User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -77,7 +77,7 @@ public class DischargeSummariesController : ControllerBase
         var validation = await _updateValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
-        var result = await _service.UpdateAsync(id, request, actorId: User.GetUserId(), cancellationToken);
+        var result = await _service.UpdateAsync(id, request, actorId: User.GetUserId(), User.IsAdminOrSuperAdmin(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 

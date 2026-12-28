@@ -36,7 +36,7 @@ export function useAiDraftDischargeSummaryMutation() {
   });
 }
 
-/** Locks the record — irreversible, gated behind a confirmation dialog in the UI. */
+/** Finalizes the record — irreversible, gated behind a confirmation dialog in the UI. */
 export function useFinalizeDischargeSummaryMutation() {
   const invalidate = useInvalidateDischargeSummary();
   return useMutation({

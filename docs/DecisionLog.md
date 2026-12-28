@@ -37,6 +37,25 @@ _To be documented._
 
 ## Decisions
 
+### ADR-285: A finalized discharge summary can still be corrected
+**Date:** 2026-12-28
+**Status:** Accepted (replaces the lock on finalizing, for every form)
+
+**Context**
+Finalizing locked a discharge summary for everyone, so a mistake noticed a minute later could not be put right. The user asked that Admin and Super Admin can edit the three departments' forms on any day, and other roles only on the current day, and then that the standard form follows the same rule.
+
+**Decision**
+- **Every form, the standard one included:** a finalized summary stays editable until midnight (hospital time) of the day it was finalized, for every role with discharge-summary.edit. After that only an Admin or Super Admin can save it. A draft can be edited on any day, as before.
+- **Who counts as Admin** is read as Billing reads it (ADR-228): the Super Admin or Hospital Administrator sign-in, or a role named "Admin". They still need discharge-summary.edit on the Roles page.
+- **It stays finalized.** Editing doesn't change when or by whom it was finalized, so saving again doesn't keep it open for another day. The Obstetrics or Gynaecology choice and the Prepared by, Checked by and Approved by names stay as finalized.
+- **The API decides** and tells the web app with `canEdit`, by the server's clock. A page left open past midnight gets the refusal when it saves.
+
+**Consequences**
+- API and web go together. No Migrate.
+- It applies to summaries finalized before this change too: an Admin or Super Admin can edit those as well.
+- The summary keeps who changed it last and when, but not what it said before. A PDF printed earlier can differ from the current one.
+- 2,762 unit and 131 architecture tests pass. The screens were checked in a browser with made-up data, not with a real sign-in.
+
 ### ADR-284: Obstetrics and Gynaecology have their own discharge summary forms and printouts
 **Date:** 2026-12-28
 **Status:** Accepted (extends ADR-283)

@@ -8,12 +8,14 @@ namespace HMS.Modules.DischargeSummary.Application.Mapping;
 /// </summary>
 internal static class DischargeSummaryMappingExtensions
 {
-    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary, IReadOnlyList<DischargeSummaryTemplate> forms) => new()
+    public static DischargeSummaryResponse ToResponse(
+        this Domain.DischargeSummary summary, IReadOnlyList<DischargeSummaryTemplate> forms, bool canEdit) => new()
     {
         Id = summary.Id,
         AdmissionId = summary.AdmissionId,
         PatientId = summary.PatientId,
         Status = summary.Status,
+        CanEdit = canEdit,
         Template = DischargeSummaryTemplateResolver.Pick(forms, summary.ChosenTemplate),
         TemplateChoices = forms.Count > 1 ? forms : [],
         ReportHeader = ReportHeaderSerializer.Deserialize(summary.ReportHeaderJson),

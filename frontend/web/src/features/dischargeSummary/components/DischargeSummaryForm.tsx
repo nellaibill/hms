@@ -20,7 +20,7 @@ interface DischargeSummaryFormProps {
 }
 
 /**
- * The Draft-editable body of the discharge summary — Diagnosis & Clinical Summary /
+ * The editable body of the discharge summary — Diagnosis & Clinical Summary /
  * Examination / Course in Hospital / Procedures-OT (manual fields, no OT module yet) /
  * Discharge Medications / Discharge Advice, matching the approved plan's section layout.
  * Admission Details (read-only, live from Patients/IPD) and Finalization (sign-off pickers)
@@ -64,7 +64,9 @@ export function DischargeSummaryForm({ summary, isSubmitting, apiError, onSave }
         </p>
       )}
 
-      {hasFeature('discharge-summary-ai-draft') && <AiDraftPanel summaryId={summary.id} getValues={getValues} setValue={setValue} />}
+      {summary.status === 'Draft' && hasFeature('discharge-summary-ai-draft') && (
+        <AiDraftPanel summaryId={summary.id} getValues={getValues} setValue={setValue} />
+      )}
 
       <Card>
         <CardHeader>

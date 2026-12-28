@@ -87,12 +87,13 @@ export default function DischargeSummaryEditPage() {
   }
 
   const summary = summaryQuery.data;
+  const isFinalized = summary.status === 'Finalized';
 
-  if (summary.status === 'Finalized') {
+  if (isFinalized && !summary.canEdit) {
     return (
       <div className="p-6">
         <p role="alert" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-          This discharge summary has already been finalized and can no longer be edited.
+          This discharge summary was finalized on an earlier day. Only an Admin or Super Admin can edit it now.
         </p>
         <Link
           to={`/clinical/ipd/admissions/${admission.id}/discharge-summary`}
@@ -168,33 +169,49 @@ export default function DischargeSummaryEditPage() {
     <div className="flex flex-1 flex-col">
       <PageBanner
         title={`Discharge Summary — ${patient.firstName} ${patient.lastName}`}
-        subtitle={<span className="font-mono">{admission.admissionNumber} · Draft</span>}
+        subtitle={
+          <span className="font-mono">
+            {admission.admissionNumber} · {summary.status}
+          </span>
+        }
         backTo={`/clinical/ipd/admissions/${admission.id}`}
         backLabel="Back to admission"
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-        {isFormChosenHere && <FormChoiceCard choices={formChoices} value={isWaitingForChoice ? null : template} onChange={setChosenTemplate} />}
+        {isFinalized && (
+          <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm text-foreground">
+            This discharge summary is finalized. Changes you save here replace what is in it and on its PDF.
+          </p>
+        )}
+
+        {isFormChosenHere && !isFinalized && (
+          <FormChoiceCard choices={formChoices} value={isWaitingForChoice ? null : template} onChange={setChosenTemplate} />
+        )}
 
         {!isWaitingForChoice && (
           <>
             {renderForm()}
 
-            <FinalizationCard
-              preparedByUserId={preparedByUserId}
-              checkedByUserId={checkedByUserId}
-              consultantApprovedByUserId={consultantApprovedByUserId}
-              onPreparedByChange={setPreparedByUserId}
-              onCheckedByChange={setCheckedByUserId}
-              onConsultantApprovedByChange={setConsultantApprovedByUserId}
-            />
+            {!isFinalized && (
+              <>
+                <FinalizationCard
+                  preparedByUserId={preparedByUserId}
+                  checkedByUserId={checkedByUserId}
+                  consultantApprovedByUserId={consultantApprovedByUserId}
+                  onPreparedByChange={setPreparedByUserId}
+                  onCheckedByChange={setCheckedByUserId}
+                  onConsultantApprovedByChange={setConsultantApprovedByUserId}
+                />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="destructive" disabled={isFormUnsaved} onClick={() => setIsFinalizeDialogOpen(true)}>
-                Finalize
-              </Button>
-              {isFormUnsaved && <p className="text-sm text-muted-foreground">Save the {template} form first.</p>}
-            </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="button" variant="destructive" disabled={isFormUnsaved} onClick={() => setIsFinalizeDialogOpen(true)}>
+                    Finalize
+                  </Button>
+                  {isFormUnsaved && <p className="text-sm text-muted-foreground">Save the {template} form first.</p>}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

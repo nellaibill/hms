@@ -100,7 +100,7 @@ export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischarge
         </p>
       )}
 
-      {hasFeature('discharge-summary-ai-draft') && (
+      {summary.status === 'Draft' && hasFeature('discharge-summary-ai-draft') && (
         <AiDraftPanel summaryId={summary.id} getValues={getValues} setValue={setValue} toEntries={toObGynEntries} />
       )}
 

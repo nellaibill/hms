@@ -9,9 +9,10 @@ namespace HMS.Modules.DischargeSummary.Domain;
 /// interfaces — never a real cross-schema DB foreign key (docs/DatabaseArchitecture.md §7,
 /// mirrors HMS.Modules.Pharmacy.Domain.PharmacyStockTransaction's identical treatment of
 /// PatientId/AdmissionId). Draft → Finalized is the only state transition; once Finalized,
-/// the caller (DischargeSummaryService) is responsible for rejecting further updates — this
-/// entity itself does not re-check its own Status before applying a mutation, same
-/// convention as HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge.
+/// the caller (DischargeSummaryService) is responsible for rejecting updates that
+/// DischargeSummaryEditRule no longer allows — this entity itself does not re-check its own
+/// Status before applying a mutation, same convention as
+/// HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge.
 /// </summary>
 internal class DischargeSummary : Entity
 {
@@ -136,8 +137,8 @@ internal class DischargeSummary : Entity
     /// <summary>Replaces every clinical/examination/vitals/course/surgical/advice field in
     /// one call — the PUT endpoint is a full-record update, not per-field PATCH (matches the
     /// approved plan's MVP scope). Caller (DischargeSummaryService) is responsible for
-    /// rejecting this call while Status isn't Draft — this entity does not re-check its own
-    /// Status, same convention as <see cref="Finalize"/> and
+    /// rejecting this call when DischargeSummaryEditRule says so — this entity does not re-check
+    /// its own Status, same convention as <see cref="Finalize"/> and
     /// HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge. Free-text fields are trimmed
     /// and normalized to null when blank, so "cleared" and "never entered" read identically.
     /// </summary>
@@ -231,7 +232,7 @@ internal class DischargeSummary : Entity
 
     /// <summary>Replaces the fields only the Orthopaedic form shows (ADR-283), alongside
     /// <see cref="UpdateClinicalDetails"/> and under the same rules: a full replacement, with the
-    /// caller responsible for rejecting it while Status isn't Draft.</summary>
+    /// caller responsible for rejecting it.</summary>
     public void UpdateOrthopaedicDetails(
         string? reportHeaderJson,
         string? proceduresDone,
@@ -288,8 +289,8 @@ internal class DischargeSummary : Entity
     /// separate per-line CRUD endpoints (matches the approved plan's MVP scope). Caller
     /// (DischargeSummaryService) constructs each new DischargeMedication via
     /// DischargeMedication.Create beforehand, already carrying this aggregate's Id and the
-    /// intended SortOrder. Caller is responsible for rejecting this call while Status isn't
-    /// Draft, same convention as UpdateClinicalDetails.</summary>
+    /// intended SortOrder. Caller is responsible for rejecting this call, same convention as
+    /// UpdateClinicalDetails.</summary>
     public void ReplaceMedications(IEnumerable<DischargeMedication> medications, Guid? updatedBy)
     {
         _medications.Clear();
