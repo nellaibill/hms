@@ -267,8 +267,8 @@ export async function getInvoicesByPatientId(patientId: string): Promise<Billing
  * already applied elsewhere (masterStoreFactory.ts's getAll()). */
 /** Payments taken in [from, to) — ISO instants (ADR-125). Each keeps its bill line in the same
  * BillingItem shape every other report uses, so cost lookups work unchanged. */
-export async function getCollections(from: string, to: string, invoiceId?: string): Promise<CollectionPayment[]> {
-  const rows = await billingApi.getCollections(from, to, invoiceId);
+export async function getCollections(from: string, to: string): Promise<CollectionPayment[]> {
+  const rows = await billingApi.getCollections(from, to);
   return rows.map((row) => ({
     paymentId: row.paymentId,
     paidAt: row.paidAt,

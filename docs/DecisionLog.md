@@ -37,9 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-282: Every role sees any day in Accounts and Finance again
+**Date:** 2026-12-28
+**Status:** Accepted (reverts ADR-280 and ADR-281)
+
+**Context**
+ADR-280 and ADR-281 held every role except Admin and Super Admin to the latest days in Accounts and Finance. The user decided the limit isn't needed: these pages are only for viewing, so every role that can open them may see any date.
+
+**Decision**
+- **The date limit is gone, on the pages and in the API.** The code of both decisions was taken out, so these pages work as they did before 26 December: From and To can be any dates, the reports open on yesterday to today, and the Pharmacy Report opens on this month with all its quick periods.
+- **Nothing else changes.** Which pages a role can open, who sees profit, who may edit or cancel an older bill, and a consultant's own login seeing only their own patients' lines all stay as they were. So do the other changes of 26 December (ADR-274 to ADR-279).
+
+**Consequences**
+- API and web go together. No database change, no Migrate of its own, and nobody needs to sign in again.
+- The unit tests written for the limit went with it: 2,689 unit and 131 architecture tests pass. The pages were checked in a headless browser with made-up data as the same seven roles as ADR-281. `tsc --noEmit` is clean and eslint has no errors. Not checked against a live database.
+
 ### ADR-281: Other roles see yesterday and today in Accounts and Finance
 **Date:** 2026-12-26
-**Status:** Accepted (changes ADR-280's "today only")
+**Status:** Reverted by ADR-282 (changed ADR-280's "today only")
 
 **Context**
 ADR-280 held every role except Admin and Super Admin to today. Early in the morning the front desk, the lab and the scan room still need the previous day's figures, so the user asked for yesterday and today wherever ADR-280 set today alone.
@@ -59,7 +74,7 @@ ADR-280 held every role except Admin and Super Admin to today. Early in the morn
 
 ### ADR-280: Only an Admin or a Super Admin sees earlier days in Accounts and Finance
 **Date:** 2026-12-26
-**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles; ADR-281 gives those roles yesterday as well)
+**Status:** Reverted by ADR-282 (narrowed the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles; ADR-281 gave those roles yesterday as well)
 
 **Context**
 A Receptionist could open Collection Summary (`/finance/accounts/op/reports/collection/consultation`) for a whole month. The user asked that only the Admin and Super Admin roles see earlier days' data, and every other role the current day's alone.

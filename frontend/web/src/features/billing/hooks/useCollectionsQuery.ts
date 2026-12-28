@@ -11,15 +11,13 @@ export function localDateRangeToInstants(from: string, to: string): { from: stri
   return { from: start?.toISOString() ?? '', to: end?.toISOString() ?? '' };
 }
 
-/** Money received between two hospital (IST) dates, inclusive (ADR-125) — the Collection Summary.
- * With `invoiceId`, only that bill's payments: its printout, which a role held to today's data
- * also gets for an older bill (ADR-280). */
-export function useCollectionsQuery(range: { from: string; to: string }, invoiceId?: string) {
+/** Money received between two hospital (IST) dates, inclusive (ADR-125) — the Collection Summary. */
+export function useCollectionsQuery(range: { from: string; to: string }) {
   return useQuery({
-    queryKey: ['billings', 'collections', range.from, range.to, ...(invoiceId ? [invoiceId] : [])],
+    queryKey: ['billings', 'collections', range.from, range.to],
     queryFn: () => {
       const instants = localDateRangeToInstants(range.from, range.to);
-      return getCollections(instants.from, instants.to, invoiceId);
+      return getCollections(instants.from, instants.to);
     },
     enabled: Boolean(range.from && range.to && range.from <= range.to),
   });

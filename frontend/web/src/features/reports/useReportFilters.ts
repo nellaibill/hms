@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
-import { earliestReportDate, useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
-import { defaultReportDateRange, limitDateRange } from '@/lib/reportDateRange';
+import { defaultReportDateRange } from '@/lib/reportDateRange';
 import { onAccountsRefresh } from './accountsRefresh';
 import { normalizeBillingTypes, REPORT_BILLING_TYPES, type ProfitReportFilterState, type ReportBillingType } from './profitReport';
 import type { ReportDateRange } from './types';
@@ -27,16 +26,15 @@ function isSameRange(a: ReportDateRange, b: ReportDateRange): boolean {
   return a.from === b.from && a.to === b.to;
 }
 
-function readStoredFilters(storageKey: string, earliest: string | undefined): ReportFilterValues | null {
+function readStoredFilters(storageKey: string): ReportFilterValues | null {
   try {
     const raw = sessionStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { range?: Partial<ReportDateRange>; filters?: Record<string, unknown> };
-    const stored =
+    const range =
       typeof parsed.range?.from === 'string' && typeof parsed.range.to === 'string'
         ? { from: parsed.range.from, to: parsed.range.to }
         : defaultReportDateRange();
-    const range = isSameRange(stored, limitDateRange(stored, earliest)) ? stored : defaultReportDateRange();
     const text = (key: keyof ProfitReportFilterState) => {
       const value = parsed.filters?.[key];
       return typeof value === 'string' && value ? value : undefined;
@@ -100,16 +98,12 @@ function clearStoredFilters(storageKey: string) {
  * Refresh in the Accounts tab bar (ADR-267) brings dates still at the default From/To up to
  * today's, so a report left open overnight doesn't keep showing yesterday's. Dates picked by hand
  * stay as they are.
- *
- * Only an Admin or a Super Admin sees days before yesterday (ADR-281). For every other role a picked
- * date is kept to yesterday or today, and a stored range outside them gives way to the default.
  */
 export function useReportFilters(reportKey: string, onApply?: () => void) {
   const { user } = useAuth();
-  const canViewPastDays = useCanViewPastDays();
   const storageKey = `${STORAGE_PREFIX}:${user?.id ?? 'anonymous'}:${reportKey}`;
 
-  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey, earliestReportDate(canViewPastDays)) ?? defaultReportFilterValues());
+  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey) ?? defaultReportFilterValues());
   const [applied, setApplied] = useState(values);
   const pendingApply = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Same test writeStoredFilters uses: a range equal to the default when it was set is the default.
@@ -131,9 +125,7 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
 
   moveDefaultDatesToToday.current = () => {
     const today = defaultReportDateRange();
-    // Worked out now, not at the last render, which on a page left open can be days ago.
-    const outOfReach = !isSameRange(values.range, limitDateRange(values.range, earliestReportDate(canViewPastDays)));
-    if ((!datesAreDefault.current && !outOfReach) || isSameRange(values.range, today)) return;
+    if (!datesAreDefault.current || isSameRange(values.range, today)) return;
     const next = { ...values, range: today };
     writeStoredFilters(storageKey, next);
     commit(next, 0);
@@ -141,8 +133,7 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
 
   useEffect(() => onAccountsRefresh(() => moveDefaultDatesToToday.current()), []);
 
-  function setRange(picked: ReportDateRange) {
-    const range = limitDateRange(picked, earliestReportDate(canViewPastDays));
+  function setRange(range: ReportDateRange) {
     datesAreDefault.current = isSameRange(range, defaultReportDateRange());
     const next = { ...values, range };
     writeStoredFilters(storageKey, next);

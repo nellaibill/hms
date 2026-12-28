@@ -14,7 +14,6 @@ import { PageBanner } from '@/components/PageBanner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast-context';
 import { branding } from '@/config/branding';
-import { useEarliestReportDate } from '@/features/auth/useCanViewPastDays';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
@@ -25,7 +24,7 @@ import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { patientsApi } from '@/services/apiClient';
 import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { PatientNameLink } from '@/components/PatientNameLink';
-import { defaultReportDateRange, limitDateRange, todayDateInputValue, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
+import { defaultReportDateRange, toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 import { serverNow } from '@/lib/hospitalTime';
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -68,8 +67,6 @@ function toQuery(filters: Filters, page: number, pageSize: number, sort: string)
  * PatientRepository.BuildFilteredQuery). */
 export default function PatientReportsPage() {
   const { toast } = useToast();
-  // A role that may not see earlier days picks between yesterday and today (ADR-281).
-  const earliest = useEarliestReportDate();
   const queryClient = useQueryClient();
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
@@ -202,9 +199,8 @@ export default function PatientReportsPage() {
                 <DateInput
                   id="report-from"
                   value={filters.from}
-                  min={earliest}
                   max={filters.to}
-                  onChange={(e) => setFilters({ ...filters, ...limitDateRange({ from: e.target.value, to: filters.to }, earliest) })}
+                  onChange={(e) => setFilters({ ...filters, from: e.target.value })}
                   className="w-44"
                 />
               </div>
@@ -214,8 +210,7 @@ export default function PatientReportsPage() {
                   id="report-to"
                   value={filters.to}
                   min={filters.from}
-                  max={earliest && todayDateInputValue()}
-                  onChange={(e) => setFilters({ ...filters, ...limitDateRange({ from: filters.from, to: e.target.value }, earliest) })}
+                  onChange={(e) => setFilters({ ...filters, to: e.target.value })}
                   className="w-44"
                 />
               </div>

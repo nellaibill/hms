@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageBanner } from '@/components/PageBanner';
 import { useAuth } from '@/features/auth/AuthContext';
-import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
 import { ACCOUNTS_HUB_PATH, AccountsNavTabs, useAccountsCategory } from '@/features/reports';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { InvoiceListToolbar, InvoiceLedgerTable, Pagination, useBillingsQuery } from '../../features/billing';
@@ -18,7 +17,6 @@ const RESULTS_PAGE_SIZE = 20;
 export default function AllInvoicesPage() {
   const { hasPermission } = useAuth();
   const category = useAccountsCategory();
-  const canViewPastDays = useCanViewPastDays();
   const [search, setSearch] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | undefined>(undefined);
   const [page, setPage] = useState(1);
@@ -98,7 +96,6 @@ export default function AllInvoicesPage() {
             <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
               <p className="text-sm font-medium text-foreground">No {category.shortLabel} invoices found</p>
               <p className="text-sm text-muted-foreground">
-                {!canViewPastDays && "Your role shows yesterday's and today's bills only. "}
                 {debouncedSearch || paymentStatus ? 'Try a different search or filter.' : `${category.shortLabel} bills will appear here once they're raised.`}
               </p>
             </CardContent>

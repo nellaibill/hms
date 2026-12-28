@@ -123,10 +123,9 @@ export class BillingApi {
   }
 
   /** Payments taken in [from, to) — ISO instants, so the caller's own local midnight decides
-   * where a day starts (ADR-125). Payments on voided bills are left out. With `invoiceId`, only
-   * that bill's payments (ADR-280). */
-  async getCollections(from: string, to: string, invoiceId?: string): Promise<CollectionPaymentResponse[]> {
-    const response = await this.client.get<CollectionPaymentResponse[]>(API_ROUTES.billing.invoices.collections, { query: { from, to, invoiceId } });
+   * where a day starts (ADR-125). Payments on voided bills are left out. */
+  async getCollections(from: string, to: string): Promise<CollectionPaymentResponse[]> {
+    const response = await this.client.get<CollectionPaymentResponse[]>(API_ROUTES.billing.invoices.collections, { query: { from, to } });
     return response.data;
   }
 
