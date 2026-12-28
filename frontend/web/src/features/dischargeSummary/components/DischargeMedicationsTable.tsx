@@ -4,6 +4,7 @@ import { Controller, useFieldArray, type Control, type FieldErrors, type UseForm
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 const foodInstructionLabels: Record<(typeof FOOD_INSTRUCTIONS)[number], string> = {
   BeforeFood: 'Before food',
@@ -14,7 +15,23 @@ interface DischargeMedicationsTableProps {
   control: Control<DischargeSummaryFormValues>;
   register: UseFormRegister<DischargeSummaryFormValues>;
   errors: FieldErrors<DischargeSummaryFormValues>;
+  /** 'orthopaedic' adds the Frequency column and uses that form's own headings (ADR-283). */
+  layout?: 'standard' | 'orthopaedic';
 }
+
+const COLUMN_LABELS = {
+  standard: { drug: 'Drug', dose: 'Dose', morning: 'M', noon: 'N', evening: 'E', night: 'N', days: 'Days', food: 'Food' },
+  orthopaedic: {
+    drug: 'Name of the Drug',
+    dose: 'Dosage',
+    morning: 'Mor',
+    noon: 'Noon',
+    evening: 'Eve',
+    night: 'Ngt',
+    days: 'No. of Days',
+    food: 'BF/AF (Food)',
+  },
+};
 
 /**
  * Dynamic add/remove row table for the Discharge Medications section — columns match the
@@ -23,7 +40,11 @@ interface DischargeMedicationsTableProps {
  * frequency), so this is direct entry, replaced wholesale on every save (list-sync, no
  * per-line CRUD — mirrors the backend's UpdateDischargeSummaryRequest.Medications).
  */
-export function DischargeMedicationsTable({ control, register, errors }: DischargeMedicationsTableProps) {
+export function DischargeMedicationsTable({ control, register, errors, layout = 'standard' }: DischargeMedicationsTableProps) {
+  const labels = COLUMN_LABELS[layout];
+  const showFrequency = layout === 'orthopaedic';
+  // Wide enough to read a "0.5" beside the number box's own arrows.
+  const quantityWidth = layout === 'orthopaedic' ? 'w-[4.5rem]' : 'w-14';
   const { fields, append, remove } = useFieldArray({ control, name: 'medications' });
 
   function addRow() {
@@ -38,31 +59,33 @@ export function DischargeMedicationsTable({ control, register, errors }: Dischar
       nightQty: 0,
       durationDays: 0,
       foodInstruction: 'AfterFood',
+      frequency: '',
     });
   }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-[880px] text-sm">
+        <table className={cn('w-full text-sm', showFrequency ? 'min-w-[1080px]' : 'min-w-[880px]')}>
           <thead className="bg-sidebar-active text-xs uppercase text-sidebar-active-foreground">
             <tr>
-              <th className="px-2 py-2 text-left">Drug</th>
-              <th className="px-2 py-2 text-left">Dose</th>
-              <th className="px-2 py-2 text-left">Route</th>
-              <th className="w-14 px-2 py-2 text-left">M</th>
-              <th className="w-14 px-2 py-2 text-left">N</th>
-              <th className="w-14 px-2 py-2 text-left">E</th>
-              <th className="w-14 px-2 py-2 text-left">N</th>
-              <th className="w-16 px-2 py-2 text-left">Days</th>
-              <th className="px-2 py-2 text-left">Food</th>
+              <th className={cn(showFrequency && 'w-56', 'px-2 py-2 text-left')}>{labels.drug}</th>
+              <th className={cn(showFrequency && 'w-28', 'px-2 py-2 text-left')}>{labels.dose}</th>
+              <th className={cn(showFrequency && 'w-24', 'px-2 py-2 text-left')}>Route</th>
+              {showFrequency && <th className="w-28 px-2 py-2 text-left">Frequency</th>}
+              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.morning}</th>
+              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.noon}</th>
+              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.evening}</th>
+              <th className={cn(quantityWidth, 'px-2 py-2 text-left')}>{labels.night}</th>
+              <th className={cn(showFrequency ? 'w-[4.5rem]' : 'w-16', 'px-2 py-2 text-left')}>{labels.days}</th>
+              <th className={cn(showFrequency && 'w-32', 'px-2 py-2 text-left')}>{labels.food}</th>
               <th className="w-10 px-2 py-2" />
             </tr>
           </thead>
           <tbody>
             {fields.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-2 py-4 text-center text-muted-foreground">
+                <td colSpan={showFrequency ? 11 : 10} className="px-2 py-4 text-center text-muted-foreground">
                   No medications added yet.
                 </td>
               </tr>
@@ -87,6 +110,14 @@ export function DischargeMedicationsTable({ control, register, errors }: Dischar
                     <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.route?.message}</p>
                   )}
                 </td>
+                {showFrequency && (
+                  <td className="px-2 py-1.5">
+                    <Input aria-label="Frequency" {...register(`medications.${index}.frequency`)} />
+                    {errors.medications?.[index]?.frequency && (
+                      <p className="mt-1 text-xs text-destructive">{errors.medications[index]?.frequency?.message}</p>
+                    )}
+                  </td>
+                )}
                 <td className="px-2 py-1.5">
                   <Input aria-label="Morning quantity" type="number" step="0.5" min={0} {...register(`medications.${index}.morningQty`)} />
                 </td>

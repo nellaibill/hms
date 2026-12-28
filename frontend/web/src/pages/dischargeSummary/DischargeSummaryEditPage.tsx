@@ -12,9 +12,11 @@ import {
   DischargeSummaryForm,
   FinalizationCard,
   FinalizeConfirmDialog,
+  OrthoDischargeSummaryForm,
   toUpdateRequest,
   useDischargeSummaryByAdmissionQuery,
   useFinalizeDischargeSummaryMutation,
+  useRecordsReportHeader,
   useUpdateDischargeSummaryMutation,
 } from '@/features/dischargeSummary';
 
@@ -26,6 +28,9 @@ export default function DischargeSummaryEditPage() {
   const { data: admission, isPending: isAdmissionPending } = useAdmissionQuery(admissionId);
   const { data: patient, isPending: isPatientPending } = usePatientQuery(admission?.patientId);
   const summaryQuery = useDischargeSummaryByAdmissionQuery(admissionId);
+  // The Orthopaedic department fills in its own form (ADR-283), patient details included.
+  const isOrthopaedic = summaryQuery.data?.template === 'Orthopaedic';
+  const recordsHeader = useRecordsReportHeader(patient, admission, isOrthopaedic);
 
   const updateMutation = useUpdateDischargeSummaryMutation();
   const finalizeMutation = useFinalizeDischargeSummaryMutation();
@@ -35,7 +40,7 @@ export default function DischargeSummaryEditPage() {
   const [consultantApprovedByUserId, setConsultantApprovedByUserId] = useState('');
   const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
 
-  if (isAdmissionPending || isPatientPending || summaryQuery.isPending) {
+  if (isAdmissionPending || isPatientPending || summaryQuery.isPending || (isOrthopaedic && admission && patient && !recordsHeader)) {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -136,14 +141,26 @@ export default function DischargeSummaryEditPage() {
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
-        <AdmissionHeaderCard patient={patient} admission={admission} />
+        {recordsHeader ? (
+          <OrthoDischargeSummaryForm
+            summary={summary}
+            recordsHeader={recordsHeader}
+            isSubmitting={updateMutation.isPending}
+            apiError={updateMutation.error instanceof ApiError ? updateMutation.error : null}
+            onSave={handleSave}
+          />
+        ) : (
+          <>
+            <AdmissionHeaderCard patient={patient} admission={admission} />
 
-        <DischargeSummaryForm
-          summary={summary}
-          isSubmitting={updateMutation.isPending}
-          apiError={updateMutation.error instanceof ApiError ? updateMutation.error : null}
-          onSave={handleSave}
-        />
+            <DischargeSummaryForm
+              summary={summary}
+              isSubmitting={updateMutation.isPending}
+              apiError={updateMutation.error instanceof ApiError ? updateMutation.error : null}
+              onSave={handleSave}
+            />
+          </>
+        )}
 
         <FinalizationCard
           preparedByUserId={preparedByUserId}

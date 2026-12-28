@@ -18,7 +18,7 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("discharge_summary")
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -74,6 +74,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("food_instruction");
+
+                    b.Property<string>("Frequency")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("frequency");
 
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -210,6 +215,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("DevelopmentalHistory")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("developmental_history");
+
                     b.Property<string>("Diet")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -248,6 +258,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("general_examination");
 
+                    b.Property<string>("HeadToFootExamination")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("head_to_foot_examination");
+
                     b.Property<decimal?>("HeightCm")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("height_cm");
@@ -256,6 +271,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)")
                         .HasColumnName("history_of_presenting_illness");
+
+                    b.Property<string>("ImmunizationHistory")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("immunization_history");
 
                     b.Property<string>("IntraOperativeFindings")
                         .HasMaxLength(8000)
@@ -325,9 +345,18 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("procedure_name");
 
+                    b.Property<string>("ProceduresDone")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("procedures_done");
+
                     b.Property<int?>("PulseRate")
                         .HasColumnType("integer")
                         .HasColumnName("pulse_rate");
+
+                    b.Property<string>("ReportHeaderJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("report_header");
 
                     b.Property<int?>("RespiratoryRate")
                         .HasColumnType("integer")
@@ -342,6 +371,11 @@ namespace HMS.Database.Migrations.DischargeSummary.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("rs_findings");
+
+                    b.Property<string>("ScrubNurse")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("scrub_nurse");
 
                     b.Property<int?>("SpO2Percent")
                         .HasColumnType("integer")

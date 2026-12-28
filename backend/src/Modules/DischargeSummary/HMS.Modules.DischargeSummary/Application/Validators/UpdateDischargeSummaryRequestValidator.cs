@@ -15,6 +15,8 @@ internal class UpdateDischargeSummaryRequestValidator : AbstractValidator<Update
     public UpdateDischargeSummaryRequestValidator()
     {
         RuleFor(x => x.FinalDiagnosis).MaximumLength(2000);
+        RuleFor(x => x.ProceduresDone).MaximumLength(2000);
+        RuleFor(x => x.ReportHeader!).SetValidator(new DischargeSummaryReportHeaderValidator()).When(x => x.ReportHeader is not null);
 
         RuleFor(x => x.ChiefComplaints).MaximumLength(2000);
         RuleFor(x => x.HistoryOfPresentingIllness).MaximumLength(8000);
@@ -22,8 +24,11 @@ internal class UpdateDischargeSummaryRequestValidator : AbstractValidator<Update
         RuleFor(x => x.PastSurgicalHistory).MaximumLength(2000);
         RuleFor(x => x.FamilyHistory).MaximumLength(2000);
         RuleFor(x => x.PersonalHistory).MaximumLength(2000);
+        RuleFor(x => x.DevelopmentalHistory).MaximumLength(2000);
+        RuleFor(x => x.ImmunizationHistory).MaximumLength(2000);
 
         RuleFor(x => x.GeneralExamination).MaximumLength(2000);
+        RuleFor(x => x.HeadToFootExamination).MaximumLength(2000);
         RuleFor(x => x.CvsFindings).MaximumLength(1000);
         RuleFor(x => x.RsFindings).MaximumLength(1000);
         RuleFor(x => x.PaFindings).MaximumLength(1000);
@@ -47,6 +52,7 @@ internal class UpdateDischargeSummaryRequestValidator : AbstractValidator<Update
         RuleFor(x => x.AssistantSurgeons).MaximumLength(1000);
         RuleFor(x => x.Anaesthetist).MaximumLength(500);
         RuleFor(x => x.Anaesthesia).MaximumLength(500);
+        RuleFor(x => x.ScrubNurse).MaximumLength(500);
         RuleFor(x => x.SurgicalPosition).MaximumLength(500);
         RuleFor(x => x.IntraOperativeFindings).MaximumLength(8000);
         RuleFor(x => x.OperativeNotes).MaximumLength(8000);
@@ -60,6 +66,25 @@ internal class UpdateDischargeSummaryRequestValidator : AbstractValidator<Update
         RuleFor(x => x.ConditionAtDischarge).MaximumLength(2000);
 
         RuleForEach(x => x.Medications).SetValidator(new DischargeMedicationRequestValidator());
+    }
+}
+
+/// <summary>The header is stored as one jsonb value, so these are the only length limits it has.</summary>
+internal class DischargeSummaryReportHeaderValidator : AbstractValidator<DischargeSummaryReportHeader>
+{
+    public DischargeSummaryReportHeaderValidator()
+    {
+        RuleFor(x => x.PatientName).MaximumLength(200);
+        RuleFor(x => x.Uhid).MaximumLength(50);
+        RuleFor(x => x.Address).MaximumLength(1000);
+        RuleFor(x => x.AgeGender).MaximumLength(100);
+        RuleFor(x => x.DateOfAdmission).MaximumLength(100);
+        RuleFor(x => x.WardBed).MaximumLength(200);
+        RuleFor(x => x.Consultant).MaximumLength(200);
+        RuleFor(x => x.DateOfDischarge).MaximumLength(100);
+        RuleFor(x => x.ReferralDoctor).MaximumLength(200);
+        RuleFor(x => x.DischargeStatus).MaximumLength(200);
+        RuleFor(x => x.DrugAllergy).MaximumLength(1000);
     }
 }
 
@@ -81,5 +106,6 @@ internal class DischargeMedicationRequestValidator : AbstractValidator<HMS.Modul
         RuleFor(x => x.EveningQty).GreaterThanOrEqualTo(0);
         RuleFor(x => x.NightQty).GreaterThanOrEqualTo(0);
         RuleFor(x => x.DurationDays).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Frequency).MaximumLength(100);
     }
 }

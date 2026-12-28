@@ -11,6 +11,24 @@ import { optionalBloodPressureSchema } from '../bloodPressure';
  */
 const optionalTrimmedString = (max: number) => z.string().trim().max(max).optional().or(z.literal(''));
 
+/** Mirrors DischargeSummaryReportHeaderValidator. Null means "print what the records say", so it
+ * has to survive parsing; '' is a detail the doctor cleared. */
+const headerText = (max: number) => z.string().trim().max(max).nullable().optional();
+
+const reportHeaderSchema = z.object({
+  patientName: headerText(200),
+  uhid: headerText(50),
+  address: headerText(1000),
+  ageGender: headerText(100),
+  dateOfAdmission: headerText(100),
+  wardBed: headerText(200),
+  consultant: headerText(200),
+  dateOfDischarge: headerText(100),
+  referralDoctor: headerText(200),
+  dischargeStatus: headerText(200),
+  drugAllergy: headerText(1000),
+});
+
 /** Empty-string, undefined, or NaN (from a number input's raw text value on a blank field)
  * all mean "not entered" for an optional numeric vitals field — mirrors the pattern used by
  * frontend/shared/validation/products/productValidation.ts's optionalNonNegativeDecimal. */
@@ -39,12 +57,16 @@ export const dischargeMedicationSchema = z.object({
   nightQty: z.coerce.number().min(0, 'Must be zero or greater'),
   durationDays: z.coerce.number().int().min(0, 'Must be zero or greater'),
   foodInstruction: z.enum(FOOD_INSTRUCTIONS, { message: 'Food instruction is required' }),
+  frequency: optionalTrimmedString(100),
 });
 
 export type DischargeMedicationFormValues = z.infer<typeof dischargeMedicationSchema>;
 
 export const updateDischargeSummarySchema = z.object({
+  reportHeader: reportHeaderSchema.optional(),
+
   finalDiagnosis: optionalTrimmedString(2000),
+  proceduresDone: optionalTrimmedString(2000),
 
   chiefComplaints: optionalTrimmedString(2000),
   historyOfPresentingIllness: optionalTrimmedString(8000),
@@ -52,8 +74,11 @@ export const updateDischargeSummarySchema = z.object({
   pastSurgicalHistory: optionalTrimmedString(2000),
   familyHistory: optionalTrimmedString(2000),
   personalHistory: optionalTrimmedString(2000),
+  developmentalHistory: optionalTrimmedString(2000),
+  immunizationHistory: optionalTrimmedString(2000),
 
   generalExamination: optionalTrimmedString(2000),
+  headToFootExamination: optionalTrimmedString(2000),
   cvsFindings: optionalTrimmedString(1000),
   rsFindings: optionalTrimmedString(1000),
   paFindings: optionalTrimmedString(1000),
@@ -77,6 +102,7 @@ export const updateDischargeSummarySchema = z.object({
   assistantSurgeons: optionalTrimmedString(1000),
   anaesthetist: optionalTrimmedString(500),
   anaesthesia: optionalTrimmedString(500),
+  scrubNurse: optionalTrimmedString(500),
   surgicalPosition: optionalTrimmedString(500),
   intraOperativeFindings: optionalTrimmedString(8000),
   operativeNotes: optionalTrimmedString(8000),

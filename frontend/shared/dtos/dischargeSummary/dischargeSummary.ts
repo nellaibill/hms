@@ -1,4 +1,4 @@
-import type { DischargeSummaryStatus, FoodInstruction } from '../../enums';
+import type { DischargeSummaryStatus, DischargeSummaryTemplate, FoodInstruction } from '../../enums';
 
 /**
  * Mirrors HMS.Modules.DischargeSummary.Contracts.DischargeMedicationRequest — one discharge
@@ -16,6 +16,8 @@ export interface DischargeMedicationRequest {
   nightQty: number;
   durationDays: number;
   foodInstruction: FoodInstruction;
+  /** "TDS", "SOS"… — only the Orthopaedic form has this column (ADR-283). */
+  frequency?: string | null;
 }
 
 /** Mirrors HMS.Modules.DischargeSummary.Contracts.DischargeMedicationResponse (Id added, same other fields). */
@@ -24,13 +26,39 @@ export interface DischargeMedicationResponse extends DischargeMedicationRequest 
 }
 
 /**
+ * Mirrors HMS.Modules.DischargeSummary.Contracts.DischargeSummaryReportHeader — the patient and
+ * admission details printed at the top of the Orthopaedic form (ADR-283). Null or undefined means
+ * "print what the records say"; a value, even '', is what the doctor typed over it on this
+ * summary. The records themselves are never changed.
+ */
+export interface DischargeSummaryReportHeader {
+  patientName?: string | null;
+  uhid?: string | null;
+  address?: string | null;
+  ageGender?: string | null;
+  dateOfAdmission?: string | null;
+  wardBed?: string | null;
+  consultant?: string | null;
+  dateOfDischarge?: string | null;
+  /** Filled at Create time from the admission's visit when a doctor referred the patient. */
+  referralDoctor?: string | null;
+  dischargeStatus?: string | null;
+  drugAllergy?: string | null;
+}
+
+/**
  * Mirrors HMS.Modules.DischargeSummary.Contracts.UpdateDischargeSummaryRequest — every
  * clinical/examination/vitals/course/surgical/advice field, submitted together on every PUT
  * (no per-field PATCH). Only allowed while Status is Draft; rejected once Finalized.
  */
 export interface UpdateDischargeSummaryRequest {
+  /** What was typed over the printed patient/admission details; null for none. */
+  reportHeader?: DischargeSummaryReportHeader | null;
+
   /** Independently editable from its Create-time prefill (Admission.FinalDiagnosis). */
   finalDiagnosis?: string | null;
+  /** The Orthopaedic form's "Procedure(s) Done" line — separate from procedureName. */
+  proceduresDone?: string | null;
 
   // Clinical.
   chiefComplaints?: string | null;
@@ -39,9 +67,12 @@ export interface UpdateDischargeSummaryRequest {
   pastSurgicalHistory?: string | null;
   familyHistory?: string | null;
   personalHistory?: string | null;
+  developmentalHistory?: string | null;
+  immunizationHistory?: string | null;
 
   // Examination.
   generalExamination?: string | null;
+  headToFootExamination?: string | null;
   cvsFindings?: string | null;
   rsFindings?: string | null;
   paFindings?: string | null;
@@ -68,6 +99,7 @@ export interface UpdateDischargeSummaryRequest {
   assistantSurgeons?: string | null;
   anaesthetist?: string | null;
   anaesthesia?: string | null;
+  scrubNurse?: string | null;
   surgicalPosition?: string | null;
   intraOperativeFindings?: string | null;
   operativeNotes?: string | null;
@@ -110,9 +142,14 @@ export interface DischargeSummary {
   admissionId: string;
   patientId: string;
   status: DischargeSummaryStatus;
+  /** The form this summary is filled in and printed on. */
+  template: DischargeSummaryTemplate;
+  reportHeader: DischargeSummaryReportHeader;
 
   /** Pre-filled from Admission.FinalDiagnosis at Create time, independently editable from that point. */
   finalDiagnosis?: string | null;
+  /** The Orthopaedic form's "Procedure(s) Done" line — separate from procedureName. */
+  proceduresDone?: string | null;
 
   // Clinical.
   chiefComplaints?: string | null;
@@ -121,9 +158,12 @@ export interface DischargeSummary {
   pastSurgicalHistory?: string | null;
   familyHistory?: string | null;
   personalHistory?: string | null;
+  developmentalHistory?: string | null;
+  immunizationHistory?: string | null;
 
   // Examination.
   generalExamination?: string | null;
+  headToFootExamination?: string | null;
   cvsFindings?: string | null;
   rsFindings?: string | null;
   paFindings?: string | null;
@@ -149,6 +189,7 @@ export interface DischargeSummary {
   assistantSurgeons?: string | null;
   anaesthetist?: string | null;
   anaesthesia?: string | null;
+  scrubNurse?: string | null;
   surgicalPosition?: string | null;
   intraOperativeFindings?: string | null;
   operativeNotes?: string | null;

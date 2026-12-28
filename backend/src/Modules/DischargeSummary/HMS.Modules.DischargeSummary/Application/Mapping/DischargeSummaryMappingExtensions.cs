@@ -8,20 +8,26 @@ namespace HMS.Modules.DischargeSummary.Application.Mapping;
 /// </summary>
 internal static class DischargeSummaryMappingExtensions
 {
-    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary) => new()
+    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary, DischargeSummaryTemplate template) => new()
     {
         Id = summary.Id,
         AdmissionId = summary.AdmissionId,
         PatientId = summary.PatientId,
         Status = summary.Status,
+        Template = template,
+        ReportHeader = ReportHeaderSerializer.Deserialize(summary.ReportHeaderJson),
         FinalDiagnosis = summary.FinalDiagnosis,
+        ProceduresDone = summary.ProceduresDone,
         ChiefComplaints = summary.ChiefComplaints,
         HistoryOfPresentingIllness = summary.HistoryOfPresentingIllness,
         PastMedicalHistory = summary.PastMedicalHistory,
         PastSurgicalHistory = summary.PastSurgicalHistory,
         FamilyHistory = summary.FamilyHistory,
         PersonalHistory = summary.PersonalHistory,
+        DevelopmentalHistory = summary.DevelopmentalHistory,
+        ImmunizationHistory = summary.ImmunizationHistory,
         GeneralExamination = summary.GeneralExamination,
+        HeadToFootExamination = summary.HeadToFootExamination,
         CvsFindings = summary.CvsFindings,
         RsFindings = summary.RsFindings,
         PaFindings = summary.PaFindings,
@@ -42,6 +48,7 @@ internal static class DischargeSummaryMappingExtensions
         AssistantSurgeons = summary.AssistantSurgeons,
         Anaesthetist = summary.Anaesthetist,
         Anaesthesia = summary.Anaesthesia,
+        ScrubNurse = summary.ScrubNurse,
         SurgicalPosition = summary.SurgicalPosition,
         IntraOperativeFindings = summary.IntraOperativeFindings,
         OperativeNotes = summary.OperativeNotes,
@@ -67,6 +74,7 @@ internal static class DischargeSummaryMappingExtensions
                 NightQty = m.NightQty,
                 DurationDays = m.DurationDays,
                 FoodInstruction = m.FoodInstruction,
+                Frequency = m.Frequency,
             })
             .ToList(),
         PreparedByUserId = summary.PreparedByUserId,

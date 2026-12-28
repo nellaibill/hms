@@ -17,6 +17,10 @@ public record DischargeMedicationRequest
     public decimal NightQty { get; init; }
     public int DurationDays { get; init; }
     public FoodInstruction FoodInstruction { get; init; }
+
+    /// <summary>"TDS", "SOS"… as written on the Orthopaedic form's Frequency column (ADR-283).
+    /// Null on a line entered through the standard form.</summary>
+    public string? Frequency { get; init; }
 }
 
 /// <summary>One discharge medication line, as returned on Get/Update/Finalize.</summary>
@@ -33,6 +37,33 @@ public record DischargeMedicationResponse
     public decimal NightQty { get; init; }
     public int DurationDays { get; init; }
     public FoodInstruction FoodInstruction { get; init; }
+
+    /// <summary>"TDS", "SOS"… as written on the Orthopaedic form's Frequency column (ADR-283).
+    /// Null on a line entered through the standard form.</summary>
+    public string? Frequency { get; init; }
+}
+
+/// <summary>
+/// The patient and admission details printed at the top of the Orthopaedic form (ADR-283), as
+/// text. Null means "print what the patient's and admission's own records say"; a value, even an
+/// empty one, is what the doctor typed over it on this summary. The records are never changed.
+/// </summary>
+public record DischargeSummaryReportHeader
+{
+    public string? PatientName { get; init; }
+    public string? Uhid { get; init; }
+    public string? Address { get; init; }
+    public string? AgeGender { get; init; }
+    public string? DateOfAdmission { get; init; }
+    public string? WardBed { get; init; }
+    public string? Consultant { get; init; }
+    public string? DateOfDischarge { get; init; }
+
+    /// <summary>Filled at Create time from the admission's visit when a doctor referred the
+    /// patient.</summary>
+    public string? ReferralDoctor { get; init; }
+    public string? DischargeStatus { get; init; }
+    public string? DrugAllergy { get; init; }
 }
 
 /// <summary>
@@ -43,9 +74,16 @@ public record DischargeMedicationResponse
 /// </summary>
 public record UpdateDischargeSummaryRequest
 {
+    /// <summary>What was typed over the printed patient/admission details; null for none.</summary>
+    public DischargeSummaryReportHeader? ReportHeader { get; init; }
+
     /// <summary>Independently editable from its Create-time prefill (Admission.
     /// FinalDiagnosis) — see docs/DecisionLog.md.</summary>
     public string? FinalDiagnosis { get; init; }
+
+    /// <summary>The "Procedure(s) Done" line under the diagnosis on the Orthopaedic form —
+    /// separate from ProcedureName, which heads the surgical details.</summary>
+    public string? ProceduresDone { get; init; }
 
     // Clinical.
     public string? ChiefComplaints { get; init; }
@@ -54,9 +92,12 @@ public record UpdateDischargeSummaryRequest
     public string? PastSurgicalHistory { get; init; }
     public string? FamilyHistory { get; init; }
     public string? PersonalHistory { get; init; }
+    public string? DevelopmentalHistory { get; init; }
+    public string? ImmunizationHistory { get; init; }
 
     // Examination.
     public string? GeneralExamination { get; init; }
+    public string? HeadToFootExamination { get; init; }
     public string? CvsFindings { get; init; }
     public string? RsFindings { get; init; }
     public string? PaFindings { get; init; }
@@ -84,6 +125,7 @@ public record UpdateDischargeSummaryRequest
     public string? AssistantSurgeons { get; init; }
     public string? Anaesthetist { get; init; }
     public string? Anaesthesia { get; init; }
+    public string? ScrubNurse { get; init; }
     public string? SurgicalPosition { get; init; }
     public string? IntraOperativeFindings { get; init; }
     public string? OperativeNotes { get; init; }
@@ -129,9 +171,19 @@ public record DischargeSummaryResponse
     public Guid PatientId { get; init; }
     public DischargeSummaryStatus Status { get; init; }
 
+    /// <summary>The form this summary is filled in and printed on, from the admission's
+    /// department.</summary>
+    public DischargeSummaryTemplate Template { get; init; }
+
+    public DischargeSummaryReportHeader ReportHeader { get; init; } = new();
+
     /// <summary>Pre-filled from Admission.FinalDiagnosis at Create time, independently
     /// editable from that point — see docs/DecisionLog.md.</summary>
     public string? FinalDiagnosis { get; init; }
+
+    /// <summary>The "Procedure(s) Done" line under the diagnosis on the Orthopaedic form —
+    /// separate from ProcedureName, which heads the surgical details.</summary>
+    public string? ProceduresDone { get; init; }
 
     // Clinical.
     public string? ChiefComplaints { get; init; }
@@ -140,9 +192,12 @@ public record DischargeSummaryResponse
     public string? PastSurgicalHistory { get; init; }
     public string? FamilyHistory { get; init; }
     public string? PersonalHistory { get; init; }
+    public string? DevelopmentalHistory { get; init; }
+    public string? ImmunizationHistory { get; init; }
 
     // Examination.
     public string? GeneralExamination { get; init; }
+    public string? HeadToFootExamination { get; init; }
     public string? CvsFindings { get; init; }
     public string? RsFindings { get; init; }
     public string? PaFindings { get; init; }
@@ -168,6 +223,7 @@ public record DischargeSummaryResponse
     public string? AssistantSurgeons { get; init; }
     public string? Anaesthetist { get; init; }
     public string? Anaesthesia { get; init; }
+    public string? ScrubNurse { get; init; }
     public string? SurgicalPosition { get; init; }
     public string? IntraOperativeFindings { get; init; }
     public string? OperativeNotes { get; init; }

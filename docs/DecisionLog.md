@@ -37,6 +37,28 @@ _To be documented._
 
 ## Decisions
 
+### ADR-283: Orthopaedics has its own discharge summary form and printout
+**Date:** 2026-12-28
+**Status:** Accepted
+
+**Context**
+Every department used one discharge summary form and one PDF. The hospital's Orthopaedic department has its own four-page "Orthopaedic Discharge Summary" Word form, with details the standard one doesn't ask for. The user asked for the report in that format, with what HMS already knows filled in, the rest left blank, and every field editable in a text box.
+
+**Decision**
+- **The admission's department picks the form.** A department whose name or code contains "Ortho" (Orthopaedics, Orthopedics, ORTHO) gets the Orthopaedic form. The API works it out each time and returns it as `template`, so nothing is set up per hospital. Every other department keeps the form and PDF it had.
+- **New fields:** Procedure(s) Done, Developmental History (Paed), Immunization History (Paed), Head to Foot Examination (Paed), Scrub Nurse, and a Frequency for each discharge drug.
+- **Patient and admission details are text boxes too.** They show what the records say. What is typed over one is kept in `report_header` for that summary alone; the patient and the admission are never changed. A detail nobody touched is stored as null and keeps following the records, so a discharge date entered later still prints.
+- **Filled in when the draft is created:** Procedure(s) Done from completed procedure orders; complaints, history and examination from the latest OPD note in the same department within 90 days before admission; the latest IPD vitals; course and review from the discharge details; and the referral doctor from the admission's visit. Text too long for its field is left out rather than cut. Discharge drugs and surgeon stay blank, because ward orders are not a discharge prescription.
+- **Drug Allergy lists drug allergies only.** With none on record it prints blank, not "None": not recorded is not the same as not allergic.
+- **The PDF follows the Word form** in its order, wording, colours and positions. A blank field keeps its label and space for writing by hand. Long text first uses up the blank space on its page, then carries on to an extra page. A draft says so in the bottom margin.
+- **The logo's plain background is cleared** for this printout, so a logo saved on grey doesn't print as a block. The watermark is the Compact Logo if there is one, else the emblem cut from the main logo.
+
+**Consequences**
+- API and web go together, and the discharge summary database needs Migrate (`AddOrthopaedicDischargeSummary`: seven new optional columns, no data changed).
+- Drafts created before this release open on the new form, but their clinical fields are not filled in afterwards.
+- A department named without "Ortho" (such as "Bone and Joint") gets the standard form.
+- 2,708 unit and 131 architecture tests pass. The form, saving and the PDF were checked in a browser with made-up data, not against a live database.
+
 ### ADR-282: Every role sees any day in Accounts and Finance again
 **Date:** 2026-12-28
 **Status:** Accepted (reverts ADR-280 and ADR-281)

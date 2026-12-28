@@ -2,6 +2,7 @@ using FluentAssertions;
 using HMS.Modules.DischargeSummary.Application;
 using HMS.Modules.DischargeSummary.Application.Abstractions;
 using HMS.Modules.DischargeSummary.Contracts;
+using HMS.Modules.DischargeSummary.Domain;
 using HMS.Modules.IPD.Application;
 using HMS.Modules.Patients.Application;
 using HMS.Shared.Kernel;
@@ -19,6 +20,8 @@ public class DischargeSummaryServiceTests
     private readonly IDischargeSummaryRepository _repository = Substitute.For<IDischargeSummaryRepository>();
     private readonly IAdmissionService _admissionService = Substitute.For<IAdmissionService>();
     private readonly IPatientService _patientService = Substitute.For<IPatientService>();
+    private readonly IDischargeSummaryTemplateResolver _templateResolver = Substitute.For<IDischargeSummaryTemplateResolver>();
+    private readonly IOrthopaedicPrefillService _orthopaedicPrefillService = Substitute.For<IOrthopaedicPrefillService>();
     private readonly ILogger<DischargeSummaryService> _logger = Substitute.For<ILogger<DischargeSummaryService>>();
     private readonly DischargeSummaryService _sut;
 
@@ -27,7 +30,7 @@ public class DischargeSummaryServiceTests
 
     public DischargeSummaryServiceTests()
     {
-        _sut = new DischargeSummaryService(_repository, _admissionService, _patientService, _logger);
+        _sut = new DischargeSummaryService(_repository, _admissionService, _patientService, _templateResolver, _orthopaedicPrefillService, _logger);
 
         // Happy-path defaults: a Discharged admission with no existing summary, and a valid
         // patient. Each failure-path test overrides the relevant substitute.
@@ -56,6 +59,73 @@ public class DischargeSummaryServiceTests
         result.Value.PatientId.Should().Be(_patientId);
         await _repository.Received(1).AddAsync(Arg.Any<HMS.Modules.DischargeSummary.Domain.DischargeSummary>(), Arg.Any<CancellationToken>());
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateDraftAsync_ForAnotherDepartment_IsStandardAndTakesNoOrthopaedicPrefill()
+    {
+        var result = await _sut.CreateDraftAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(DischargeSummaryTemplate.Standard);
+        result.Value.ChiefComplaints.Should().BeNull();
+        await _orthopaedicPrefillService.DidNotReceive().BuildAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateDraftAsync_ForOrthopaedics_FillsTheDraftFromTheRecords()
+    {
+        _templateResolver.ResolveForDepartmentAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(DischargeSummaryTemplate.Orthopaedic);
+        _orthopaedicPrefillService.BuildAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>()).Returns(new DischargeSummaryPrefill
+        {
+            ReportHeaderJson = """{"referralDoctor":"Dr. Selvakumar"}""",
+            ChiefComplaints = "Pain in the right hip",
+            PulseRate = 82,
+        });
+
+        var result = await _sut.CreateDraftAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(DischargeSummaryTemplate.Orthopaedic);
+        result.Value.FinalDiagnosis.Should().Be("Acute appendicitis");
+        result.Value.ChiefComplaints.Should().Be("Pain in the right hip");
+        result.Value.PulseRate.Should().Be(82);
+        result.Value.ReportHeader.ReferralDoctor.Should().Be("Dr. Selvakumar");
+        result.Value.ReportHeader.PatientName.Should().BeNull();
+        result.Value.UpdatedAt.Should().BeNull("a prefilled draft hasn't been edited yet");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_KeepsTheOrthopaedicFields()
+    {
+        var summary = HMS.Modules.DischargeSummary.Domain.DischargeSummary.Create(_admissionId, _patientId, "Initial", null);
+        _repository.GetByIdAsync(summary.Id, Arg.Any<CancellationToken>()).Returns(summary);
+        _templateResolver.ResolveForAdmissionAsync(_admissionId, Arg.Any<CancellationToken>()).Returns(DischargeSummaryTemplate.Orthopaedic);
+
+        var result = await _sut.UpdateAsync(
+            summary.Id,
+            new UpdateDischargeSummaryRequest
+            {
+                ReportHeader = new DischargeSummaryReportHeader { WardBed = " Deluxe / 204 ", DrugAllergy = "" },
+                ProceduresDone = "Right hemiarthroplasty",
+                DevelopmentalHistory = "Normal",
+                ImmunizationHistory = "Up to date",
+                HeadToFootExamination = "No other injury",
+                ScrubNurse = "Muthulakshmi",
+                Medications = [new DischargeMedicationRequest { DrugName = "Aceclofenac", Dose = "100mg", Route = "Oral", Frequency = " BD " }],
+            },
+            actorId: null,
+            CancellationToken.None);
+
+        var saved = result.Value!;
+        saved.Template.Should().Be(DischargeSummaryTemplate.Orthopaedic);
+        saved.ReportHeader.WardBed.Should().Be("Deluxe / 204");
+        saved.ReportHeader.DrugAllergy.Should().Be("", "a detail the doctor cleared stays cleared");
+        saved.ReportHeader.PatientName.Should().BeNull("it still follows the patient's record");
+        saved.ProceduresDone.Should().Be("Right hemiarthroplasty");
+        saved.DevelopmentalHistory.Should().Be("Normal");
+        saved.ImmunizationHistory.Should().Be("Up to date");
+        saved.HeadToFootExamination.Should().Be("No other injury");
+        saved.ScrubNurse.Should().Be("Muthulakshmi");
+        saved.Medications.Single().Frequency.Should().Be("BD");
     }
 
     [Fact]

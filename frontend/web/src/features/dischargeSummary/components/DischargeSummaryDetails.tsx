@@ -33,6 +33,8 @@ interface DischargeSummaryDetailsProps {
  * mirrors. Section order matches the approved plan / DischargeSummaryForm's edit layout.
  */
 export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDetailsProps) {
+  // The extra details only the Orthopaedic form asks for (ADR-283).
+  const isOrthopaedic = summary.template === 'Orthopaedic';
   return (
     <div className="flex flex-col gap-6">
       <Card>
@@ -41,6 +43,7 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4">
           <Field label="Final diagnosis" value={summary.finalDiagnosis} />
+          {isOrthopaedic && <Field label="Procedure(s) done" value={summary.proceduresDone} />}
           <Field label="Chief complaints" value={summary.chiefComplaints} />
           <Field label="History of presenting illness" value={summary.historyOfPresentingIllness} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -48,6 +51,12 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
             <Field label="Past surgical history" value={summary.pastSurgicalHistory} />
             <Field label="Family history" value={summary.familyHistory} />
             <Field label="Personal history" value={summary.personalHistory} />
+            {isOrthopaedic && (
+              <>
+                <Field label="Developmental history (Paed)" value={summary.developmentalHistory} />
+                <Field label="Immunization history (Paed)" value={summary.immunizationHistory} />
+              </>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -58,6 +67,7 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <Field label="General examination" value={summary.generalExamination} />
+          {isOrthopaedic && <Field label="Head to foot examination (Paed)" value={summary.headToFootExamination} />}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="CVS findings" value={summary.cvsFindings} />
             <Field label="RS findings" value={summary.rsFindings} />
@@ -99,6 +109,7 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
             <Field label="Assistant surgeon(s)" value={summary.assistantSurgeons} />
             <Field label="Anaesthetist" value={summary.anaesthetist} />
             <Field label="Anaesthesia" value={summary.anaesthesia} />
+            {isOrthopaedic && <Field label="Scrub nurse" value={summary.scrubNurse} />}
             <Field label="Surgical position" value={summary.surgicalPosition} />
           </div>
           <Field label="Intra-operative findings" value={summary.intraOperativeFindings} />
@@ -121,6 +132,7 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
                     <th className="px-2 py-2 text-left">Drug</th>
                     <th className="px-2 py-2 text-left">Dose</th>
                     <th className="px-2 py-2 text-left">Route</th>
+                    {isOrthopaedic && <th className="px-2 py-2 text-left">Frequency</th>}
                     <th className="px-2 py-2 text-left">M</th>
                     <th className="px-2 py-2 text-left">N</th>
                     <th className="px-2 py-2 text-left">E</th>
@@ -137,6 +149,7 @@ export function DischargeSummaryDetails({ summary, staff }: DischargeSummaryDeta
                         <td className="px-2 py-1.5">{medication.drugName}</td>
                         <td className="px-2 py-1.5">{medication.dose}</td>
                         <td className="px-2 py-1.5">{medication.route}</td>
+                        {isOrthopaedic && <td className="px-2 py-1.5">{medication.frequency}</td>}
                         <td className="px-2 py-1.5">{medication.morningQty}</td>
                         <td className="px-2 py-1.5">{medication.noonQty}</td>
                         <td className="px-2 py-1.5">{medication.eveningQty}</td>

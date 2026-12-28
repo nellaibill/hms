@@ -1,7 +1,7 @@
 import { ApiError, updateDischargeSummarySchema, type DischargeSummary, type DischargeSummaryFormValues } from '@hms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect } from 'react';
-import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -10,65 +10,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { toFormValues } from '../mapDischargeSummaryForm';
 import { AiDraftPanel } from './AiDraftPanel';
 import { DischargeMedicationsTable } from './DischargeMedicationsTable';
-
-const textareaClassName =
-  'flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
-
-function TextField({ id, label, registration, error, placeholder }: { id: string; label: string; registration: UseFormRegisterReturn; error?: string; placeholder?: string }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} placeholder={placeholder} {...registration} />
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </div>
-  );
-}
-
-function NumberField({
-  id,
-  label,
-  registration,
-  error,
-  step,
-}: {
-  id: string;
-  label: string;
-  registration: UseFormRegisterReturn;
-  error?: string;
-  step?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type="number" step={step ?? '0.1'} {...registration} />
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </div>
-  );
-}
-
-function TextAreaField({
-  id,
-  label,
-  registration,
-  error,
-  rows = 3,
-  placeholder,
-}: {
-  id: string;
-  label: string;
-  registration: UseFormRegisterReturn;
-  error?: string;
-  rows?: number;
-  placeholder?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <textarea id={id} rows={rows} placeholder={placeholder} {...registration} className={textareaClassName} />
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </div>
-  );
-}
+import { NumberField, TextAreaField, TextField } from './SummaryFields';
 
 interface DischargeSummaryFormProps {
   summary: DischargeSummary;

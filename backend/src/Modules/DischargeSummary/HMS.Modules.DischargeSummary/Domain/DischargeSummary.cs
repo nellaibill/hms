@@ -24,6 +24,14 @@ internal class DischargeSummary : Entity
     /// UpdateClinicalDetails, never re-read from Admission after creation.</summary>
     public string? FinalDiagnosis { get; private set; }
 
+    /// <summary>A serialized Contracts.DischargeSummaryReportHeader: what the doctor typed over
+    /// the patient/admission details the Orthopaedic form prints (ADR-283). Null when nothing
+    /// was, so the printout follows the records.</summary>
+    public string? ReportHeaderJson { get; private set; }
+
+    /// <summary>The Orthopaedic form's "Procedure(s) Done" line — see also ProcedureName.</summary>
+    public string? ProceduresDone { get; private set; }
+
     // Clinical.
     public string? ChiefComplaints { get; private set; }
     public string? HistoryOfPresentingIllness { get; private set; }
@@ -31,9 +39,12 @@ internal class DischargeSummary : Entity
     public string? PastSurgicalHistory { get; private set; }
     public string? FamilyHistory { get; private set; }
     public string? PersonalHistory { get; private set; }
+    public string? DevelopmentalHistory { get; private set; }
+    public string? ImmunizationHistory { get; private set; }
 
     // Examination — mirrors the source PDF's actual section headings rather than one blob.
     public string? GeneralExamination { get; private set; }
+    public string? HeadToFootExamination { get; private set; }
     public string? CvsFindings { get; private set; }
     public string? RsFindings { get; private set; }
     public string? PaFindings { get; private set; }
@@ -64,6 +75,7 @@ internal class DischargeSummary : Entity
     public string? AssistantSurgeons { get; private set; }
     public string? Anaesthetist { get; private set; }
     public string? Anaesthesia { get; private set; }
+    public string? ScrubNurse { get; private set; }
     public string? SurgicalPosition { get; private set; }
     public string? IntraOperativeFindings { get; private set; }
     public string? OperativeNotes { get; private set; }
@@ -206,6 +218,49 @@ internal class DischargeSummary : Entity
         ConditionAtDischarge = Normalize(conditionAtDischarge);
 
         MarkUpdated(updatedBy);
+    }
+
+    /// <summary>Replaces the fields only the Orthopaedic form shows (ADR-283), alongside
+    /// <see cref="UpdateClinicalDetails"/> and under the same rules: a full replacement, with the
+    /// caller responsible for rejecting it while Status isn't Draft.</summary>
+    public void UpdateOrthopaedicDetails(
+        string? reportHeaderJson,
+        string? proceduresDone,
+        string? developmentalHistory,
+        string? immunizationHistory,
+        string? headToFootExamination,
+        string? scrubNurse,
+        Guid? updatedBy)
+    {
+        ReportHeaderJson = reportHeaderJson;
+        ProceduresDone = Normalize(proceduresDone);
+        DevelopmentalHistory = Normalize(developmentalHistory);
+        ImmunizationHistory = Normalize(immunizationHistory);
+        HeadToFootExamination = Normalize(headToFootExamination);
+        ScrubNurse = Normalize(scrubNurse);
+
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>Fills a new draft with what the hospital already has on record (ADR-283). Only
+    /// for a summary that has just been created — it overwrites these fields. Not an edit, so
+    /// UpdatedAt stays empty.</summary>
+    public void Prefill(DischargeSummaryPrefill prefill)
+    {
+        ReportHeaderJson = prefill.ReportHeaderJson;
+        ProceduresDone = Normalize(prefill.ProceduresDone);
+        ChiefComplaints = Normalize(prefill.ChiefComplaints);
+        HistoryOfPresentingIllness = Normalize(prefill.HistoryOfPresentingIllness);
+        GeneralExamination = Normalize(prefill.GeneralExamination);
+        HeightCm = prefill.HeightCm;
+        WeightKg = prefill.WeightKg;
+        PulseRate = prefill.PulseRate;
+        RespiratoryRate = prefill.RespiratoryRate;
+        TemperatureF = prefill.TemperatureF;
+        SpO2Percent = prefill.SpO2Percent;
+        BloodPressure = Normalize(prefill.BloodPressure);
+        CourseInHospital = Normalize(prefill.CourseInHospital);
+        ReviewInstructions = Normalize(prefill.ReviewInstructions);
     }
 
     /// <summary>Fully replaces the medication list — delete-then-reinsert list-sync, no

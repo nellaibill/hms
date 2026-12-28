@@ -19,17 +19,23 @@ internal class DischargeSummaryService : IDischargeSummaryService
     private readonly IDischargeSummaryRepository _repository;
     private readonly IAdmissionService _admissionService;
     private readonly IPatientService _patientService;
+    private readonly IDischargeSummaryTemplateResolver _templateResolver;
+    private readonly IOrthopaedicPrefillService _orthopaedicPrefillService;
     private readonly ILogger<DischargeSummaryService> _logger;
 
     public DischargeSummaryService(
         IDischargeSummaryRepository repository,
         IAdmissionService admissionService,
         IPatientService patientService,
+        IDischargeSummaryTemplateResolver templateResolver,
+        IOrthopaedicPrefillService orthopaedicPrefillService,
         ILogger<DischargeSummaryService> logger)
     {
         _repository = repository;
         _admissionService = admissionService;
         _patientService = patientService;
+        _templateResolver = templateResolver;
+        _orthopaedicPrefillService = orthopaedicPrefillService;
         _logger = logger;
     }
 
@@ -69,12 +75,18 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         var summary = Domain.DischargeSummary.Create(admissionId, admission.PatientId, admission.FinalDiagnosis, actorId);
 
+        var template = await _templateResolver.ResolveForDepartmentAsync(admission.DepartmentId, cancellationToken);
+        if (template == DischargeSummaryTemplate.Orthopaedic)
+        {
+            summary.Prefill(await _orthopaedicPrefillService.BuildAsync(admission, cancellationToken));
+        }
+
         await _repository.AddAsync(summary, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation("Created discharge summary {DischargeSummaryId} for admission {AdmissionId}", summary.Id, admissionId);
 
-        return Result<DischargeSummaryResponse>.Success(summary.ToResponse());
+        return Result<DischargeSummaryResponse>.Success(summary.ToResponse(template));
     }
 
     public async Task<Result<DischargeSummaryResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -82,7 +94,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
         var summary = await _repository.GetByIdAsync(id, cancellationToken);
         return summary is null
             ? Result<DischargeSummaryResponse>.Failure(DischargeSummaryErrorCodes.NotFound, $"Discharge summary '{id}' was not found.")
-            : Result<DischargeSummaryResponse>.Success(summary.ToResponse());
+            : Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
     }
 
     public async Task<Result<DischargeSummaryResponse>> GetByAdmissionIdAsync(Guid admissionId, CancellationToken cancellationToken)
@@ -90,7 +102,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
         var summary = await _repository.GetByAdmissionIdAsync(admissionId, cancellationToken);
         return summary is null
             ? Result<DischargeSummaryResponse>.Failure(DischargeSummaryErrorCodes.NotFound, $"No discharge summary exists for admission '{admissionId}'.")
-            : Result<DischargeSummaryResponse>.Success(summary.ToResponse());
+            : Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
     }
 
     public async Task<Result<DischargeSummaryResponse>> UpdateAsync(Guid id, UpdateDischargeSummaryRequest request, Guid? actorId, CancellationToken cancellationToken)
@@ -148,6 +160,14 @@ internal class DischargeSummaryService : IDischargeSummaryService
             request.EmergencyInstructions,
             request.ConditionAtDischarge,
             actorId);
+        summary.UpdateOrthopaedicDetails(
+            ReportHeaderSerializer.Serialize(request.ReportHeader),
+            request.ProceduresDone,
+            request.DevelopmentalHistory,
+            request.ImmunizationHistory,
+            request.HeadToFootExamination,
+            request.ScrubNurse,
+            actorId);
 
         var medications = request.Medications
             .Select(line => Domain.DischargeMedication.Create(
@@ -162,7 +182,8 @@ internal class DischargeSummaryService : IDischargeSummaryService
                 line.NightQty,
                 line.DurationDays,
                 line.FoodInstruction,
-                actorId))
+                actorId,
+                line.Frequency))
             .ToList();
         summary.ReplaceMedications(medications, actorId);
 
@@ -170,7 +191,7 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         _logger.LogInformation("Updated discharge summary {DischargeSummaryId}", summary.Id);
 
-        return Result<DischargeSummaryResponse>.Success(summary.ToResponse());
+        return Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
     }
 
     public async Task<Result<DischargeSummaryResponse>> FinalizeAsync(Guid id, FinalizeDischargeSummaryRequest request, Guid? actorId, CancellationToken cancellationToken)
@@ -199,6 +220,9 @@ internal class DischargeSummaryService : IDischargeSummaryService
 
         _logger.LogInformation("Finalized discharge summary {DischargeSummaryId}", summary.Id);
 
-        return Result<DischargeSummaryResponse>.Success(summary.ToResponse());
+        return Result<DischargeSummaryResponse>.Success(await ToResponseAsync(summary, cancellationToken));
     }
+
+    private async Task<DischargeSummaryResponse> ToResponseAsync(Domain.DischargeSummary summary, CancellationToken cancellationToken)
+        => summary.ToResponse(await _templateResolver.ResolveForAdmissionAsync(summary.AdmissionId, cancellationToken));
 }

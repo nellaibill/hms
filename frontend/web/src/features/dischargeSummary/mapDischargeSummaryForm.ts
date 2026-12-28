@@ -19,7 +19,12 @@ function toDateTimeLocalValue(iso: string): string {
  * flip from uncontrolled to controlled. */
 export function toFormValues(summary: DischargeSummary): DischargeSummaryFormValues {
   return {
+    // Kept as stored (null = follow the records) so the standard form, which doesn't show these,
+    // saves them back unchanged. The Orthopaedic form shows them filled in — see reportHeader.ts.
+    reportHeader: summary.reportHeader,
+
     finalDiagnosis: toStringValue(summary.finalDiagnosis),
+    proceduresDone: toStringValue(summary.proceduresDone),
 
     chiefComplaints: toStringValue(summary.chiefComplaints),
     historyOfPresentingIllness: toStringValue(summary.historyOfPresentingIllness),
@@ -27,8 +32,11 @@ export function toFormValues(summary: DischargeSummary): DischargeSummaryFormVal
     pastSurgicalHistory: toStringValue(summary.pastSurgicalHistory),
     familyHistory: toStringValue(summary.familyHistory),
     personalHistory: toStringValue(summary.personalHistory),
+    developmentalHistory: toStringValue(summary.developmentalHistory),
+    immunizationHistory: toStringValue(summary.immunizationHistory),
 
     generalExamination: toStringValue(summary.generalExamination),
+    headToFootExamination: toStringValue(summary.headToFootExamination),
     cvsFindings: toStringValue(summary.cvsFindings),
     rsFindings: toStringValue(summary.rsFindings),
     paFindings: toStringValue(summary.paFindings),
@@ -52,6 +60,7 @@ export function toFormValues(summary: DischargeSummary): DischargeSummaryFormVal
     assistantSurgeons: toStringValue(summary.assistantSurgeons),
     anaesthetist: toStringValue(summary.anaesthetist),
     anaesthesia: toStringValue(summary.anaesthesia),
+    scrubNurse: toStringValue(summary.scrubNurse),
     surgicalPosition: toStringValue(summary.surgicalPosition),
     intraOperativeFindings: toStringValue(summary.intraOperativeFindings),
     operativeNotes: toStringValue(summary.operativeNotes),
@@ -75,6 +84,7 @@ export function toFormValues(summary: DischargeSummary): DischargeSummaryFormVal
       nightQty: medication.nightQty,
       durationDays: medication.durationDays,
       foodInstruction: medication.foodInstruction,
+      frequency: toStringValue(medication.frequency),
     })),
   };
 }
@@ -85,7 +95,11 @@ export function toUpdateRequest(values: DischargeSummaryFormValues): UpdateDisch
   const orNull = (value: string | undefined) => (value ? value : null);
 
   return {
+    // Not through orNull: '' is a detail the doctor cleared, null one that follows the records.
+    reportHeader: values.reportHeader ?? null,
+
     finalDiagnosis: orNull(values.finalDiagnosis),
+    proceduresDone: orNull(values.proceduresDone),
 
     chiefComplaints: orNull(values.chiefComplaints),
     historyOfPresentingIllness: orNull(values.historyOfPresentingIllness),
@@ -93,8 +107,11 @@ export function toUpdateRequest(values: DischargeSummaryFormValues): UpdateDisch
     pastSurgicalHistory: orNull(values.pastSurgicalHistory),
     familyHistory: orNull(values.familyHistory),
     personalHistory: orNull(values.personalHistory),
+    developmentalHistory: orNull(values.developmentalHistory),
+    immunizationHistory: orNull(values.immunizationHistory),
 
     generalExamination: orNull(values.generalExamination),
+    headToFootExamination: orNull(values.headToFootExamination),
     cvsFindings: orNull(values.cvsFindings),
     rsFindings: orNull(values.rsFindings),
     paFindings: orNull(values.paFindings),
@@ -118,6 +135,7 @@ export function toUpdateRequest(values: DischargeSummaryFormValues): UpdateDisch
     assistantSurgeons: orNull(values.assistantSurgeons),
     anaesthetist: orNull(values.anaesthetist),
     anaesthesia: orNull(values.anaesthesia),
+    scrubNurse: orNull(values.scrubNurse),
     surgicalPosition: orNull(values.surgicalPosition),
     intraOperativeFindings: orNull(values.intraOperativeFindings),
     operativeNotes: orNull(values.operativeNotes),
@@ -130,6 +148,6 @@ export function toUpdateRequest(values: DischargeSummaryFormValues): UpdateDisch
     emergencyInstructions: orNull(values.emergencyInstructions),
     conditionAtDischarge: orNull(values.conditionAtDischarge),
 
-    medications: values.medications,
+    medications: values.medications.map((medication) => ({ ...medication, frequency: orNull(medication.frequency) })),
   };
 }
