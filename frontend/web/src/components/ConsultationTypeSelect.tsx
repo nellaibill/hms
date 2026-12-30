@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { effectiveConsultationFee } from '@hms/shared';
 import { formatCurrency } from '@/features/billing';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { consultantsApi, consultationTypesApi } from '../services/apiClient';
@@ -31,7 +32,8 @@ interface ConsultationTypeSelectProps {
 }
 
 /** Consultation type picker backed by the real GET /api/v1/masters/consultation-types list,
- * scoped to the selected consultant — each option shows the type's name and its standard fee
+ * scoped to the selected consultant — each option shows the type's name and its fee: the
+ * consultant's own hospital charge for it when set (ADR-201), otherwise the type's standard fee
  * (e.g. "Doctor's Consultation (In-house) - Regular — ₹200"), or "Amount to be filled" for
  * categories with no fixed rate (Amount left unset in the master record). Types are listed
  * Regular, Priority, Emergency, Review, then anything else, with On-call last — the order the
@@ -60,10 +62,14 @@ export function ConsultationTypeSelect({ id, value, onValueChange, departmentId,
         .filter((consultationType) => allowedIds.includes(consultationType.id))
         // Stable sort: types of the same rank keep the master list's order.
         .sort((a, b) => consultationTypeRank(a.name) - consultationTypeRank(b.name))
-        .map((consultationType) => ({
-          value: consultationType.id,
-          label: `${consultationType.name} — ${consultationType.amount != null ? formatCurrency(consultationType.amount) : 'Amount to be filled'}`,
-        }))
+        .map((consultationType) => {
+          // The doctor's own hospital charge for the type when set (ADR-201), else the type's.
+          const fee = effectiveConsultationFee(
+            selectedConsultant?.consultationTypeCharges.find((charge) => charge.consultationTypeId === consultationType.id),
+            consultationType.amount,
+          );
+          return { value: consultationType.id, label: `${consultationType.name} — ${fee != null ? formatCurrency(fee) : 'Amount to be filled'}` };
+        })
     : [];
 
   // Only once the consultant list has actually loaded — a prefilled value (e.g. Billing's

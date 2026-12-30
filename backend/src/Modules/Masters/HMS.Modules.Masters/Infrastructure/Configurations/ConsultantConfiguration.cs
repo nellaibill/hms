@@ -14,6 +14,7 @@ internal class ConsultantConfiguration : IEntityTypeConfiguration<Consultant>
         builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
 
         builder.Property(c => c.Name).HasColumnName("name").HasMaxLength(150).IsRequired();
+        builder.Property(c => c.ShortName).HasColumnName("short_name").HasMaxLength(40);
         builder.Property(c => c.DepartmentId).HasColumnName("department_id");
         builder.Property(c => c.Specialization).HasColumnName("specialization").HasMaxLength(150);
         builder.Property(c => c.IsActive).HasColumnName("is_active").IsRequired().HasDefaultValue(true);
@@ -87,6 +88,7 @@ internal class ConsultantConsultationTypeConfiguration : IEntityTypeConfiguratio
         // (see Domain/ConsultantConsultationType.cs).
         builder.Property(ct => ct.ConsultationTypeId).HasColumnName("consultation_type_id").IsRequired();
         builder.Property(ct => ct.ConsultantCharge).HasColumnName("consultant_charge").HasColumnType("numeric(10,2)");
+        builder.Property(ct => ct.HospitalCharge).HasColumnName("hospital_charge").HasColumnType("numeric(10,2)");
 
         builder.HasIndex(ct => ct.ConsultantId).HasDatabaseName("ix_consultant_consultation_types_consultant_id");
         builder.HasIndex(ct => ct.ConsultationTypeId).HasDatabaseName("ix_consultant_consultation_types_consultation_type_id");

@@ -57,23 +57,35 @@ test.describe('Login page', () => {
     await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
   });
 
-  test('lists every role in the "Sign in as" dropdown', async ({ page }) => {
+  test('starts on the lhs hospital code when this browser has never signed in', async () => {
+    await expect(loginPage.hospitalCodeInput).toHaveValue('lhs');
+  });
+
+  test('lists the hospital’s active roles in the "Sign in as" dropdown', async ({ page }) => {
+    // ADR-213: the options are the hospital's own active roles (Roles Management), Super Admin first.
+    await loginPage.enterHospitalCode(getTestCredentials().hospitalCode);
+    await loginPage.waitForRoles();
     await loginPage.roleSelect.click();
     const options = page.getByRole('option');
-    await expect(options).toHaveText([
-      'Super Admin',
-      'Hospital Administrator',
-      'Receptionist',
-      'Doctor / Consultant',
-      'Nurse',
-      'Lab Technician',
-      'Radiologist',
-      'Pharmacist',
-      'HR Officer',
-      'Accounts Officer',
-    ]);
-    await page.getByRole('option', { name: 'Nurse' }).click();
-    await expect(loginPage.roleSelect).toHaveText(/Nurse/);
+    await expect(options.first()).toHaveText('Super Admin');
+    const names = await options.allTextContents();
+    expect(names.length).toBeGreaterThan(0);
+    await options.last().click();
+    await expect(loginPage.roleSelect).toHaveText(names[names.length - 1]);
+  });
+
+  test('says when the hospital code is not recognised, and never sends the sign-in', async ({ page }) => {
+    const loginCalls = trackLoginRequests(page);
+    await loginPage.enterHospitalCode(`e2e-no-such-hospital-${Date.now()}`);
+    await expect(page.getByText("This hospital code isn't recognised. Check it and try again.")).toBeVisible();
+    await expect(loginPage.roleSelect).toBeDisabled();
+    await loginPage.enterUsername(unknownUsername());
+    await loginPage.enterPassword('not-the-password');
+    await loginPage.clickLogin();
+
+    await expect(loginPage.errorAlert).toHaveText('Choose who you are signing in as.');
+    expect(loginCalls).toHaveLength(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('hms-session'))).toBeNull();
   });
 
   test.describe('client-side validation', () => {
@@ -101,6 +113,7 @@ test.describe('Login page', () => {
 
     test('rejects an empty hospital code without calling the API', async ({ page }) => {
       const loginCalls = trackLoginRequests(page);
+      await loginPage.enterHospitalCode('');
       await loginPage.enterUsername('any-user');
       await loginPage.enterPassword('any-password');
       await loginPage.clickLogin();
@@ -134,6 +147,7 @@ test.describe('Login page', () => {
     test('rejects an unknown username and stays signed out', async ({ page }) => {
       const { hospitalCode } = getTestCredentials();
       await loginPage.enterHospitalCode(hospitalCode);
+      await loginPage.waitForRoles();
       await loginPage.enterUsername(unknownUsername());
       await loginPage.enterPassword('not-the-password');
 
@@ -145,18 +159,6 @@ test.describe('Login page', () => {
       await expect(loginPage.errorAlert).toHaveText(INVALID_LOGIN_MESSAGE);
       await expect(page).toHaveURL(/\/login$/);
       await expect(loginPage.signInButton).toBeEnabled();
-      expect(await page.evaluate(() => sessionStorage.getItem('hms-session'))).toBeNull();
-    });
-
-    test('rejects an unknown hospital code with the same generic message', async ({ page }) => {
-      await loginPage.enterHospitalCode(`e2e-no-such-hospital-${Date.now()}`);
-      await loginPage.enterUsername(unknownUsername());
-      await loginPage.enterPassword('not-the-password');
-      await loginPage.clickLogin();
-
-      // Never reveals whether the hospital code or the credentials were wrong.
-      await expect(loginPage.errorAlert).toHaveText(INVALID_LOGIN_MESSAGE);
-      await expect(page).toHaveURL(/\/login$/);
       expect(await page.evaluate(() => sessionStorage.getItem('hms-session'))).toBeNull();
     });
 
@@ -172,6 +174,7 @@ test.describe('Login page', () => {
       });
 
       await loginPage.enterHospitalCode(hospitalCode);
+      await loginPage.waitForRoles();
       await loginPage.enterUsername(unknownUsername());
       await loginPage.enterPassword('not-the-password');
       await loginPage.clickLogin();

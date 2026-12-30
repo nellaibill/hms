@@ -1,3 +1,6 @@
+import type { Gender, VisitType } from '../../enums/patients';
+import type { OpdTokenQueue } from '../patients/patientVisit';
+
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.OpdConsultationNoteStatus. */
 export const OPD_CONSULTATION_NOTE_STATUSES = ['Draft', 'Completed'] as const;
 export type OpdConsultationNoteStatus = (typeof OPD_CONSULTATION_NOTE_STATUSES)[number];
@@ -83,6 +86,33 @@ export interface BillableInvestigation {
   priority: OpdInvestigationPriority;
 }
 
+/** What an "OP test done" label prints about a visit (ADR-273): `consultantId` is the doctor the
+ * scan or test was billed to. */
+export interface VisitLabelQuery {
+  patientId: string;
+  visitId: string;
+  consultantId?: string | null;
+}
+
+/** Mirrors HMS.Modules.OpdConsultation.Contracts.VisitLabelResponse (ADR-273). A field is unset
+ * when it isn't known: the number and token until the consultation fee is paid, the case until
+ * the doctor has entered a diagnosis or a complaint. */
+export interface VisitLabel {
+  /** First and last name, without the title. */
+  patientName?: string | null;
+  age?: number | null;
+  gender?: Gender | null;
+  visitType?: VisitType | null;
+  /** "OP-…", or "IP-…" for a visit that isn't an OP one. */
+  visitNumber?: string | null;
+  /** "R-3" / "P-1". */
+  tokenLabel?: string | null;
+  visitedAt?: string | null;
+  consultantName?: string | null;
+  /** Still sent, but no label prints it any more (ADR-276). */
+  case?: string | null;
+}
+
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.SaveOpdConsultationRequest — the same
  * full-record shape submitted to both the draft and complete endpoints. */
 export interface SaveOpdConsultationRequest {
@@ -145,6 +175,10 @@ export interface OpdConsultationHeader {
   /** The owning PatientVisitConsultation's own queue status (Waiting/CheckedIn/InConsultation/
    * Completed/Cancelled/NoShow) — distinct from OpdConsultationNote.status above. */
   consultationStatus: string;
+  /** The patient's OPD token for this doctor ("R-3" / "P-1", ADR-199) and its queue; null
+   * until the consultation fee is paid. */
+  tokenLabel?: string | null;
+  tokenQueue?: OpdTokenQueue | null;
 }
 
 /** Mirrors HMS.Modules.OpdConsultation.Contracts.OpdConsultationDetailResponse. */

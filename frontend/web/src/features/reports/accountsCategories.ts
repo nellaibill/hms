@@ -28,7 +28,7 @@ export type AccountsTabId =
   | 'patientReports';
 
 /** OP Report's sub-reports (ADR-155): every OP service together, or one kind of service. */
-export type OpReportKey = 'all' | 'consultation' | 'laboratory' | 'radiology' | 'procedure' | 'injection';
+export type OpReportKey = 'all' | 'consultation' | 'laboratory' | 'radiology' | 'procedure' | 'injection' | 'file';
 
 /** One entry of a tab's sub-menu — its own route under the tab's path. */
 export interface AccountsSubTab {
@@ -58,20 +58,29 @@ export interface AccountsTab {
 }
 
 /** OP Report's sub-menu (ADR-155), which Profit Report shares (ADR-160): All Services keeps the
- * report's old address; each kind of service has its own sub-report below it. Lab comes last
- * (ADR-159). */
+ * report's old address; each kind of service has its own sub-report below it. Lab comes after
+ * the other services (ADR-159), File right after Lab (ADR-258), and All Services last of all
+ * (ADR-244). The tab opens on the first of them, Consultation (ADR-245; see tabLandingPath). */
 export const OP_REPORT_SUB_TABS: readonly AccountsSubTab[] = [
-  { key: 'all', path: '', label: 'All Services' },
   { key: 'consultation', path: 'consultation', label: 'Consultation' },
   { key: 'radiology', path: 'radiology', label: 'Radiology' },
   { key: 'procedure', path: 'procedure', label: 'Procedure' },
   { key: 'injection', path: 'injection', label: 'Injection' },
   { key: 'laboratory', path: 'lab', label: 'Lab' },
+  { key: 'file', path: 'file', label: 'File' },
+  { key: 'all', path: '', label: 'All Services' },
 ];
 
 /** A sub-tab's path under its category: the tab's own path, plus the sub-tab's. */
 export function subTabPath(tab: Pick<AccountsTab, 'path'>, subTab: Pick<AccountsSubTab, 'path'>): string {
   return subTab.path ? `${tab.path}/${subTab.path}` : tab.path;
+}
+
+/** Where a tab opens, under its category: a tab with sub-reports opens on its first one
+ * (ADR-245), any other tab on its own path. */
+export function tabLandingPath(tab: Pick<AccountsTab, 'path' | 'subTabs'>): string {
+  const firstSubTab = tab.subTabs?.[0];
+  return firstSubTab ? subTabPath(tab, firstSubTab) : tab.path;
 }
 
 export interface AccountsCategoryConfig {
@@ -117,7 +126,6 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
     collectionEncounterTypes: OP_ENCOUNTER_TYPES,
     tabs: [
       { id: 'recentBills', path: '', label: 'Recent Bills', report: 'recentBills' },
-      { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
       // OP bill cancellation requests (ADR-106) — the Super Admin's approval queue.
       { id: 'revertRequests', path: 'revert-requests', label: 'Cancellation Requests', pendingCount: 'revert', report: 'cancellationRequests' },
       // Bill discount requests (ADR-109) — only OP charges can be discounted.
@@ -133,6 +141,8 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'collectionSummary', path: 'reports/collection', label: 'Collection Summary', subTabs: OP_REPORT_SUB_TABS },
       // Every OP bill cancelled in a period (ADR-188) — only OP bills can be cancelled (ADR-106).
       { id: 'cancelledBills', path: 'reports/cancelled', label: 'Cancelled Bills', report: 'cancelledBills' },
+      // All Invoices sits after Cancelled Bills (ADR-244).
+      { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
       { id: 'consultant', path: 'reports/consultant', label: 'Consultant', report: 'consultant', showsProfit: true },
     ],
   },
@@ -195,19 +205,38 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
   },
 ];
 
-/** Whether a tab shows: its Reports Visibility switch, if it has one, is on (ADR-120/151), and a
- * tab that shows profit is offered to the Super Admin only (ADR-157). */
+/** ADR-233: how a role's "Accounts and reports" switch for one tab is kept among the role's hidden
+ * menus (ADR-128), e.g. "/finance/accounts/op#collectionSummary". The tab's id rather than its
+ * URL, so the landing tab (path '') isn't mistaken for the whole category. */
+export function accountsTabMenuKey(categoryKey: AccountsCategoryKey, tabId: AccountsTabId): string {
+  return `${ACCOUNTS_HUB_PATH}/${categoryKey}#${tabId}`;
+}
+
+/** Whether a tab shows: its Reports Visibility switch, if it has one, is on (ADR-120/151), a
+ * tab that shows profit is offered to the Super Admin only (ADR-157), and the user's role hasn't
+ * turned it off (ADR-233). */
 export function isAccountsTabShown(
   tab: Pick<AccountsTab, 'report' | 'showsProfit'>,
   isVisible: (report: AccountsReport) => boolean,
   canViewProfit: boolean,
+  hiddenForRole = false,
 ): boolean {
-  return (!tab.report || isVisible(tab.report)) && (!tab.showsProfit || canViewProfit);
+  return !hiddenForRole && (!tab.report || isVisible(tab.report)) && (!tab.showsProfit || canViewProfit);
+}
+
+/** Whether the role turned this tab off in its "Accounts and reports" switches (ADR-233). */
+export function isAccountsTabHiddenForRole(category: Pick<AccountsCategoryConfig, 'key'>, tab: Pick<AccountsTab, 'id'>, hiddenMenus: readonly string[]): boolean {
+  return hiddenMenus.includes(accountsTabMenuKey(category.key, tab.id));
 }
 
 /** A category's tabs the signed-in user is offered (see isAccountsTabShown). */
-export function visibleAccountsTabs(category: AccountsCategoryConfig, isVisible: (report: AccountsReport) => boolean, canViewProfit: boolean): AccountsTab[] {
-  return category.tabs.filter((tab) => isAccountsTabShown(tab, isVisible, canViewProfit));
+export function visibleAccountsTabs(
+  category: AccountsCategoryConfig,
+  isVisible: (report: AccountsReport) => boolean,
+  canViewProfit: boolean,
+  hiddenMenus: readonly string[] = [],
+): AccountsTab[] {
+  return category.tabs.filter((tab) => isAccountsTabShown(tab, isVisible, canViewProfit, isAccountsTabHiddenForRole(category, tab, hiddenMenus)));
 }
 
 export function getAccountsCategory(key: AccountsCategoryKey): AccountsCategoryConfig {

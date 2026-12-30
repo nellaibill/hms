@@ -1,5 +1,5 @@
 export * from './components/Pagination';
-export * from './components/PermissionMatrix';
+export * from './components/RolePermissionsEditor';
 export * from './components/RoleForm';
 export * from './components/RoleInfoCard';
 export * from './components/RoleListToolbar';
@@ -9,4 +9,5 @@ export * from './hooks/useRoleMutations';
 export * from './hooks/useRoleQuery';
 export * from './hooks/useRolesQuery';
 export * from './modules';
+export * from './permissionCatalog';
 export * from './types';

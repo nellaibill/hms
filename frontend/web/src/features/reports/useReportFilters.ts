@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
-import { defaultReportDateRange } from '@/lib/reportDateRange';
+import { useCanViewPastDays } from '@/features/auth/useCanViewPastDays';
+import { defaultReportDateRange, todayDateInputValue } from '@/lib/reportDateRange';
+import { onAccountsRefresh } from './accountsRefresh';
 import { normalizeBillingTypes, REPORT_BILLING_TYPES, type ProfitReportFilterState, type ReportBillingType } from './profitReport';
 import type { ReportDateRange } from './types';
 
@@ -17,23 +19,30 @@ export interface ReportFilterValues {
   filters: ProfitReportFilterState;
 }
 
-function defaultReportFilterValues(): ReportFilterValues {
-  return { range: defaultReportDateRange(), filters: {} };
+/** Today alone for a role that may not see earlier days (ADR-280), else yesterday to today. */
+function defaultRange(todayOnly: boolean): ReportDateRange {
+  if (!todayOnly) return defaultReportDateRange();
+  const today = todayDateInputValue();
+  return { from: today, to: today };
+}
+
+function defaultReportFilterValues(todayOnly: boolean): ReportFilterValues {
+  return { range: defaultRange(todayOnly), filters: {} };
 }
 
 function isSameRange(a: ReportDateRange, b: ReportDateRange): boolean {
   return a.from === b.from && a.to === b.to;
 }
 
-function readStoredFilters(storageKey: string): ReportFilterValues | null {
+function readStoredFilters(storageKey: string, todayOnly: boolean): ReportFilterValues | null {
   try {
     const raw = sessionStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { range?: Partial<ReportDateRange>; filters?: Record<string, unknown> };
     const range =
-      typeof parsed.range?.from === 'string' && typeof parsed.range.to === 'string'
+      !todayOnly && typeof parsed.range?.from === 'string' && typeof parsed.range.to === 'string'
         ? { from: parsed.range.from, to: parsed.range.to }
-        : defaultReportDateRange();
+        : defaultRange(todayOnly);
     const text = (key: keyof ProfitReportFilterState) => {
       const value = parsed.filters?.[key];
       return typeof value === 'string' && value ? value : undefined;
@@ -49,6 +58,7 @@ function readStoredFilters(storageKey: string): ReportFilterValues | null {
         billingTypes: normalizeBillingTypes(billingTypes),
         departmentId: text('departmentId'),
         consultantId: text('consultantId'),
+        serviceLabel: text('serviceLabel'),
         search: text('search'),
       },
     };
@@ -58,11 +68,11 @@ function readStoredFilters(storageKey: string): ReportFilterValues | null {
   }
 }
 
-function writeStoredFilters(storageKey: string, values: ReportFilterValues) {
+function writeStoredFilters(storageKey: string, values: ReportFilterValues, todayOnly: boolean) {
   try {
     // A range still at the default is left out rather than stored as two fixed dates, so a tab
     // kept open overnight comes back to the new day's default range, not yesterday's.
-    const range = isSameRange(values.range, defaultReportDateRange()) ? undefined : values.range;
+    const range = isSameRange(values.range, defaultRange(todayOnly)) ? undefined : values.range;
     sessionStorage.setItem(storageKey, JSON.stringify({ range, filters: values.filters }));
   } catch {
     // Best-effort only — worst case the filters just don't survive leaving the page.
@@ -92,14 +102,25 @@ function clearStoredFilters(storageKey: string) {
  * stored copy along with the fields.
  *
  * `onApply` runs each time the applied values change — pages use it to return to page 1.
+ *
+ * Refresh in the Accounts tab bar (ADR-267) brings dates still at the default From/To up to
+ * today's, so a report left open overnight doesn't keep showing yesterday's. Dates picked by hand
+ * stay as they are.
+ *
+ * Only an Admin or a Super Admin picks the dates (ADR-280). For every other role both are today:
+ * a range left in sessionStorage is ignored and setRange does nothing.
  */
 export function useReportFilters(reportKey: string, onApply?: () => void) {
   const { user } = useAuth();
+  const todayOnly = !useCanViewPastDays();
   const storageKey = `${STORAGE_PREFIX}:${user?.id ?? 'anonymous'}:${reportKey}`;
 
-  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey) ?? defaultReportFilterValues());
+  const [values, setValues] = useState<ReportFilterValues>(() => readStoredFilters(storageKey, todayOnly) ?? defaultReportFilterValues(todayOnly));
   const [applied, setApplied] = useState(values);
   const pendingApply = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Same test writeStoredFilters uses: a range equal to the default when it was set is the default.
+  const datesAreDefault = useRef(isSameRange(values.range, defaultRange(todayOnly)));
+  const moveDefaultDatesToToday = useRef<() => void>(() => {});
 
   useEffect(() => () => clearTimeout(pendingApply.current), []);
 
@@ -114,21 +135,34 @@ export function useReportFilters(reportKey: string, onApply?: () => void) {
     else apply();
   }
 
+  moveDefaultDatesToToday.current = () => {
+    const today = defaultRange(todayOnly);
+    if (!datesAreDefault.current || isSameRange(values.range, today)) return;
+    const next = { ...values, range: today };
+    writeStoredFilters(storageKey, next, todayOnly);
+    commit(next, 0);
+  };
+
+  useEffect(() => onAccountsRefresh(() => moveDefaultDatesToToday.current()), []);
+
   function setRange(range: ReportDateRange) {
+    if (todayOnly) return;
+    datesAreDefault.current = isSameRange(range, defaultRange(todayOnly));
     const next = { ...values, range };
-    writeStoredFilters(storageKey, next);
+    writeStoredFilters(storageKey, next, todayOnly);
     commit(next, TYPING_APPLY_DELAY_MS);
   }
 
   function setFilters(filters: ProfitReportFilterState) {
     const next = { ...values, filters };
-    writeStoredFilters(storageKey, next);
+    writeStoredFilters(storageKey, next, todayOnly);
     commit(next, filters.search === values.filters.search ? 0 : TYPING_APPLY_DELAY_MS);
   }
 
   function reset() {
+    datesAreDefault.current = true;
     clearStoredFilters(storageKey);
-    commit(defaultReportFilterValues(), 0);
+    commit(defaultReportFilterValues(todayOnly), 0);
   }
 
   return {

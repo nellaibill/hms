@@ -38,6 +38,12 @@ internal class InvoiceRevertRequestRepository : IInvoiceRevertRequestRepository
             requests = requests.Where(r => r.Status == status);
         }
 
+        if (query.HistoryFrom is { } historyFrom)
+        {
+            var fromUtc = historyFrom.UtcDateTime;
+            requests = requests.Where(r => r.Status == InvoiceRevertRequestStatus.Pending || r.CreatedAt >= fromUtc || r.DecidedAt >= fromUtc);
+        }
+
         requests = query.Status == InvoiceRevertRequestStatus.Pending
             ? requests.OrderBy(r => r.CreatedAt)
             : requests.OrderByDescending(r => r.CreatedAt);

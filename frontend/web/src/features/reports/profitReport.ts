@@ -2,6 +2,8 @@ import { BILLING_TYPES, describeReportService, invoiceSequenceNumber, resolveIte
 import { OP_ENCOUNTER_TYPES, type OpReportKey } from './accountsCategories';
 import type { BreakdownRow } from './incomeExpenseReport';
 import type { ReportDateRange } from './types';
+import type { OpdTokenQueue } from '@hms/shared';
+import { resolveDiagnosticServiceCategoryId } from '@/features/diagnostics';
 import { hospitalDateOf } from '@/lib/hospitalTime';
 
 /** A bill's day is its calendar day in India (ADR-147): one made at 12:30 AM IST belongs to that
@@ -38,6 +40,14 @@ export interface ProfitReportRow {
    * not `consultantId` (see InvoiceLineItemResponse.billedConsultantId's own doc comment), so
    * this stays populated even after the line item is paid. */
   billedConsultantId?: string;
+  /** ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199); unset on other lines
+   * and until the consultation fee is paid. */
+  tokenLabel?: string;
+  tokenQueue?: OpdTokenQueue;
+  /** A Radiology line's scan category (Digital X-ray, Cardiology, Ultrasound…), for the
+   * Radiology OP Report's Category filter (ADR-200); unset on other lines and on an "Others"
+   * scan, which has no master service. */
+  serviceCategoryId?: string;
   quantity: number;
   /** quantity × unitPrice — what the line was charged before any discount. */
   charge: number;
@@ -72,8 +82,9 @@ export interface ProfitReportRow {
 
 /** Columns a profit table, printout or summary can leave out (ADR-126). OP Report leaves out
  * Revenue and Running cost too, and Cost where a sub-report's only cost is the running cost
- * (ADR-158). */
-export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin' | 'revenue' | 'cost' | 'runningCost';
+ * (ADR-158). Charge and the profit column (OP Report's Hospital Cost) go only from OP Report's
+ * consultant cost printout (ADR-226, consultantCostPrintColumns). */
+export type OptionalProfitColumn = 'date' | 'type' | 'department' | 'consultant' | 'margin' | 'revenue' | 'cost' | 'runningCost' | 'charge' | 'profit';
 export type HiddenProfitColumns = Partial<Record<OptionalProfitColumn, boolean>>;
 
 /** OP Report leaves out a column whose value the filters already fix — the Date for a single
@@ -138,6 +149,14 @@ export interface OpSubReport {
   /** Collection Summary leaves its Consultant Amount out: Lab pays no consultant anything
    * (ADR-168), so the column would only ever read ₹0. */
   hideConsultantAmount?: boolean;
+  /** The Token column (ADR-200): each consultation's OPD token. Consultation only, since no
+   * other line has one. */
+  showToken?: boolean;
+  /** The Category filter (ADR-200): Digital X-ray, Cardiology, Ultrasound… Radiology only. */
+  showScanCategory?: boolean;
+  /** The Service filter: Regular, Priority… on Consultation (ADR-242); General Blue File, ANC
+   * File… on File (ADR-259). */
+  showServiceFilter?: boolean;
 }
 
 /** OP Report's sub-reports (ADR-155). All Services is the report as it was (ADR-124/141). Each
@@ -145,7 +164,9 @@ export interface OpSubReport {
  * - Consultation and Procedure: the consultant's share (ADR-124);
  * - Lab: none; its only cost is the running cost, which OP Report doesn't show (ADR-158/166);
  * - Radiology: the reporting doctor's share (ADR-140), and Injection: the share of the doctor who
- *   gives it (ADR-172; most have none), each without the running cost (ADR-158).
+ *   gives it (ADR-172; most have none), each without the running cost (ADR-158);
+ * - File: none, as Lab; a file line is billed without a consultant, so it has no Consultant
+ *   column or filter either (ADR-258).
  * What's left after the doctor's part is the hospital's ("Hospital Cost", ADR-166) in every one.
  * No sub-report shows Revenue. */
 export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
@@ -163,6 +184,8 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     labels: OP_REPORT_PROFIT_LABELS,
     showDepartment: true,
     showConsultant: true,
+    showToken: true,
+    showServiceFilter: true,
   },
   laboratory: {
     title: 'Lab OP Report',
@@ -183,6 +206,7 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     hideCost: true,
     showDepartment: false,
     showConsultant: true,
+    showScanCategory: true,
   },
   procedure: {
     title: 'Procedure OP Report',
@@ -202,6 +226,17 @@ export const OP_SUB_REPORTS: Record<OpReportKey, OpSubReport> = {
     showDepartment: false,
     showConsultant: true,
   },
+  file: {
+    title: 'File OP Report',
+    subtitle: "File charges billed on OP and Emergency visits — the hospital's share for the selected period.",
+    billingType: 'File',
+    labels: { cost: 'Running Cost', profit: 'Hospital Cost', hospitalShare: true },
+    hideCost: true,
+    showDepartment: false,
+    showConsultant: false,
+    hideConsultantAmount: true,
+    showServiceFilter: true,
+  },
 };
 
 /** The filters a sub-report applies (ADR-155). OP Report's sub-reports share one set of stored
@@ -213,7 +248,30 @@ export function opSubReportFilters(subReport: OpSubReport, filters: ProfitReport
     billingTypes: subReport.billingType ? [subReport.billingType] : filters.billingTypes,
     departmentId: subReport.showDepartment ? filters.departmentId : undefined,
     consultantId: subReport.showConsultant ? filters.consultantId : undefined,
+    scanCategoryId: subReport.showScanCategory ? filters.scanCategoryId : undefined,
+    serviceLabel: subReport.showServiceFilter ? filters.serviceLabel : undefined,
   };
+}
+
+/** A sub-report's Service filter choices: the Service names the report shows for its kind of
+ * service, each once — the Masters names first (on Consultation the consultation types in Masters
+ * order, "Regular", "Priority"…, ADR-242; on File the active File services by name, ADR-259), then
+ * any other name on the report's own lines of that kind (one no longer listed in Masters). */
+export function serviceFilterOptions(
+  billingType: BillingType,
+  masterLabels: readonly string[],
+  rows: readonly Pick<ProfitReportRow, 'billingType' | 'serviceLabel'>[],
+): string[] {
+  const rowLabels = rows.filter((row) => row.billingType === billingType).map((row) => row.serviceLabel);
+  return [...new Set([...masterLabels, ...rowLabels])].filter(Boolean);
+}
+
+/** OP Report's sub-reports keep one Service choice among their shared filters, so one picked on
+ * Consultation is still stored when File opens, and the other way round. A sub-report applies it
+ * only when it is one of its own choices (ADR-259); otherwise it lists every service, as its
+ * dropdown then reads "All services". */
+export function withOwnServiceChoice(filters: ProfitReportFilterState, serviceOptions: readonly string[] | undefined): ProfitReportFilterState {
+  return filters.serviceLabel && !serviceOptions?.includes(filters.serviceLabel) ? { ...filters, serviceLabel: undefined } : filters;
 }
 
 /** Lines that pay no share to the billed consultant: Laboratory and Radiology (ADR-141), whose
@@ -357,6 +415,9 @@ export function getProfitRows(billings: Billing[], range: ReportDateRange): Prof
         serviceLabel,
         departmentId: item.departmentId,
         billedConsultantId: item.billedConsultantId,
+        tokenLabel: item.tokenLabel,
+        tokenQueue: item.tokenQueue,
+        serviceCategoryId: item.billingType === 'Radiology' ? resolveDiagnosticServiceCategoryId(item.serviceId) : undefined,
         quantity: item.quantity,
         charge,
         discount: item.discount,
@@ -511,11 +572,27 @@ export function sortRowsByInvoiceAscending<T extends Pick<ProfitReportRow, 'invo
 
 /** The money columns a profit table shows after Qty, as in ProfitTable and ProfitReportPrint:
  * Charge, Discount, Revenue, Doctor's share, Running cost, cost, profit, Margin — less the
- * hidden ones. `leading` is the columns before Charge (Date … Qty) that a totals row's label spans. */
-export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSplit: boolean): { leading: number; total: number } {
-  const leading = 8 - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
-  const money = [true, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, true, !hidden.margin].filter(Boolean).length;
+ * hidden ones. `leading` is the columns before Charge (Date … Token, Qty) that a totals row's
+ * label spans; Token only where the report shows it (ADR-200). */
+/** OP Report's Grand Amount (ADR-202): the Total Amount (every line's charge) less the discount
+ * given, i.e. what the patients were billed after discounts. */
+export function grandAmount(totals: Pick<ProfitTotals, 'totalCharge' | 'totalDiscount'>): number {
+  return roundToPaise(totals.totalCharge - totals.totalDiscount);
+}
+
+export function profitTableColumnCounts(hidden: HiddenProfitColumns, showCostSplit: boolean, showToken = false): { leading: number; total: number } {
+  const leading = 8 + (showToken ? 1 : 0) - (['date', 'type', 'department', 'consultant'] as const).filter((column) => hidden[column]).length;
+  const money = [!hidden.charge, true, !hidden.revenue, showCostSplit, showCostSplit && !hidden.runningCost, !hidden.cost, !hidden.profit, !hidden.margin].filter(Boolean).length;
   return { leading, total: leading + money };
+}
+
+/** OP Report's "Print Consultant Cost" (ADR-226): the printout as on screen, less Charge and
+ * Hospital Cost, so only the Consultant Cost and the Discount are left of the money. The cost
+ * column is the consultant's (consultantCostOf, with OP_REPORT_PROFIT_LABELS) on every
+ * sub-report, so a scan's or an injection's doctor's share shows there as it does on All
+ * Services (ADR-183), and the doctor's share and running cost columns stay out. */
+export function consultantCostPrintColumns(hidden: HiddenProfitColumns): HiddenProfitColumns {
+  return { ...hidden, charge: true, profit: true, revenue: true, runningCost: true, margin: true, cost: false };
 }
 
 /** A head's cost subtotal is "—" where its lines pay no consultant's share and the report's cost
@@ -591,6 +668,12 @@ export interface ProfitReportFilterState {
   billingTypes?: ReportBillingType[];
   departmentId?: string;
   consultantId?: string;
+  /** The Radiology OP Report's Category (ADR-200): only scans of this Diagnostic Category
+   * (Digital X-ray, Cardiology, Ultrasound…). */
+  scanCategoryId?: string;
+  /** The Consultation OP Report's Service (ADR-242): only lines whose Service reads this
+   * ("Regular", "Priority"…). */
+  serviceLabel?: string;
   /** Case-insensitive substring match against service/package name, patient name, or invoice
    * number — one box standing in for a formal per-catalog service/package picker, since
    * diagnostic tests/services/consultation types live in separate Masters catalogs with no
@@ -639,7 +722,7 @@ export function billingTypesSummary(filters: Pick<ProfitReportFilterState, 'bill
 }
 
 /** What filterProfitRows reads from a row — shared by OP Report rows and Collection Summary rows. */
-export type FilterableReportRow = Pick<ProfitReportRow, 'billingType' | 'departmentId' | 'billedConsultantId' | 'serviceLabel' | 'patientName' | 'invoiceNumber'>;
+export type FilterableReportRow = Pick<ProfitReportRow, 'billingType' | 'departmentId' | 'billedConsultantId' | 'serviceLabel' | 'patientName' | 'invoiceNumber' | 'serviceCategoryId'>;
 
 /** Applies the OP Report's filter bar on top of the date-ranged rows — plain
  * `.filter()`, no different in kind from the date-range filter `getProfitRows` already applies,
@@ -650,6 +733,8 @@ export function filterProfitRows<T extends FilterableReportRow>(rows: T[], filte
     if (filters.billingTypes?.length && !filters.billingTypes.includes(row.billingType)) return false;
     if (filters.departmentId && row.departmentId !== filters.departmentId) return false;
     if (filters.consultantId && row.billedConsultantId !== filters.consultantId) return false;
+    if (filters.scanCategoryId && row.serviceCategoryId !== filters.scanCategoryId) return false;
+    if (filters.serviceLabel && row.serviceLabel !== filters.serviceLabel) return false;
     if (search) {
       const haystack = `${row.serviceLabel} ${row.patientName} ${row.invoiceNumber ?? ''}`.toLowerCase();
       if (!haystack.includes(search)) return false;

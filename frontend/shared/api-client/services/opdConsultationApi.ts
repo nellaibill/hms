@@ -15,6 +15,8 @@ import type {
   ScheduledVisitQuery,
   StructureConsultationNoteRequest,
   StructuredConsultationNoteFields,
+  VisitLabel,
+  VisitLabelQuery,
 } from '../../dtos';
 import type { HttpClient } from '../httpClient';
 
@@ -59,6 +61,14 @@ export class OpdConsultationApi {
   /** Catalog-linked investigations ordered on one visit — OPD Billing Entry pre-adds these. */
   async listBillableInvestigations(visitId: string): Promise<BillableInvestigation[]> {
     const response = await this.client.get<BillableInvestigation[]>(API_ROUTES.opdConsultations.billableInvestigations, { query: { visitId } });
+    return response.data;
+  }
+
+  /** What an "OP test done" label prints about the visit a scan or lab test was billed on. */
+  async getVisitLabel(query: VisitLabelQuery): Promise<VisitLabel> {
+    const response = await this.client.get<VisitLabel>(API_ROUTES.opdConsultations.visitLabel, {
+      query: { patientId: query.patientId, visitId: query.visitId, consultantId: query.consultantId ?? undefined },
+    });
     return response.data;
   }
 

@@ -94,7 +94,7 @@ internal sealed class DailyBackupSchedulerService : BackgroundService
     private async Task RunBackupAsync(CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IPgDumpRunner>();
+        var runner = scope.ServiceProvider.GetRequiredService<IBackupRunner>();
         var storage = scope.ServiceProvider.GetRequiredService<IBackupStorage>();
         var tenantDirectory = scope.ServiceProvider.GetRequiredService<ITenantDirectory>();
 
@@ -103,7 +103,7 @@ internal sealed class DailyBackupSchedulerService : BackgroundService
 
         var mastersConnectionString = _configuration.GetConnectionString("Platform")
             ?? throw new InvalidOperationException("Missing 'ConnectionStrings:Platform' configuration value.");
-        await DumpOneAsync(runner, storage, MastersKey, "Masters", mastersConnectionString, today, cancellationToken);
+        await DumpOneAsync(runner, MastersKey, "Masters", mastersConnectionString, cancellationToken);
 
         IReadOnlyList<TenantInfo> tenants;
         try
@@ -122,7 +122,7 @@ internal sealed class DailyBackupSchedulerService : BackgroundService
         {
             // One tenant's failure must not stop the rest — DumpOneAsync logs and returns
             // rather than throwing, so this loop always runs to completion.
-            await DumpOneAsync(runner, storage, tenant.Id.ToString(), tenant.HospitalCode, tenant.ConnectionString, today, cancellationToken);
+            await DumpOneAsync(runner, tenant.Id.ToString(), tenant.HospitalCode, tenant.ConnectionString, cancellationToken);
         }
 
         await storage.CleanupOldBackupsAsync(cancellationToken);
@@ -130,19 +130,17 @@ internal sealed class DailyBackupSchedulerService : BackgroundService
     }
 
     private async Task DumpOneAsync(
-        IPgDumpRunner runner,
-        IBackupStorage storage,
+        IBackupRunner runner,
         string key,
         string label,
         string connectionString,
-        DateOnly date,
         CancellationToken cancellationToken)
     {
-        var outputPath = storage.ResolveOutputPath(key, date);
-        var result = await runner.RunAsync(connectionString, outputPath, cancellationToken);
-        if (result.Succeeded)
+        // Waits if a Super Admin's "Back up now" for the same hospital is running (ADR-198).
+        var result = await runner.RunAsync(key, connectionString, BackupKind.Daily, waitIfBusy: true, cancellationToken);
+        if (result.Status == BackupRunStatus.Succeeded)
         {
-            _logger.LogInformation("Backed up {Label} successfully to {Path}.", label, outputPath);
+            _logger.LogInformation("Backed up {Label} successfully to {Path}.", label, result.Backup?.FilePath);
         }
         else
         {

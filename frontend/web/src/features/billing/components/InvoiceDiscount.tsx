@@ -8,9 +8,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
 import { describeBillingItem, formatCurrency, toDiscountableLines } from '../billingCalculations';
 import { describeDiscountEntry, type DiscountableLine } from '../billingDiscount';
+import { issuedTokensText } from '../billTokens';
 import {
   useApproveDiscountMutation,
   useInvoiceDiscountStatusQuery,
@@ -159,12 +161,13 @@ function describeDiscountApprover(approval: InvoiceDiscountApprovalResponse): st
   return approval.approverType === 'Consultant' && approval.consultantId ? resolveRecordLabel('consultant', approval.consultantId) : 'Super Admin';
 }
 
-/** A Super Admin may decide any waiting part; a consultant's login only the part for their own fees. */
+/** A Super Admin, or a role allowed to approve discounts (ADR-236), may decide any waiting part; a
+ * consultant's login only the part for their own fees. */
 function useCanDecide() {
-  const { user, scopedConsultantId } = useAuth();
+  const { hasPermission, scopedConsultantId } = useAuth();
   return (approval: InvoiceDiscountApprovalResponse) =>
     approval.status === 'Pending' &&
-    (user?.role === 'superAdmin' || (approval.approverType === 'Consultant' && Boolean(scopedConsultantId) && approval.consultantId === scopedConsultantId));
+    (hasPermission(BILLING_PERMISSIONS.approveDiscounts) || (approval.approverType === 'Consultant' && Boolean(scopedConsultantId) && approval.consultantId === scopedConsultantId));
 }
 
 interface DiscountDecisionDialogProps {
@@ -210,6 +213,10 @@ function DiscountDecisionDialog({ decision, request, approval, onBehalf, isSavin
             <span className="text-muted-foreground">Reason given: </span>
             <span className="text-foreground">{request.reason}</span>
           </div>
+          {/* ADR-238: given from Edit Bill on a paid line — approving refunds it. */}
+          {request.refundMethod && (
+            <div className="text-foreground">This bill is paid — approving refunds the discount to the patient by {PAYMENT_METHOD_LABELS[request.refundMethod]}.</div>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="discount-decision-notes">
@@ -381,7 +388,10 @@ export function InvoiceDiscountBanner({ billing }: { billing: Billing }) {
           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <div className="flex flex-1 flex-col gap-1">
             <span className="font-medium text-foreground">
-              Discount of {formatCurrency(latest.totalDiscount)} waiting for approval — collect payment once every part is decided
+              Discount of {formatCurrency(latest.totalDiscount)} waiting for approval —{' '}
+              {latest.refundMethod
+                ? `refunded by ${PAYMENT_METHOD_LABELS[latest.refundMethod]} once it's approved` // ADR-238: a paid bill's discount
+                : 'collect payment once every part is decided'}
             </span>
             {requested}
           </div>
@@ -576,7 +586,7 @@ export function CollectPaymentButton({ billing, onPaid }: { billing: Billing; on
             setIsOpen(false);
             toast({
               title: updated.opNumber ? `Payment collected — OP No ${updated.opNumber}` : 'Payment collected',
-              description: `${updated.patientName} (${updated.patientUhid})`,
+              description: [issuedTokensText(updated), `${updated.patientName} (${updated.patientUhid})`].filter(Boolean).join(' · '),
               variant: 'success',
             });
             onPaid?.(updated);

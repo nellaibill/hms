@@ -61,6 +61,12 @@ internal class LabOrder : Entity
     public DateTime? ReportReleasedAt { get; private set; }
     public Guid? ReportReleasedBy { get; private set; }
 
+    /// <summary>ADR-270: the last time results were saved on this order (Save result, result
+    /// entry), printed on the lab report as its Report Generation Time. Saving again, to correct
+    /// a result or add another test's, moves it on. Unlike ReportGeneratedAt it plays no part in
+    /// OverallStatus.</summary>
+    public DateTime? ResultsSavedAt { get; private set; }
+
     private readonly List<LabOrderItem> _items = [];
 
     /// <summary>The order's items, leaving out any taken off by <see cref="RemoveItem"/>
@@ -261,6 +267,14 @@ internal class LabOrder : Entity
         MarkUpdated(updatedBy);
     }
 
+    /// <summary>ADR-270: results were just saved on this order's items (LabOrderService's
+    /// SaveOrderResultsAsync): the report's Report Generation Time becomes now.</summary>
+    public void RecordResultsSaved(Guid? actorId)
+    {
+        ResultsSavedAt = DateTime.UtcNow;
+        MarkUpdated(actorId);
+    }
+
     /// <summary>Caller (LabOrderService) pre-checks the same precondition to return a proper
     /// Result.Failure(NotAllItemsVerified) with a clear message; repeated here since it's a
     /// genuine invariant of a report-generated LabOrder, not just an HTTP-layer concern —
@@ -321,12 +335,13 @@ internal class LabOrder : Entity
     /// ADR-193: takes a test off the order when its bill line is removed or changed to another
     /// test. Soft-deleted, so it drops out of every list but stays on record. Only a test the lab
     /// hasn't started on — once a sample is collected it's real work, and Billing refuses the
-    /// edit before it gets here.
+    /// edit before it gets here. ADR-262: except <paramref name="evenIfStarted"/>, when an Admin
+    /// or Super Admin removed or changed that bill line: the test goes, its results with it.
     /// </summary>
-    public void RemoveItem(Guid itemId, Guid? deletedBy)
+    public void RemoveItem(Guid itemId, Guid? deletedBy, bool evenIfStarted = false)
     {
         var item = _items.First(i => i.Id == itemId && !i.IsDeleted);
-        if (item.IsStarted)
+        if (item.IsStarted && !evenIfStarted)
         {
             throw new InvalidOperationException($"'{item.TestName}' has already been started by the lab and can't be removed.");
         }

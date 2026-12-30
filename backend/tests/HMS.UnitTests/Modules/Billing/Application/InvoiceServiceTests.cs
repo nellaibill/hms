@@ -5,6 +5,7 @@ using HMS.Modules.Billing.Application;
 using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
@@ -14,6 +15,7 @@ using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace HMS.UnitTests.Modules.Billing.Application;
@@ -36,7 +38,9 @@ public class InvoiceServiceTests
     private readonly IConsultationTypeService _consultationTypeService = Substitute.For<IConsultationTypeService>();
     private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly IBillingSettingsService _billingSettings = Substitute.For<IBillingSettingsService>();
+    private readonly IUserNameLookup _userNames = Substitute.For<IUserNameLookup>();
     private readonly ILogger<InvoiceService> _logger = Substitute.For<ILogger<InvoiceService>>();
+    private readonly IIpAdvanceReceipts _ipAdvances = Substitute.For<IIpAdvanceReceipts>();
     private readonly InvoiceService _sut;
     private readonly Guid _patientId = Guid.NewGuid();
     private readonly Guid _visitId = Guid.NewGuid();
@@ -60,14 +64,25 @@ public class InvoiceServiceTests
             _consultationTypeService,
             _activityLog,
             _billingSettings,
-            _logger);
+            _userNames,
+            _logger,
+            ipAdvances: _ipAdvances);
         _billingSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(BillingApprovalSettings.Default);
+        _ipAdvances.GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns([]);
 
         _patientService.GetByIdAsync(_patientId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientResponse>.Success(new PatientResponse()));
         _numberGenerator.NextInvoiceNumberAsync(Arg.Any<CancellationToken>()).Returns("INV-2026-000001");
         _patientVisitService.GetByIdAsync(_patientId, _visitId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitId = _visitId, PatientId = _patientId, VisitType = VisitType.OP }));
+        // ADR-204: by default the bill stays on the visit it was sent for (its doctors already on it).
+        _patientVisitService.EnsureCounterConsultationsAsync(default, default, default!, default, default)
+            .ReturnsForAnyArgs(ci => Result<Guid>.Success(ci.ArgAt<Guid?>(1) ?? ci.ArgAt<Guid>(0)));
+        // ADR-229: the same visit is the one checked for an already-billed consultation (null: a
+        // new visit would be recorded), and the patient has no earlier bills.
+        _patientVisitService.FindCounterVisitAsync(default, default, default!, default)
+            .ReturnsForAnyArgs(ci => Result<Guid?>.Success(ci.ArgAt<Guid?>(1)));
+        _repository.GetByPatientIdAsync(default, default).ReturnsForAnyArgs(Array.Empty<Invoice>());
     }
 
     private CreateInvoiceRequest ValidRequest() => new()
@@ -81,6 +96,214 @@ public class InvoiceServiceTests
             new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, DepartmentId = "cardiology", ConsultantId = "dr-revathi", Quantity = 1, UnitPrice = 720m },
         ],
     };
+
+    /// <summary>A consultation as OPD Billing Entry sends it: real consultant and department ids.</summary>
+    private CreateInvoiceRequest CounterConsultation(Guid visitId, Guid consultantId, Guid departmentId) => ValidRequest() with
+    {
+        VisitId = visitId,
+        Items =
+        [
+            new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, DepartmentId = departmentId.ToString(), ConsultantId = consultantId.ToString(), Quantity = 1, UnitPrice = 300m },
+        ],
+    };
+
+    // ADR-204: a patient picked in OPD Billing Entry with no visit got a consultation bill with no
+    // visit, so its paid fee got no token, no OP No and no place in the doctor's OPD list.
+    [Fact]
+    public async Task CreateAsync_ForAConsultationWithNoVisit_BillsItOnTheVisitPatientsRecords()
+    {
+        var consultantId = Guid.NewGuid();
+        var departmentId = Guid.NewGuid();
+        var recordedVisitId = Guid.NewGuid();
+        _patientVisitService.EnsureCounterConsultationsAsync(_patientId, Arg.Is<Guid?>(v => v == null), Arg.Any<IReadOnlyList<VisitConsultationRequest>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<Guid>.Success(recordedVisitId));
+        Invoice? saved = null;
+        await _repository.AddAsync(Arg.Do<Invoice>(i => saved = i), Arg.Any<CancellationToken>());
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, consultantId, departmentId), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        saved!.VisitId.Should().Be(recordedVisitId);
+        saved.EncounterType.Should().Be(VisitType.OP);
+        await _patientVisitService.Received(1).EnsureCounterConsultationsAsync(
+            _patientId,
+            Arg.Is<Guid?>(v => v == null),
+            Arg.Is<IReadOnlyList<VisitConsultationRequest>>(c => c.Count == 1 && c[0].ConsultantId == consultantId && c[0].DepartmentId == departmentId),
+            Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForAConsultationOnAVisit_LetsPatientsPutTheDoctorOnThatVisit()
+    {
+        var consultantId = Guid.NewGuid();
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, consultantId, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.VisitId.Should().Be(_visitId);
+        await _patientVisitService.Received(1).EnsureCounterConsultationsAsync(
+            _patientId, _visitId, Arg.Is<IReadOnlyList<VisitConsultationRequest>>(c => c.Single().ConsultantId == consultantId), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheVisitCantBeRecorded_RefusesTheBill()
+    {
+        _patientVisitService.EnsureCounterConsultationsAsync(default, default, default!, default, default)
+            .ReturnsForAnyArgs(Result<Guid>.Failure("PATIENT_DATA_VERIFICATION_REQUIRED", "Edit and save the patient's details first."));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, Guid.NewGuid(), Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("PATIENT_DATA_VERIFICATION_REQUIRED");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithNoConsultation_LeavesTheVisitAlone()
+    {
+        var request = ValidRequest() with
+        {
+            VisitId = _patientId,
+            Items = [new CreateInvoiceLineItemRequest { BillingType = BillingType.Injection, ConsultantId = Guid.NewGuid().ToString(), DepartmentId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 150m }],
+        };
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.VisitId.Should().Be(_patientId);
+        await _patientVisitService.DidNotReceiveWithAnyArgs().EnsureCounterConsultationsAsync(default, default, default!, default, default);
+    }
+
+    // ADR-229: Guna Malarvizhi's INV-2026-582 (consultation) and INV-2026-583 (the same
+    // consultation again, with the File forgotten the first time) — both paid, both token R-19.
+
+    /// <summary>A paid bill already saved for <paramref name="visitId"/> with
+    /// <paramref name="consultantId"/>'s consultation, and the File when asked.</summary>
+    private Invoice GivenPaidConsultationBill(string number, Guid visitId, Guid consultantId, bool voided = false)
+    {
+        var bill = Invoice.Create(number, _patientId, visitId, "Guna Malarvizhi", "P-2026-31481",
+            [new InvoiceLineItemSpec(BillingType.Consultation, Guid.NewGuid().ToString(), consultantId.ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null, VisitType.OP);
+        bill.MarkItemPaid(bill.Items.Single().Id, null);
+        if (voided)
+        {
+            bill.Revert("Billed by mistake", null);
+        }
+
+        return bill;
+    }
+
+    private void GivenConsultant(Guid consultantId, string name) =>
+        _consultantService.GetByIdAsync(consultantId, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = consultantId, Name = name }));
+
+    private void GivenPatientBills(params Invoice[] bills) =>
+        _repository.GetByPatientIdAsync(_patientId, Arg.Any<CancellationToken>()).Returns(bills);
+
+    [Fact]
+    public async Task CreateAsync_WhenTheVisitAlreadyHasTheDoctorsConsultationBilled_RefusesTheBill()
+    {
+        var meena = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, meena));
+        var request = CounterConsultation(_visitId, meena, Guid.NewGuid()) with
+        {
+            Items =
+            [
+                .. CounterConsultation(_visitId, meena, Guid.NewGuid()).Items,
+                new CreateInvoiceLineItemRequest { BillingType = BillingType.File, ServiceId = Guid.NewGuid().ToString(), Quantity = 1, UnitPrice = 100m },
+            ],
+        };
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        result.Error.Should().Contain("Dr. S. Meena").And.Contain("INV-2026-582");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+        await _patientVisitService.DidNotReceiveWithAnyArgs().EnsureCounterConsultationsAsync(default, default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheEarlierConsultationBillWasCancelled_BillsItAgain()
+    {
+        var meena = Guid.NewGuid();
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, meena, voided: true));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForAnotherDoctorOnTheSameVisit_BillsIt()
+    {
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-582", _visitId, Guid.NewGuid()));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, Guid.NewGuid(), Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForTheSameDoctorOnAnEarlierVisit_BillsIt()
+    {
+        var meena = Guid.NewGuid();
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-102", Guid.NewGuid(), meena));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_visitId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithTheSameDoctorTwiceOnOneBill_RefusesIt()
+    {
+        var meena = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        var line = CounterConsultation(_visitId, meena, Guid.NewGuid()).Items[0];
+
+        var result = await _sut.CreateAsync(ValidRequest() with { Items = [line, line] }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        result.Error.Should().Contain("twice");
+    }
+
+    // A billing screen opened before another desk billed the visit sends no visit (or an older
+    // one); the check is on the visit Patients would put the bill on — today's, with the doctor.
+    [Fact]
+    public async Task CreateAsync_FromAScreenThatSentNoVisit_ChecksTheVisitTheBillWouldGoOn()
+    {
+        var meena = Guid.NewGuid();
+        var todaysVisitId = Guid.NewGuid();
+        GivenConsultant(meena, "Dr. S. Meena");
+        _patientVisitService.FindCounterVisitAsync(_patientId, Arg.Is<Guid?>(v => v == null), Arg.Any<IReadOnlyList<VisitConsultationRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(Result<Guid?>.Success(todaysVisitId));
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-599", todaysVisitId, meena));
+
+        var result = await _sut.CreateAsync(CounterConsultation(_patientId, meena, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Contain("INV-2026-599");
+        await _repository.DidNotReceive().AddAsync(Arg.Any<Invoice>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_OnAnEmergencyVisitWithTheDoctorBilled_RefusesTheBill()
+    {
+        var doctor = Guid.NewGuid();
+        var emergencyVisitId = Guid.NewGuid();
+        _patientVisitService.GetByIdAsync(_patientId, emergencyVisitId, Arg.Any<CancellationToken>())
+            .Returns(Result<PatientVisitResponse>.Success(new PatientVisitResponse { VisitId = emergencyVisitId, PatientId = _patientId, VisitType = VisitType.Emergency }));
+        GivenPatientBills(GivenPaidConsultationBill("INV-2026-590", emergencyVisitId, doctor));
+
+        var result = await _sut.CreateAsync(CounterConsultation(emergencyVisitId, doctor, Guid.NewGuid()), actorId: null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationAlreadyBilled);
+        await _patientVisitService.DidNotReceiveWithAnyArgs().FindCounterVisitAsync(default, default, default!, default);
+    }
 
     [Fact]
     public async Task CreateAsync_WithValidRequest_SavesInvoiceAndReturnsSuccess()
@@ -164,6 +387,68 @@ public class InvoiceServiceTests
         var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
+    }
+
+    // ADR-201: a consultant's own hospital charge for a type replaces the type's fee.
+    private void GivenConsultantFee(Guid consultantId, Guid typeId, decimal? hospitalCharge)
+    {
+        var charge = new ConsultationTypeChargeDto(typeId, 200m, hospitalCharge);
+        _consultantService.GetByIdAsync(consultantId, Arg.Any<CancellationToken>())
+            .Returns(Result<ConsultantResponse>.Success(new ConsultantResponse { Id = consultantId, Name = "Dr. K. Parimalam", ConsultationTypeCharges = [charge] }));
+    }
+
+    private CreateInvoiceRequest ConsultationRequest(Guid consultationTypeId, Guid consultantId, decimal unitPrice)
+    {
+        var request = ConsultationRequest(consultationTypeId, unitPrice);
+        return request with { Items = [request.Items[0] with { ConsultantId = consultantId.ToString() }] };
+    }
+
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(250, false)]
+    public async Task CreateAsync_WithTheConsultantsOwnHospitalCharge_BillsAtThatFeeNotTheTypes(int unitPrice, bool succeeds)
+    {
+        var typeId = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(typeId, 250m);
+        GivenConsultantFee(drParimalam, typeId, 300m);
+
+        var result = await _sut.CreateAsync(ConsultationRequest(typeId, drParimalam, unitPrice), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().Be(succeeds);
+        if (!succeeds)
+        {
+            result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+            result.Error.Should().Contain("consultant's own fee");
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithoutAHospitalChargeOfTheirOwn_StillBillsAtTheTypesFee()
+    {
+        var typeId = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(typeId, 250m);
+        GivenConsultantFee(drParimalam, typeId, hospitalCharge: null);
+
+        var result = await _sut.CreateAsync(ConsultationRequest(typeId, drParimalam, 300m), actorId: null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+    }
+
+    [Fact]
+    public async Task CreateAsync_OnCallWithTheConsultantsOwnFee_FixesTheChargeThatHadNoFee()
+    {
+        var onCallType = Guid.NewGuid();
+        var drParimalam = Guid.NewGuid();
+        GivenConsultationType(onCallType, amount: null);
+        GivenConsultantFee(drParimalam, onCallType, 500m);
+
+        var wrong = await _sut.CreateAsync(ConsultationRequest(onCallType, drParimalam, 450m), actorId: null, CancellationToken.None);
+        var right = await _sut.CreateAsync(ConsultationRequest(onCallType, drParimalam, 500m), actorId: null, CancellationToken.None);
+
+        wrong.ErrorCode.Should().Be(BillingErrorCodes.ConsultationChargeMismatch);
+        right.IsSuccess.Should().BeTrue();
     }
 
     [Fact]
@@ -429,6 +714,51 @@ public class InvoiceServiceTests
         await _patientVisitService.Received(1).AssignOpNumberAsync(_patientId, request.VisitId, Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
+    // ADR-199: the paid consultation's OPD token is given with the OP No and returned with it.
+    [Fact]
+    public async Task CreateAsync_PayingTheConsultation_GivesItsTokenForTheBilledConsultantAndType()
+    {
+        var typeId = Guid.NewGuid();
+        GivenConsultationType(typeId, 500m);
+        var consultantId = GivenConsultantCharging(typeId, share: 300m);
+        var request = SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, ConsultantId = consultantId.ToString(), ServiceId = typeId.ToString(), Quantity = 1, UnitPrice = 500m })
+            with { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 500m }] };
+        GivenOpNumberIssued(request.VisitId, "OP-2026-000044");
+        var token = new OpdTokenResponse { ConsultantId = consultantId, TokenQueue = OpdTokenQueue.Priority, TokenNumber = 1, TokenLabel = "P-1" };
+        _patientVisitService.AssignOpTokensAsync(_patientId, request.VisitId, Arg.Any<IReadOnlyList<PaidConsultation>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(Result<IReadOnlyList<OpdTokenResponse>>.Success([token]));
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Tokens.Should().ContainSingle().Which.TokenLabel.Should().Be("P-1");
+        await _patientVisitService.Received(1).AssignOpTokensAsync(
+            _patientId,
+            request.VisitId,
+            Arg.Is<IReadOnlyList<PaidConsultation>>(paid => paid.Single() == new PaidConsultation(consultantId, typeId)),
+            Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenGivingTheTokenThrows_StillSucceedsWithTheOpNumber()
+    {
+        var typeId = Guid.NewGuid();
+        GivenConsultationType(typeId, 500m);
+        var consultantId = GivenConsultantCharging(typeId, share: 300m);
+        var request = SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Consultation, ConsultantId = consultantId.ToString(), ServiceId = typeId.ToString(), Quantity = 1, UnitPrice = 500m })
+            with { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 500m }] };
+        GivenOpNumberIssued(request.VisitId, "OP-2026-000045");
+        _patientVisitService.AssignOpTokensAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<IReadOnlyList<PaidConsultation>>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns<Task<Result<IReadOnlyList<OpdTokenResponse>>>>(_ => throw new InvalidOperationException("database down"));
+
+        var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.OpNumber.Should().Be("OP-2026-000045");
+        result.Value.Tokens.Should().BeNull();
+    }
+
     [Fact]
     public async Task CreateAsync_LeavingTheConsultationUnpaid_IssuesNoOpNumber()
     {
@@ -554,6 +884,54 @@ public class InvoiceServiceTests
         result.Value!.PaymentStatus.Should().Be(PaymentStatus.Paid);
         await _paymentRepository.Received(1).AddAsync(Arg.Any<Payment>(), Arg.Any<CancellationToken>());
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PayLineFromAdvanceAsync_PaysTheLineByTheAdvancesModeAndLinksItToTheAdvance()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-000001",
+            _patientId,
+            Guid.NewGuid(),
+            "Aravind Nadar",
+            "NH20260001",
+            [new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+
+        var advanceId = Guid.NewGuid();
+
+        var result = await _sut.PayLineFromAdvanceAsync(
+            invoice.Id,
+            invoice.Items.Single().Id,
+            new AdvancePaymentRequest { AdvanceId = advanceId, Method = PaymentMethod.Upi, ReferenceNumber = " IP advance 13/12/2026 · UPI-4471 " },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Single().PaymentStatus.Should().Be(PaymentStatus.Paid);
+        await _paymentRepository.Received(1).AddAsync(
+            Arg.Is<Payment>(p => p.Method == PaymentMethod.Upi && p.Amount == 1000m && p.ReferenceNumber == "IP advance 13/12/2026 · UPI-4471" && p.AdvanceId == advanceId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RecordPaymentAsync_AtTheCounter_IsNotLinkedToAnAdvance()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-000001",
+            _patientId,
+            Guid.NewGuid(),
+            "Aravind Nadar",
+            "NH20260001",
+            [new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+
+        var result = await _sut.RecordPaymentAsync(invoice.Id, invoice.Items.Single().Id, new RecordPaymentRequest { Method = PaymentMethod.Cash }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await _paymentRepository.Received(1).AddAsync(Arg.Is<Payment>(p => p.AdvanceId == null && p.ReferenceNumber == null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -737,6 +1115,88 @@ public class InvoiceServiceTests
         result.Value![1].ReferenceNumber.Should().Be("UTR123");
         result.Value![0].InvoiceNumber.Should().Be("INV-2026-000020");
         result.Value![0].LineItem.Id.Should().Be(consultationLine.Id);
+        result.Value!.Should().OnlyContain(r => r.Source == CollectionSource.Counter);
+    }
+
+    // ADR-280: an older bill's printout asks for its own payments alone.
+    [Fact]
+    public async Task GetCollectionsAsync_ForOneBill_LeavesOutOtherBillsAndIpAdvances()
+    {
+        Invoice Bill(string number, string patient) => Invoice.Create(
+            number, _patientId, Guid.NewGuid(), patient, "41305",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", "dr-karthikeyan", null, null, 1, 400m, 0m, false, null)],
+            createdBy: null, VisitType.OP);
+        var printed = Bill("INV-2026-001201", "Muthulakshmi Sankaran");
+        var other = Bill("INV-2026-001202", "Esakkiappan Thevar");
+        var payment = Payment.Create(printed.Id, printed.Items.Single().Id, 400m, PaymentMethod.Upi, "UPI-55210", null);
+        _repository.GetPaymentsTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns([(Payment.Create(other.Id, other.Items.Single().Id, 400m, PaymentMethod.Cash, null, null), other), (payment, printed)]);
+        var from = new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.FromHours(5.5));
+
+        var result = await _sut.GetCollectionsAsync(new CollectionListQuery { From = from, To = from.AddDays(13), InvoiceId = printed.Id }, null, CancellationToken.None);
+
+        result.Value!.Select(r => r.PaymentId).Should().Equal(payment.Id);
+        await _ipAdvances.DidNotReceiveWithAnyArgs().GetTakenAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task GetCollectionsAsync_ListsEachIpAdvanceOnTheDayItWasTaken_AndMarksTheBillLinesItLaterPaid()
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-001183",
+            _patientId,
+            _patientId,
+            "Selvi Ramasamy",
+            "41221",
+            [
+                new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "NursingCharge: Nursing care", null, 1, 600m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.InpatientCharge, null, null, "BedCharge: Bed charge", null, 1, 1000m, 0m, false, null),
+            ],
+            createdBy: null);
+        var advanceId = Guid.NewGuid();
+        var fromAdvance = Payment.Create(invoice.Id, invoice.Items.First().Id, 600m, PaymentMethod.Cash, "IP advance 13/12/2026", null, advanceId);
+        var atCounter = Payment.Create(invoice.Id, invoice.Items.Last().Id, 1000m, PaymentMethod.Upi, null, null);
+        _repository.GetPaymentsTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns([(fromAdvance, invoice), (atCounter, invoice)]);
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType> { [invoice.VisitId] = VisitType.IP });
+        var takenAt = DateTime.UtcNow.AddDays(-2);
+        _ipAdvances.GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns([
+            new IpAdvanceReceipt
+            {
+                AdvanceId = advanceId,
+                TakenAt = takenAt,
+                Amount = 600m,
+                Method = PaymentMethod.Cash,
+                ReferenceNumber = "Paid by husband",
+                PatientId = _patientId,
+                PatientName = "Selvi Ramasamy",
+                PatientUhid = "41221",
+                AdmissionNumber = "ADM-2026-2",
+            },
+        ]);
+        var from = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(5.5));
+
+        var result = await _sut.GetCollectionsAsync(new CollectionListQuery { From = from, To = from.AddDays(31) }, null, CancellationToken.None);
+
+        await _ipAdvances.Received(1).GetTakenAsync(
+            new DateTime(2026, 11, 30, 18, 30, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 31, 18, 30, 0, DateTimeKind.Utc),
+            Arg.Any<CancellationToken>());
+        // Oldest first: the advance on the day it was taken, then the bill's two payments.
+        result.Value!.Select(r => (r.Source, r.Amount, r.Method)).Should().Equal(
+            (CollectionSource.IpAdvance, 600m, PaymentMethod.Cash),
+            (CollectionSource.FromIpAdvance, 600m, PaymentMethod.Cash),
+            (CollectionSource.Counter, 1000m, PaymentMethod.Upi));
+        var advance = result.Value![0];
+        advance.PaidAt.Should().Be(takenAt);
+        advance.PaymentId.Should().Be(advanceId);
+        advance.InvoiceId.Should().BeEmpty();
+        advance.InvoiceNumber.Should().Be("ADM-2026-2");
+        advance.PatientName.Should().Be("Selvi Ramasamy");
+        advance.ReferenceNumber.Should().Be("Paid by husband");
+        advance.EncounterType.Should().Be(VisitType.IP);
+        advance.LineItem.Should().BeEquivalentTo(new { BillingType = BillingType.InpatientCharge, ServiceId = "IP advance", Total = 600m, PaymentStatus = PaymentStatus.Paid });
     }
 
     [Fact]
@@ -765,6 +1225,8 @@ public class InvoiceServiceTests
 
         result.Value!.Should().ContainSingle().Which.Amount.Should().Be(400m);
         result.Value![0].EncounterType.Should().BeNull();
+        // An IP advance names no consultant (ADR-257).
+        await _ipAdvances.DidNotReceive().GetTakenAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -799,6 +1261,108 @@ public class InvoiceServiceTests
         await _patientVisitService.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default, default);
     }
 
+    // ADR-200: the OP Report shows each consultation line's OPD token.
+    private static OpdTokenResponse Token(Guid consultantId, OpdTokenQueue queue, int number) => new()
+    {
+        ConsultationId = Guid.NewGuid(),
+        ConsultantId = consultantId,
+        TokenDate = new DateOnly(2026, 12, 6),
+        TokenQueue = queue,
+        TokenNumber = number,
+        TokenLabel = OpdTokenLabel.Format(queue, number),
+    };
+
+    [Fact]
+    public async Task GetPagedAsync_GivesEachConsultationLineItsDoctorsTokenInOneLookup()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var drLakshmanan = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
+        var opBill = Invoice.Create(
+            "INV-2026-137",
+            _patientId,
+            visitId,
+            "Petchiammal Muthu",
+            "41030",
+            [
+                new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 250m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.Consultation, "gen-med", drLakshmanan.ToString(), null, null, 1, 250m, 0m, false, null),
+                new InvoiceLineItemSpec(BillingType.Laboratory, "lab", drKarthikeyan.ToString(), "cbc", null, 1, 250m, 0m, false, null),
+            ],
+            createdBy: null);
+        // A walk-in bill with no registered visit carries the patient's id as its visit.
+        var walkInBill = Invoice.Create(
+            "INV-2026-138",
+            _patientId,
+            _patientId,
+            "Petchiammal Muthu",
+            "41030",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>())
+            .Returns((new List<Invoice> { opBill, walkInBill }, 2));
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType>());
+        // Only Dr. Karthikeyan's line is paid, so only it has a token.
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, IReadOnlyList<OpdTokenResponse>> { [visitId] = [Token(drKarthikeyan, OpdTokenQueue.Regular, 3)] });
+
+        var page = await _sut.GetPagedAsync(new InvoiceListQuery(), CancellationToken.None);
+
+        page.Items[0].Items.Select(i => (i.TokenLabel, i.TokenQueue)).Should().Equal(
+            ("R-3", OpdTokenQueue.Regular),
+            (null, null),
+            (null, null));
+        page.Items[1].Items.Single().TokenLabel.Should().BeNull();
+        await _patientVisitService.Received(1).GetOpdTokensAsync(
+            Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(visitId)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WhenTheTokenLookupFails_StillListsTheBills()
+    {
+        var bill = Invoice.Create(
+            "INV-2026-139",
+            _patientId,
+            Guid.NewGuid(),
+            "Vanitha Selvakumar",
+            "41032",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "gen-med", Guid.NewGuid().ToString(), null, null, 1, 250m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>()).Returns((new List<Invoice> { bill }, 1));
+        _patientVisitService.GetVisitTypesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, VisitType>());
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
+
+        var page = await _sut.GetPagedAsync(new InvoiceListQuery(), CancellationToken.None);
+
+        page.Items.Should().ContainSingle().Which.Items.Single().TokenLabel.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_GivesTheConsultationLineItsToken()
+    {
+        var drKarthikeyan = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
+        var bill = Invoice.Create(
+            "INV-2026-138",
+            _patientId,
+            visitId,
+            "Isakki Raja",
+            "41031",
+            [new InvoiceLineItemSpec(BillingType.Consultation, "ortho", drKarthikeyan.ToString(), null, null, 1, 400m, 0m, false, null)],
+            createdBy: null);
+        _repository.GetByIdAsync(bill.Id, Arg.Any<CancellationToken>()).Returns(bill);
+        _patientVisitService.GetOpdTokensAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, IReadOnlyList<OpdTokenResponse>> { [visitId] = [Token(drKarthikeyan, OpdTokenQueue.Priority, 1)] });
+
+        var result = await _sut.GetByIdAsync(bill.Id, CancellationToken.None);
+
+        result.Value!.Items.Single().Should().Match<InvoiceLineItemResponse>(i => i.TokenLabel == "P-1" && i.TokenQueue == OpdTokenQueue.Priority);
+    }
+
     // ADR-134: the bill keeps its visit's encounter type so Accounts can list OP and IP apart.
     [Fact]
     public async Task CreateAsync_SavesTheVisitsEncounterTypeOnTheBill()
@@ -828,12 +1392,18 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_ForACounterBillWithNoVisit_SavesNoEncounterType()
+    public async Task CreateAsync_ForACounterBillWithNoVisit_SavesItAsOp()
     {
+        // ADR-203: a patient billed with no visit on record (say an old patient brought over by
+        // UHID) is an OP bill. Saved with none, OP Report and Collection Summary left it out.
+        Invoice? saved = null;
+        await _repository.AddAsync(Arg.Do<Invoice>(i => saved = i), Arg.Any<CancellationToken>());
+
         var result = await _sut.CreateAsync(ValidRequest() with { VisitId = _patientId }, actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.EncounterType.Should().BeNull();
+        result.Value!.EncounterType.Should().Be(VisitType.OP);
+        saved!.EncounterType.Should().Be(VisitType.OP);
     }
 
     [Fact]
@@ -876,6 +1446,19 @@ public class InvoiceServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task GetRecentAsync_FromAGivenInstant_AsksTheRepositoryForBillsMadeSince()
+    {
+        _repository.GetPagedAsync(Arg.Any<InvoiceListQuery>(), Arg.Any<CancellationToken>())
+            .Returns((new List<Invoice>(), 0));
+        var today = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.FromHours(5.5));
+
+        await _sut.GetRecentAsync(10, AccountCategory.Op, null, today, CancellationToken.None);
+
+        await _repository.Received(1).GetPagedAsync(
+            Arg.Is<InvoiceListQuery>(q => q.CreatedFrom == today && q.CreatedTo == null && q.PageSize == 10), Arg.Any<CancellationToken>());
+    }
+
     // ADR-148: a consultant's own login lists only bills with their lines, and each bill's
     // discount and net amount are those of their lines alone.
     [Fact]
@@ -900,7 +1483,7 @@ public class InvoiceServiceTests
         _patientVisitService.GetByIdAsync(_patientId, invoice.VisitId, Arg.Any<CancellationToken>())
             .Returns(Result<PatientVisitResponse>.Failure("PATIENTS.VISIT_NOT_FOUND", "gone"));
 
-        var result = await _sut.GetRecentAsync(10, null, "dr-karthikeyan", CancellationToken.None);
+        var result = await _sut.GetRecentAsync(10, null, "dr-karthikeyan", null, CancellationToken.None);
 
         await _repository.Received(1).GetPagedAsync(
             Arg.Is<InvoiceListQuery>(q => q.ConsultantId == "dr-karthikeyan"),
@@ -1035,8 +1618,9 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WithARadiologyLine_RaisesALabOrderTheSameWayALaboratoryLineDoes()
+    public async Task CreateAsync_WithOnlyARadiologyLine_RaisesNoLabOrder()
     {
+        // ADR-216: a scan is worked on the Radiology page from the bill line, not by the lab.
         var serviceId = Guid.NewGuid();
         var request = ValidRequest() with
         {
@@ -1053,8 +1637,8 @@ public class InvoiceServiceTests
         var result = await _sut.CreateAsync(request, actorId: null, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        await _labOrderService.Received(1).CreateFromInvoiceAsync(
-            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && r.Lines[0].ServiceId == serviceId),
+        await _labOrderService.DidNotReceive().CreateFromInvoiceAsync(
+            Arg.Any<CreateLabOrderFromInvoiceRequest>(),
             Arg.Any<Guid?>(),
             Arg.Any<CancellationToken>());
     }
@@ -1337,7 +1921,7 @@ public class InvoiceServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WithBothLaboratoryAndRadiologyLines_RaisesOneLabOrderCoveringBoth()
+    public async Task CreateAsync_WithBothLaboratoryAndRadiologyLines_RaisesALabOrderForTheLaboratoryLineOnly()
     {
         var labServiceId = Guid.NewGuid();
         var radiologyServiceId = Guid.NewGuid();
@@ -1358,7 +1942,7 @@ public class InvoiceServiceTests
 
         result.IsSuccess.Should().BeTrue();
         await _labOrderService.Received(1).CreateFromInvoiceAsync(
-            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 2),
+            Arg.Is<CreateLabOrderFromInvoiceRequest>(r => r.Lines.Count == 1 && r.Lines[0].ServiceId == labServiceId),
             Arg.Any<Guid?>(),
             Arg.Any<CancellationToken>());
     }
@@ -2016,5 +2600,88 @@ public class InvoiceServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Items.Single().UnitCost.Should().BeNull();
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    private void GivenStaffName(Guid userId, string name) =>
+        _userNames.GetNamesAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(userId)), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, string> { [userId] = name });
+
+    private Invoice GivenSavedBill(Guid? createdBy)
+    {
+        var invoice = Invoice.Create(
+            "INV-2026-1396",
+            _patientId,
+            _visitId,
+            "Selvi Arumugam",
+            "41027",
+            [new InvoiceLineItemSpec(BillingType.Injection, null, null, null, null, 1, 150m, 0m, false, null)],
+            createdBy);
+        _repository.GetByIdAsync(invoice.Id, Arg.Any<CancellationToken>()).Returns(invoice);
+        return invoice;
+    }
+
+    // ADR-264: the print named whoever was logged in, so a reprint by the Admin showed the Admin.
+    [Fact]
+    public async Task GetByIdAsync_NamesWhoMadeTheBill()
+    {
+        var makerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+        var invoice = GivenSavedBill(makerId);
+
+        var result = await _sut.GetByIdAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task CreateAsync_NamesTheStaffMemberBilling()
+    {
+        var makerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+
+        var result = await _sut.CreateAsync(ValidRequest(), makerId, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task PayAsync_BySomeoneElse_StillNamesWhoMadeTheBill()
+    {
+        var makerId = Guid.NewGuid();
+        var payerId = Guid.NewGuid();
+        GivenStaffName(makerId, "Ponmalar Sudalai");
+        GivenStaffName(payerId, "Esakki Muthu");
+        var invoice = GivenSavedBill(makerId);
+
+        var result = await _sut.PayAsync(
+            invoice.Id,
+            new PayInvoiceRequest { Payments = [new CreateInvoicePaymentRequest { Method = PaymentMethod.Cash, Amount = 150m }] },
+            payerId,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.BilledByName.Should().Be("Ponmalar Sudalai");
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ForABillWithNoRecordedMaker_GivesNoName()
+    {
+        var invoice = GivenSavedBill(createdBy: null);
+
+        var result = await _sut.GetByIdAsync(invoice.Id, CancellationToken.None);
+
+        result.Value!.BilledByName.Should().BeNull();
+        await _userNames.DidNotReceiveWithAnyArgs().GetNamesAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheNameLookupFails_StillSavesTheBill()
+    {
+        _userNames.GetNamesAsync(default!, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("Identity is down"));
+
+        var result = await _sut.CreateAsync(ValidRequest(), Guid.NewGuid(), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.BilledByName.Should().BeNull();
     }
 }

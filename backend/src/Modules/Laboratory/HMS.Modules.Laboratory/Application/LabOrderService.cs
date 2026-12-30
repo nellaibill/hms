@@ -31,13 +31,14 @@ public interface ILabOrderService
     /// <summary>
     /// ADR-193: brings an invoice's lab order in line with the bill after it was edited.
     /// <paramref name="request"/> carries the bill as it is now — its patient and visit, and
-    /// every Laboratory/Radiology line still on it. Tests for lines no longer there, or changed
+    /// every Laboratory line still on it. Tests for lines no longer there, or changed
     /// to another test, come off the order; lines new to it get their tests added; a line whose
     /// consultant changed passes that on. The order moves with the bill to another patient. An
     /// order left with no tests is deleted, and a bill with no order yet gets one (as
     /// CreateFromInvoiceAsync). A test the lab has started on is never taken off — Billing
-    /// refuses that edit first (see GetStartedInvoiceLinesAsync). Best-effort for Billing, like
-    /// CreateFromInvoiceAsync.
+    /// refuses that edit first (see GetStartedInvoiceLinesAsync) — unless
+    /// <see cref="CreateLabOrderFromInvoiceRequest.RemoveStartedTests"/> says an Admin or Super
+    /// Admin made it (ADR-262). Best-effort for Billing, like CreateFromInvoiceAsync.
     /// </summary>
     Task<Result> SyncFromInvoiceAsync(CreateLabOrderFromInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken);
 
@@ -45,6 +46,16 @@ public interface ILabOrderService
     /// or any later step). Billing won't change, remove or move those lines. Empty when the
     /// invoice has no lab order.</summary>
     Task<IReadOnlyCollection<Guid>> GetStartedInvoiceLinesAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-250: when the lab last completed a test on this invoice (its results saved,
+    /// so the test is Verified), or null when no test on it is completed or it has no lab order.
+    /// Billing uses it to stop a receptionist editing or cancelling the bill.</summary>
+    Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-270: each bill's lab report time — when results were last saved on its lab
+    /// order — for the Lab OP Report's Report Generation Time column. Bills with no lab order or
+    /// no results saved yet are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken);
 
     /// <summary>The IPD counterpart to CreateFromInvoiceAsync — called by
     /// IPD.Application.IPDLabOrderService when a ward doctor places a lab order directly on an
@@ -56,7 +67,12 @@ public interface ILabOrderService
 
     Task<Result<LabOrderResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The lab list's page, each order with its bill's payment status (ADR-219).</summary>
     Task<PagedResult<LabOrderResponse>> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>ADR-219: the order's bill as the lab sees it (see <see cref="ILabBillLookup"/>).
+    /// Fails with BillNotFound for an order with no bill.</summary>
+    Task<Result<LabOrderBillResponse>> GetBillAsync(Guid orderId, CancellationToken cancellationToken);
 
     Task<Result<IReadOnlyList<LabOrderResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 
@@ -76,6 +92,11 @@ public interface ILabOrderService
 
     Task<Result<LabOrderResponse>> SaveResultDraftAsync(Guid itemId, SaveResultDraftRequest request, Guid? actorId, CancellationToken cancellationToken);
 
+    /// <summary>Result-entry-only flow (ADR-206, ADR-207): saves the results of several items of
+    /// one order in one go; each item is complete (Verified) once saved and can be edited again.
+    /// All or nothing — one refused item saves none.</summary>
+    Task<Result<LabOrderResponse>> SaveOrderResultsAsync(Guid orderId, SaveOrderResultsRequest request, Guid? actorId, CancellationToken cancellationToken);
+
     Task<Result<LabOrderResponse>> SubmitForVerificationAsync(Guid itemId, Guid? actorId, CancellationToken cancellationToken);
 
     Task<Result<LabOrderResponse>> VerifyAsync(Guid itemId, Guid? actorId, CancellationToken cancellationToken);
@@ -93,6 +114,7 @@ internal class LabOrderService : ILabOrderService
     private readonly ILabOrderNumberGenerator _numberGenerator;
     private readonly IDiagnosticServiceService _diagnosticServiceService;
     private readonly IDiagnosticPackageService _diagnosticPackageService;
+    private readonly ILabBillLookup _billLookup;
     private readonly ILogger<LabOrderService> _logger;
 
     public LabOrderService(
@@ -100,12 +122,14 @@ internal class LabOrderService : ILabOrderService
         ILabOrderNumberGenerator numberGenerator,
         IDiagnosticServiceService diagnosticServiceService,
         IDiagnosticPackageService diagnosticPackageService,
+        ILabBillLookup billLookup,
         ILogger<LabOrderService> logger)
     {
         _repository = repository;
         _numberGenerator = numberGenerator;
         _diagnosticServiceService = diagnosticServiceService;
         _diagnosticPackageService = diagnosticPackageService;
+        _billLookup = billLookup;
         _logger = logger;
     }
 
@@ -129,7 +153,7 @@ internal class LabOrderService : ILabOrderService
         {
             return Result<LabOrderResponse>.Failure(
                 LaboratoryErrorCodes.EmptyOrder,
-                "No laboratory or radiology items could be resolved from the supplied invoice lines.");
+                "No laboratory tests could be resolved from the supplied invoice lines.");
         }
 
         var labOrderNumber = await _numberGenerator.NextLabOrderNumberAsync(cancellationToken);
@@ -152,11 +176,11 @@ internal class LabOrderService : ILabOrderService
     }
 
     /// <summary>
-    /// The tests for invoice lines: a package line expands into one test per Laboratory/Radiology
-    /// service in it, a service line is that one test. A package that can't be found, or a
-    /// package member that can't, is skipped with a warning; a service line that isn't a
-    /// laboratory or radiology service fails. Shared by CreateFromInvoiceAsync and
-    /// SyncFromInvoiceAsync.
+    /// The tests for invoice lines: a package line expands into one test per Laboratory service
+    /// in it, a service line is that one test. A package that can't be found, or a package
+    /// member that can't, is skipped with a warning. A radiology service is skipped (ADR-216:
+    /// scans are worked on the Radiology page, not here); any other service line fails. Shared
+    /// by CreateFromInvoiceAsync and SyncFromInvoiceAsync.
     /// </summary>
     private async Task<Result<List<LabOrderItemSpec>>> ResolveInvoiceLineSpecsAsync(IEnumerable<CreateLabOrderLineRequest> lines, CancellationToken cancellationToken)
     {
@@ -176,9 +200,7 @@ internal class LabOrderService : ILabOrderService
                 }
 
                 // A package could in theory mix service types (e.g. a lab test bundled with a
-                // procedure) — only the Laboratory/Radiology-typed members are expanded into
-                // LabOrderItems (Billing's InvoiceService now raises this hook for both
-                // BillingType.Laboratory and BillingType.Radiology invoice lines).
+                // scan or a procedure) — only the Laboratory-typed members become tests (ADR-216).
                 foreach (var packageItem in packageResult.Value!.Items)
                 {
                     var serviceResult = await _diagnosticServiceService.GetByIdAsync(packageItem.ServiceId, cancellationToken);
@@ -190,7 +212,7 @@ internal class LabOrderService : ILabOrderService
                         continue;
                     }
 
-                    if (serviceResult.Value!.ServiceType is not (DiagnosticTestServiceType.Laboratory or DiagnosticTestServiceType.Radiology))
+                    if (serviceResult.Value!.ServiceType != DiagnosticTestServiceType.Laboratory)
                     {
                         continue;
                     }
@@ -208,11 +230,16 @@ internal class LabOrderService : ILabOrderService
             else if (line.ServiceId is { } serviceId)
             {
                 var serviceResult = await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken);
-                if (!serviceResult.IsSuccess || serviceResult.Value!.ServiceType is not (DiagnosticTestServiceType.Laboratory or DiagnosticTestServiceType.Radiology))
+                if (serviceResult is { IsSuccess: true, Value.ServiceType: DiagnosticTestServiceType.Radiology })
+                {
+                    continue;
+                }
+
+                if (!serviceResult.IsSuccess || serviceResult.Value!.ServiceType != DiagnosticTestServiceType.Laboratory)
                 {
                     return Result<List<LabOrderItemSpec>>.Failure(
                         LaboratoryErrorCodes.InvalidServiceOrPackage,
-                        $"Service '{serviceId}' could not be resolved as a laboratory or radiology service.");
+                        $"Service '{serviceId}' could not be resolved as a laboratory service.");
                 }
 
                 itemSpecs.Add(new LabOrderItemSpec(
@@ -267,6 +294,16 @@ internal class LabOrderService : ILabOrderService
             // The line is gone from the bill, or now bills another test.
             foreach (var item in items)
             {
+                if (item.IsStarted && request.RemoveStartedTests)
+                {
+                    // ADR-262: an Admin or Super Admin changed or removed the line.
+                    _logger.LogInformation(
+                        "Laboratory: '{TestName}' on lab order '{LabOrderNumber}' was already started ({Status}); taken off with its results because an Admin or Super Admin changed or removed invoice line '{InvoiceLineItemId}'.",
+                        item.TestName, order.LabOrderNumber, item.Status, lineId);
+                    order.RemoveItem(item.Id, actorId, evenIfStarted: true);
+                    continue;
+                }
+
                 if (item.IsStarted)
                 {
                     _logger.LogWarning(
@@ -329,6 +366,17 @@ internal class LabOrderService : ILabOrderService
                 .Select(i => i.InvoiceLineItemId!.Value)
                 .Distinct()
                 .ToList();
+    }
+
+    public Task<IReadOnlyDictionary<Guid, DateTime>> GetResultsSavedAtAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken)
+        => _repository.GetResultsSavedAtByInvoiceAsync(invoiceIds, cancellationToken);
+
+    public async Task<DateTime?> GetTestsCompletedAtAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
+        return order?.Items
+            .Where(i => i.Status == LabOrderItemStatus.Verified)
+            .Max(i => i.VerifiedAt);
     }
 
     /// <summary>Mirrors CreateFromInvoiceAsync's service/package resolution, with one
@@ -437,8 +485,45 @@ internal class LabOrderService : ILabOrderService
 
     public async Task<PagedResult<LabOrderResponse>> GetPagedAsync(LabOrderListQuery query, CancellationToken cancellationToken)
     {
-        var (items, totalCount) = await _repository.GetPagedAsync(query, cancellationToken);
-        return new PagedResult<LabOrderResponse>(await ToOrderResponsesAsync(items, cancellationToken), query.Page, query.PageSize, totalCount);
+        // ADR-219: Billing knows which bills are paid, so a payment filter first takes the bills of
+        // every order the other filters match and keeps those with the status asked for.
+        IReadOnlyCollection<Guid>? invoiceIds = null;
+        if (query.PaymentStatus is { } wanted)
+        {
+            var candidates = await _repository.GetInvoiceIdsAsync(query, cancellationToken);
+            var statuses = candidates.Count == 0
+                ? new Dictionary<Guid, LabPaymentStatus>()
+                : await _billLookup.GetPaymentStatusesAsync(candidates, cancellationToken);
+            invoiceIds = statuses.Where(entry => entry.Value == wanted).Select(entry => entry.Key).ToList();
+        }
+
+        var (items, totalCount) = await _repository.GetPagedAsync(query, invoiceIds, cancellationToken);
+        var responses = await ToOrderResponsesAsync(items, cancellationToken);
+
+        var pageInvoiceIds = items.Where(o => o.InvoiceId.HasValue).Select(o => o.InvoiceId!.Value).Distinct().ToList();
+        if (pageInvoiceIds.Count > 0)
+        {
+            var paymentStatuses = await _billLookup.GetPaymentStatusesAsync(pageInvoiceIds, cancellationToken);
+            responses = responses
+                .Select(r => r.InvoiceId is { } invoiceId && paymentStatuses.TryGetValue(invoiceId, out var status) ? r with { PaymentStatus = status } : r)
+                .ToList();
+        }
+
+        return new PagedResult<LabOrderResponse>(responses, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<Result<LabOrderBillResponse>> GetBillAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByIdAsync(orderId, cancellationToken);
+        if (order is null)
+        {
+            return Result<LabOrderBillResponse>.Failure(LaboratoryErrorCodes.OrderNotFound, $"Lab order '{orderId}' was not found.");
+        }
+
+        var bill = order.InvoiceId is { } invoiceId ? await _billLookup.GetBillAsync(invoiceId, cancellationToken) : null;
+        return bill is null
+            ? Result<LabOrderBillResponse>.Failure(LaboratoryErrorCodes.BillNotFound, $"Lab order '{order.LabOrderNumber}' has no bill.")
+            : Result<LabOrderBillResponse>.Success(bill);
     }
 
     public async Task<Result<IReadOnlyList<LabOrderResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)
@@ -487,6 +572,49 @@ internal class LabOrderService : ILabOrderService
 
     public Task<Result<LabOrderResponse>> RejectForCorrectionAsync(Guid itemId, RejectForCorrectionRequest request, Guid? actorId, CancellationToken cancellationToken)
         => MutateItemAsync(itemId, item => item.RejectForCorrection(request.Reason, actorId), cancellationToken);
+
+    public async Task<Result<LabOrderResponse>> SaveOrderResultsAsync(Guid orderId, SaveOrderResultsRequest request, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var order = await _repository.GetByIdAsync(orderId, cancellationToken);
+        if (order is null)
+        {
+            return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.OrderNotFound, $"Lab order '{orderId}' was not found.");
+        }
+
+        // Every item is checked to be on this order before anything is touched, so a stray id
+        // never leaves the order half-changed in memory.
+        foreach (var entry in request.Items)
+        {
+            if (order.Items.All(i => i.Id != entry.ItemId))
+            {
+                return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.ItemNotFound, $"Lab order item '{entry.ItemId}' is not on lab order '{orderId}'.");
+            }
+        }
+
+        try
+        {
+            foreach (var entry in request.Items)
+            {
+                var item = order.Items.First(i => i.Id == entry.ItemId);
+                item.EnterResults(
+                    entry.Parameters.Select(p => new LabResultParameterSpec(p.ParameterName, p.ResultValue, p.Unit, p.ReferenceRange, p.Flag, p.Remarks)).ToList(),
+                    entry.SampleType,
+                    actorId);
+            }
+
+            // ADR-270: the lab report's Report Generation Time.
+            order.RecordResultsSaved(actorId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Nothing is saved: the request's DbContext is thrown away with its unsaved changes.
+            return Result<LabOrderResponse>.Failure(LaboratoryErrorCodes.InvalidStatusTransition, ex.Message);
+        }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<LabOrderResponse>.Success(await ToOrderResponseAsync(order, cancellationToken));
+    }
 
     public async Task<Result<LabOrderResponse>> GenerateReportAsync(Guid orderId, Guid? actorId, CancellationToken cancellationToken)
     {

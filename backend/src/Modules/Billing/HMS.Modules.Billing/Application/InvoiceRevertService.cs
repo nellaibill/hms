@@ -5,9 +5,11 @@ using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Application.Mapping;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Patients.Application;
 using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
+using Microsoft.Extensions.Logging;
 
 namespace HMS.Modules.Billing.Application;
 
@@ -15,13 +17,16 @@ namespace HMS.Modules.Billing.Application;
 /// OP bill revert workflow (ADR-106): billing staff raise a request with a reason, a Super Admin
 /// approves or rejects it, and approval reverts the invoice. Public for the same CS0051 reason
 /// as <see cref="IInvoiceService"/>. Who may decide is checked by the controller (the caller's
-/// login type), not here — this service only knows the actor's id and name.
+/// login type), not here — this service only knows the actor's id and name, and whether they
+/// signed in as an Admin or a Super Admin. One of those cancels any day's bill straight away,
+/// with no approval asked for (ADR-228), and only they can cancel a bill with a completed scan
+/// (ADR-212).
 /// </summary>
 public interface IInvoiceRevertService
 {
-    Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken);
+    Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, bool isAdminOrSuperAdmin, CancellationToken cancellationToken);
 
-    Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, CancellationToken cancellationToken);
+    Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, bool isAdminOrSuperAdmin, CancellationToken cancellationToken);
 
     Task<PagedResult<InvoiceRevertRequestResponse>> GetPagedAsync(InvoiceRevertRequestListQuery query, CancellationToken cancellationToken);
 
@@ -54,9 +59,14 @@ internal class InvoiceRevertService : IInvoiceRevertService
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
     private readonly TimeProvider _clock;
+    private readonly ILabOrderService _labOrderService;
+    private readonly ILogger<InvoiceRevertService> _logger;
 
     /// <summary>The decision note on a revert approved at the moment it was raised (ADR-136).</summary>
     internal const string AutoApprovedNote = "Approved automatically — bill cancellation approval is switched off.";
+
+    /// <summary>The decision note on a bill an Admin or a Super Admin cancelled themselves (ADR-228).</summary>
+    internal const string CancelledByAdminNote = "Cancelled directly by an Admin / Super Admin — no approval needed.";
 
     public InvoiceRevertService(
         IInvoiceRepository invoiceRepository,
@@ -64,7 +74,9 @@ internal class InvoiceRevertService : IInvoiceRevertService
         IPatientVisitService patientVisitService,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILabOrderService labOrderService,
+        ILogger<InvoiceRevertService> logger)
     {
         _invoiceRepository = invoiceRepository;
         _repository = repository;
@@ -72,6 +84,8 @@ internal class InvoiceRevertService : IInvoiceRevertService
         _activityLog = activityLog;
         _billingSettings = billingSettings;
         _clock = clock;
+        _labOrderService = labOrderService;
+        _logger = logger;
     }
 
     /// <summary>The hospital-local calendar day a UTC instant falls on — "today" is judged in
@@ -102,11 +116,12 @@ internal class InvoiceRevertService : IInvoiceRevertService
     /// type other than OP. A bill with no registered visit (VisitId falls back to PatientId — see
     /// CreateInvoiceRequest.VisitId) or whose visit can't be found is an OPD Billing Entry bill
     /// and counts as OP. A revert can also only be raised on the day the bill was made (hospital
-    /// time) — an older bill is a settled day's collection. Approving isn't limited to that day.
+    /// time) — an older bill is a settled day's collection — except by an Admin or a Super Admin,
+    /// who can cancel a bill from any day (ADR-228). Approving isn't limited to that day.
     /// A bill on hold for a discount (ADR-109) waits until the discount is decided: reverting it
     /// would leave the discount request in the approval queue against a dead bill.
     /// </summary>
-    private async Task<string?> GetIneligibleReasonAsync(Invoice invoice, CancellationToken cancellationToken)
+    private async Task<string?> GetIneligibleReasonAsync(Invoice invoice, bool isAdminOrSuperAdmin, CancellationToken cancellationToken)
     {
         if (invoice.IsVoided)
         {
@@ -134,7 +149,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
         }
 
         var billDate = HospitalDate(invoice.CreatedAt);
-        if (billDate != HospitalDate(_clock.GetUtcNow().UtcDateTime))
+        if (!isAdminOrSuperAdmin && billDate != HospitalDate(_clock.GetUtcNow().UtcDateTime))
         {
             return $"A cancellation can only be requested on the day the bill was made — this bill is from {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.";
         }
@@ -142,7 +157,7 @@ internal class InvoiceRevertService : IInvoiceRevertService
         return null;
     }
 
-    public async Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceRevertStatusResponse>> GetForInvoiceAsync(Guid invoiceId, bool isAdminOrSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _invoiceRepository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -151,19 +166,30 @@ internal class InvoiceRevertService : IInvoiceRevertService
         }
 
         var requests = await _repository.GetByInvoiceIdAsync(invoiceId, cancellationToken);
-        var ineligibleReason = requests.Any(r => r.Status == InvoiceRevertRequestStatus.Pending)
+        var ruleReason = requests.Any(r => r.Status == InvoiceRevertRequestStatus.Pending)
             ? "A cancellation request for this bill is already waiting for Super Admin approval."
-            : await GetIneligibleReasonAsync(invoice, cancellationToken);
+            : await GetIneligibleReasonAsync(invoice, isAdminOrSuperAdmin, cancellationToken);
+        // The completed-scan lock (ADR-212) counts only when nothing else stops the request, so
+        // the page can tell "show the scan popup" apart from every older reason (button hidden).
+        var scanReason = ruleReason is null ? CompletedScanLock.CancelReason(invoice, isAdminOrSuperAdmin) : null;
+        // ADR-250: likewise a completed lab test, checked last.
+        var labReason = ruleReason is null && scanReason is null
+            ? CompletedLabLock.CancelReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin)
+            : null;
+        var ineligibleReason = ruleReason ?? scanReason ?? labReason;
 
         return Result<InvoiceRevertStatusResponse>.Success(new InvoiceRevertStatusResponse
         {
             CanRequest = ineligibleReason is null,
             IneligibleReason = ineligibleReason,
+            LockedByCompletedScan = scanReason is not null,
+            LockedByCompletedLab = labReason is not null,
+            CancelsWithoutApproval = isAdminOrSuperAdmin,
             Requests = requests.Select(ToRevertResponse).ToList(),
         });
     }
 
-    public async Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceRevertRequestResponse>> CreateAsync(Guid invoiceId, CreateInvoiceRevertRequest request, Guid? actorId, string? actorName, bool isAdminOrSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _invoiceRepository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -177,7 +203,12 @@ internal class InvoiceRevertService : IInvoiceRevertService
             return Result<InvoiceRevertRequestResponse>.Failure(BillingErrorCodes.RevertAlreadyPending, "A cancellation request for this bill is already waiting for Super Admin approval.");
         }
 
-        var ineligibleReason = await GetIneligibleReasonAsync(invoice, cancellationToken);
+        var ineligibleReason = await GetIneligibleReasonAsync(invoice, isAdminOrSuperAdmin, cancellationToken) ?? CompletedScanLock.CancelReason(invoice, isAdminOrSuperAdmin);
+        if (ineligibleReason is null && !isAdminOrSuperAdmin)
+        {
+            ineligibleReason = CompletedLabLock.CancelReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin);
+        }
+
         if (ineligibleReason is not null)
         {
             return Result<InvoiceRevertRequestResponse>.Failure(BillingErrorCodes.RevertNotEligible, ineligibleReason);
@@ -186,14 +217,15 @@ internal class InvoiceRevertService : IInvoiceRevertService
         var revertRequest = InvoiceRevertRequest.Create(invoice, request.Reason, actorName, actorId);
         await _repository.AddAsync(revertRequest, cancellationToken);
 
-        // While bill cancellation approval is switched off (ADR-136) the bill is reverted right away,
-        // recorded as approved by whoever asked — in the same save as the request.
-        var approveNow = !(await _billingSettings.GetAsync(cancellationToken)).RevertsNeedApproval;
+        // An Admin or a Super Admin cancels the bill themselves (ADR-228), and while bill
+        // cancellation approval is switched off (ADR-136) so does anyone — the bill is reverted
+        // right away, recorded as approved by whoever asked, in the same save as the request.
+        var approveNow = isAdminOrSuperAdmin || !(await _billingSettings.GetAsync(cancellationToken)).RevertsNeedApproval;
         var invoiceBefore = approveNow ? invoice.ToResponse() : null;
         if (approveNow)
         {
             invoice.Revert(revertRequest.Reason, actorId);
-            revertRequest.Approve(invoice, actorId, actorName, AutoApprovedNote);
+            revertRequest.Approve(invoice, actorId, actorName, isAdminOrSuperAdmin ? CancelledByAdminNote : AutoApprovedNote);
         }
 
         await _repository.SaveChangesAsync(cancellationToken);
@@ -202,10 +234,21 @@ internal class InvoiceRevertService : IInvoiceRevertService
         await LogAsync(ActivityLogActions.Create, "InvoiceRevertRequest", revertRequest.Id, invoice.InvoiceNumber, $"Requested cancellation of invoice {invoice.InvoiceNumber}: {revertRequest.Reason}", null, response, actorId, cancellationToken);
         if (approveNow)
         {
-            await LogAsync(ActivityLogActions.Void, "Invoice", invoice.Id, invoice.InvoiceNumber, $"Cancelled invoice {invoice.InvoiceNumber} without approval (switched off): {revertRequest.Reason}", invoiceBefore, invoice.ToResponse(), actorId, cancellationToken);
+            var how = isAdminOrSuperAdmin ? "directly (Admin / Super Admin)" : "without approval (switched off)";
+            await LogAsync(ActivityLogActions.Void, "Invoice", invoice.Id, invoice.InvoiceNumber, $"Cancelled invoice {invoice.InvoiceNumber}{OlderBillNote(invoice)} {how}: {revertRequest.Reason}", invoiceBefore, invoice.ToResponse(), actorId, cancellationToken);
         }
 
         return Result<InvoiceRevertRequestResponse>.Success(response);
+    }
+
+    /// <summary>" (bill of 07/12/2026)" for a bill from before today (hospital time), so the
+    /// Activity Log shows an older day's bill was cancelled (ADR-228); empty for today's.</summary>
+    private string OlderBillNote(Invoice invoice)
+    {
+        var billDate = HospitalDate(invoice.CreatedAt);
+        return billDate == HospitalDate(_clock.GetUtcNow().UtcDateTime)
+            ? string.Empty
+            : $" (bill of {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)})";
     }
 
     public async Task<PagedResult<InvoiceRevertRequestResponse>> GetPagedAsync(InvoiceRevertRequestListQuery query, CancellationToken cancellationToken)

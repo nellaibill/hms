@@ -2,6 +2,8 @@
 export interface Consultant {
   id: string;
   name: string;
+  /** The one typed, otherwise the API's default for the name ("SM" for "Dr. S. Meena", ADR-277). */
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;
@@ -29,11 +31,22 @@ export interface Consultant {
 export interface ConsultationTypeCharge {
   consultationTypeId: string;
   consultantCharge?: number | null;
+  /** ADR-201: this consultant's own patient fee for the type; null/unset means the type's
+   * amount. See effectiveConsultationFee. */
+  hospitalCharge?: number | null;
+}
+
+/** What a consultant's patient is billed for a consultation type (ADR-201): the consultant's own
+ * hospital charge when set, otherwise the type's amount; null when neither is ("Amount to be
+ * filled"). */
+export function effectiveConsultationFee(charge: Pick<ConsultationTypeCharge, 'hospitalCharge'> | undefined | null, typeAmount: number | null | undefined): number | null {
+  return charge?.hospitalCharge ?? typeAmount ?? null;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.CreateConsultantRequest. */
 export interface CreateConsultantRequest {
   name: string;
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;
@@ -50,6 +63,7 @@ export interface CreateConsultantRequest {
 /** Mirrors HMS.Modules.Masters.Contracts.UpdateConsultantRequest. */
 export interface UpdateConsultantRequest {
   name: string;
+  shortName?: string | null;
   departmentId?: string | null;
   specialization?: string | null;
   isActive: boolean;

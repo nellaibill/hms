@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
 
 /**
  * The font for printed reports — OP Report, Profit Report, Collection Summary, Day-wise Profit
@@ -9,6 +10,6 @@ import type { CSSProperties } from 'react';
  * no lining figures to switch on.
  */
 export const REPORT_PRINT_STYLE: CSSProperties = {
-  fontFamily: 'Arial, Helvetica, sans-serif',
+  fontFamily: `Arial, Helvetica, ${RUPEE_FONT_FAMILY}, sans-serif`,
   fontVariantNumeric: 'lining-nums tabular-nums',
 };

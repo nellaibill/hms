@@ -178,6 +178,133 @@ public class AuthenticationServiceTests
         result.Error.Should().Contain("Ask your hospital administrator to check its role");
     }
 
+    // ADR-213: "Sign in as" lists the hospital's active roles and sends the chosen role's id.
+
+    [Fact]
+    public async Task LoginAsync_WithTheUsersOwnRoleId_SignsInWithTheRolesLoginType()
+    {
+        var (user, role) = SeedActiveUserWithMatchingRole();
+        var request = new LoginRequest { RoleId = role.Id, Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Token.Should().Be("a.jwt.token");
+        result.Value.User.Id.Should().Be(user.Id);
+        result.Value.User.LoginType.Should().Be("doctor");
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithTheSuperAdminRoleId_SignsInAsSuperAdmin()
+    {
+        var (_, role) = SeedActiveUserWithMatchingRole(loginType: "superAdmin", roleName: "Super Admin");
+        var request = new LoginRequest { RoleId = role.Id, Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.User.LoginType.Should().Be("superAdmin");
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithARoleIdForAHospitalsOwnRole_SignsInAsStaff()
+    {
+        // "OP Staff" matches none of the fixed login types, so it couldn't sign in at all before.
+        var (_, role) = SeedActiveUserWithMatchingRole(loginType: "staff", roleName: "OP Staff");
+        var request = new LoginRequest { RoleId = role.Id, Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.User.LoginType.Should().Be(LoginTypes.Staff);
+        result.Value.User.RoleName.Should().Be("OP Staff");
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithAnotherRolesId_NamesTheRoleToChoose()
+    {
+        SeedActiveUserWithMatchingRole();
+        var receptionist = Role.Create("Receptionist", null, false, 0, null);
+        _roleRepository.GetByIdAsync(receptionist.Id, Arg.Any<CancellationToken>()).Returns(receptionist);
+        var request = new LoginRequest { RoleId = receptionist.Id, Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(AuthenticationErrorCodes.LoginTypeMismatch);
+        result.Error.Should().Be("This account can't sign in as Receptionist. Choose \"Doctor / Consultant\" under \"Sign in as\" and try again.");
+        await _userRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithARoleIdThatNoLongerExists_StillNamesTheRoleToChoose()
+    {
+        SeedActiveUserWithMatchingRole();
+        var request = new LoginRequest { RoleId = Guid.NewGuid(), Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(AuthenticationErrorCodes.LoginTypeMismatch);
+        result.Error.Should().Be("This account can't sign in as the role chosen. Choose \"Doctor / Consultant\" under \"Sign in as\" and try again.");
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenTheUsersRoleIsInactive_SaysSo()
+    {
+        var (_, role) = SeedActiveUserWithMatchingRole();
+        role.Deactivate(null);
+        var request = new LoginRequest { RoleId = role.Id, Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(AuthenticationErrorCodes.RoleInactive);
+        result.Error.Should().Be("This account's role, Doctor / Consultant, is inactive. Ask your hospital administrator to make the role active or give the account another role.");
+        await _userRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenTheUsersRoleIsInactive_SaysSoForTheOlderLoginTypeToo()
+    {
+        var (_, role) = SeedActiveUserWithMatchingRole();
+        role.Deactivate(null);
+        var request = new LoginRequest { LoginType = "doctor", Username = "dr.ada", Password = "correct-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(AuthenticationErrorCodes.RoleInactive);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenTheRoleIsInactiveAndThePasswordIsWrong_StaysGeneric()
+    {
+        var (_, role) = SeedActiveUserWithMatchingRole();
+        role.Deactivate(null);
+        _passwordHasher.VerifyPassword("wrong-password", "stored-hash").Returns(false);
+        var request = new LoginRequest { RoleId = role.Id, Username = "dr.ada", Password = "wrong-password" };
+
+        var result = await _sut.LoginAsync(request, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(AuthenticationErrorCodes.InvalidLogin);
+    }
+
+    [Fact]
+    public async Task GetSignInRolesAsync_ListsTheActiveRolesNamesAndDescriptionsInTheRepositorysOrder()
+    {
+        var superAdmin = Role.Create("Super Admin", "Full system access", true, 0, null);
+        var opStaff = Role.Create("OP Staff", "Out-Patient Sisters", false, 0, null);
+        _roleRepository.GetActiveForSignInAsync(Arg.Any<CancellationToken>()).Returns([superAdmin, opStaff]);
+
+        var roles = await _sut.GetSignInRolesAsync(CancellationToken.None);
+
+        roles.Should().BeEquivalentTo(
+            [
+                new SignInRoleResponse { Id = superAdmin.Id, Name = "Super Admin", Description = "Full system access" },
+                new SignInRoleResponse { Id = opStaff.Id, Name = "OP Staff", Description = "Out-Patient Sisters" },
+            ],
+            options => options.WithStrictOrdering());
+    }
+
     [Fact]
     public async Task LoginAsync_DoesNotCallSaveChanges_WhenAnyRuleFails()
     {

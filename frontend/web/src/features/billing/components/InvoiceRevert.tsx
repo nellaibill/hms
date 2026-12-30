@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { formatCurrency } from '../billingCalculations';
 import { useBillingApprovalRules } from '../hooks/useBillingSettings';
 import {
@@ -14,6 +15,8 @@ import {
 } from '../hooks/useInvoiceRevert';
 import type { Billing } from '../types';
 import { RequestRevertDialog, RevertDecisionDialog } from './RevertRequestDialogs';
+import { LabCompletedDialog } from './LabCompletedDialog';
+import { ScanCompletedDialog } from './ScanCompletedDialog';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('en-IN') : '';
@@ -22,17 +25,48 @@ function formatDateTime(value: string | null | undefined) {
 /** "Request Cancellation" on an OP bill (ADR-106) — shown only when the server says this bill can be
  * reverted (an OP bill made today, not voided, no request already pending) and the user can make
  * bills — the same "finance-billing.create" the server checks, which the Receptionist role has.
- * While Settings → Billing Approvals switches revert approval off (ADR-136) it reads "Revert
- * Bill" and the bill is reverted straight away. */
+ * While Settings → Billing Approvals switches revert approval off (ADR-136), or the user is an
+ * Admin or a Super Admin (ADR-228, who can also cancel a bill from any day), it reads "Cancel
+ * Bill" and the bill is cancelled straight away. When the only thing in the way is a completed
+ * scan (ADR-212) the button stays, and clicking it says why in a popup. */
 export function RequestRevertButton({ billing }: { billing: Billing }) {
   const { hasPermission } = useAuth();
   const { toast } = useToast();
   const { data: status } = useInvoiceRevertStatusQuery(billing.id);
   const mutation = useRequestInvoiceRevertMutation();
   const [isOpen, setIsOpen] = useState(false);
+  const [scanNoticeOpen, setScanNoticeOpen] = useState(false);
   const { revertsNeedApproval } = useBillingApprovalRules();
+  const needsApproval = revertsNeedApproval && !status?.cancelsWithoutApproval;
+  // ADR-232: Cancel Bill is its own switch on the Roles page (today's or any day's bills).
+  const canCancel = hasPermission('finance-billing.create') && (hasPermission(BILLING_PERMISSIONS.cancel) || hasPermission(BILLING_PERMISSIONS.cancelAnyDay));
 
-  if (!hasPermission('finance-billing.create') || !status?.canRequest) return null;
+  if (canCancel && status?.lockedByCompletedScan) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <RotateCcw className="h-4 w-4" />
+          {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        </Button>
+        <ScanCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
+
+  // ADR-250: likewise a bill whose lab tests the lab has completed, for a receptionist.
+  if (canCancel && status?.lockedByCompletedLab) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanNoticeOpen(true)}>
+          <RotateCcw className="h-4 w-4" />
+          {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        </Button>
+        <LabCompletedDialog open={scanNoticeOpen} message={status.ineligibleReason} onClose={() => setScanNoticeOpen(false)} />
+      </>
+    );
+  }
+
+  if (!canCancel || !status?.canRequest) return null;
 
   const paidAmount = billing.items.filter((item) => item.paymentStatus === 'Paid').reduce((sum, item) => sum + item.total, 0);
 
@@ -65,14 +99,14 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
         }}
       >
         <RotateCcw className="h-4 w-4" />
-        {revertsNeedApproval ? 'Request Cancellation' : 'Cancel Bill'}
+        {needsApproval ? 'Request Cancellation' : 'Cancel Bill'}
       </Button>
       {isOpen && (
         <RequestRevertDialog
           invoiceLabel={`Invoice ${billing.invoiceNumber ?? billing.id}`}
           netAmount={billing.netAmount}
           paidAmount={paidAmount}
-          needsApproval={revertsNeedApproval}
+          needsApproval={needsApproval}
           isSaving={mutation.isPending}
           error={mutation.error}
           onConfirm={handleConfirm}
@@ -83,16 +117,18 @@ export function RequestRevertButton({ billing }: { billing: Billing }) {
   );
 }
 
-/** Approve/Reject buttons for a Pending revert request — rendered only for a Super Admin. Shared
+/** Approve/Reject buttons for a Pending revert request — rendered only for a Super Admin, or a
+ * role allowed to approve cancellations (ADR-232). Shared
  * by the invoice page's banner and the Cancellation Requests list. */
 export function RevertDecisionButtons({ request }: { request: InvoiceRevertRequestResponse }) {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const { toast } = useToast();
   const approve = useApproveRevertRequestMutation();
   const reject = useRejectRevertRequestMutation();
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
 
-  if (user?.role !== 'superAdmin' || request.status !== 'Pending') return null;
+  // ADR-232: a Super Admin, or a role with "Approve cancellation requests".
+  if (!hasPermission(BILLING_PERMISSIONS.approveCancellations) || request.status !== 'Pending') return null;
 
   const mutation = decision === 'reject' ? reject : approve;
 

@@ -22,14 +22,21 @@ const PICKER_QUERY_KEY_BY_ENTITY: Partial<Record<string, string>> = {
   consultationType: 'consultationTypes',
 };
 
+/**
+ * Returns the Masters refetch's promise, which react-query waits for before a mutate() call's
+ * own onSuccess runs. So the form page navigates to the record's view only once the record has
+ * been read back. Without the wait, the view mounted with the cached copy from before the save,
+ * and a just-saved change (say a consultant's hospital charge, ADR-201) showed its old value
+ * until a reload.
+ */
 function useInvalidateMasters(entityKey: string) {
   const queryClient = useQueryClient();
   return () => {
-    queryClient.invalidateQueries({ queryKey: ['masters', entityKey] });
     const pickerKey = PICKER_QUERY_KEY_BY_ENTITY[entityKey];
     if (pickerKey) {
-      queryClient.invalidateQueries({ queryKey: [pickerKey] });
+      void queryClient.invalidateQueries({ queryKey: [pickerKey] });
     }
+    return queryClient.invalidateQueries({ queryKey: ['masters', entityKey] });
   };
 }
 

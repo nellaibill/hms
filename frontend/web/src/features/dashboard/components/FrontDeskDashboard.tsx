@@ -20,6 +20,7 @@ import {
   PAYMENT_METHOD_LABELS,
 } from '@/features/billing';
 import { formatConsultantAvailability } from '@/features/masters';
+import { OpdTokenBadge } from '@/features/opd/components/OpdTokenBadge';
 import { cn } from '@/lib/utils';
 import {
   frontDeskBillState,
@@ -264,6 +265,7 @@ export function FrontDeskDashboard() {
                     <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
                       <tr>
                         <th className="px-4 py-2.5">Doctor</th>
+                        <th className="px-4 py-2.5" title="The last token each doctor has given today">Last token</th>
                         <th className="px-4 py-2.5 text-right">Waiting</th>
                         <th className="px-4 py-2.5 text-right">With doctor</th>
                         <th className="px-4 py-2.5 text-right">Done</th>
@@ -289,6 +291,17 @@ export function FrontDeskDashboard() {
                               <p className="text-xs text-muted-foreground">
                                 {[row.departmentName, hours].filter(Boolean).join(' · ')}
                               </p>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5">
+                              {/* ADR-199: Regular and Priority are counted apart, from 1 every day. */}
+                              {row.lastRegularTokenLabel || row.lastPriorityTokenLabel ? (
+                                <span className="inline-flex items-center gap-1">
+                                  {row.lastRegularTokenLabel && <OpdTokenBadge label={row.lastRegularTokenLabel} queue="Regular" className="min-w-0 px-1.5 py-0 text-xs" />}
+                                  {row.lastPriorityTokenLabel && <OpdTokenBadge label={row.lastPriorityTokenLabel} queue="Priority" className="min-w-0 px-1.5 py-0 text-xs" />}
+                                </span>
+                              ) : (
+                                <OpdTokenBadge label={null} />
+                              )}
                             </td>
                             <td
                               className={cn(

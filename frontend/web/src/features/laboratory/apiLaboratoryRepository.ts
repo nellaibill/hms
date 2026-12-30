@@ -3,9 +3,13 @@ import { laboratoryApi } from '@/services/apiClient';
 import type {
   CollectSampleRequest,
   LabOrder,
+  LabOrderBill,
   LabOrderListQuery,
+  LabReferenceRanges,
+  LabReferenceRangesRequest,
   RejectForCorrectionRequest,
   RejectSampleRequest,
+  SaveOrderResultsRequest,
   SaveResultDraftRequest,
 } from './types';
 
@@ -29,6 +33,11 @@ export async function getLabDashboardSummary() {
 
 export async function getLabOrderById(id: string): Promise<LabOrder> {
   return laboratoryApi.getOrderById(id);
+}
+
+/** ADR-219: the order's bill as the lab sees it (its lab tests, what each costs, what is paid). */
+export async function getLabOrderBill(id: string): Promise<LabOrderBill> {
+  return laboratoryApi.getOrderBill(id);
 }
 
 export async function getLabOrdersByPatientId(patientId: string): Promise<LabOrder[]> {
@@ -57,6 +66,18 @@ export async function startProcessing(itemId: string): Promise<LabOrder> {
 
 export async function saveResultDraft(itemId: string, request: SaveResultDraftRequest): Promise<LabOrder> {
   return laboratoryApi.saveResultDraft(itemId, request);
+}
+
+export async function saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrder> {
+  return laboratoryApi.saveOrderResults(orderId, request);
+}
+
+export async function getReferenceRanges(): Promise<LabReferenceRanges> {
+  return laboratoryApi.getReferenceRanges();
+}
+
+export async function saveReferenceRanges(request: LabReferenceRangesRequest): Promise<LabReferenceRanges> {
+  return laboratoryApi.saveReferenceRanges(request);
 }
 
 export async function submitForVerification(itemId: string): Promise<LabOrder> {

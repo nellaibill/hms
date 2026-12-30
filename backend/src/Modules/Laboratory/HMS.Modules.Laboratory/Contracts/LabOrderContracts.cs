@@ -35,6 +35,11 @@ public record CreateLabOrderFromInvoiceRequest
     public string? Source { get; init; }
 
     public IReadOnlyList<CreateLabOrderLineRequest> Lines { get; init; } = [];
+
+    /// <summary>ADR-262: for SyncFromInvoiceAsync. An Admin or Super Admin changed or removed a
+    /// bill line whose test the lab had already started on (Billing allows only them): its test
+    /// comes off the order too, results and all, instead of staying on with no bill line.</summary>
+    public bool RemoveStartedTests { get; init; }
 }
 
 /// <summary>One line IPD's IPDLabOrderService supplies per test/package a ward doctor placed
@@ -93,6 +98,24 @@ public record SaveResultDraftRequest
     public IReadOnlyList<ResultParameterRequest> Parameters { get; init; } = [];
 }
 
+/// <summary>Result-entry-only flow (ADR-206): the results of several items of one order,
+/// saved together from one template form (e.g. every Liver Function Test line).</summary>
+public record SaveOrderResultsRequest
+{
+    public IReadOnlyList<SaveItemResultsRequest> Items { get; init; } = [];
+}
+
+public record SaveItemResultsRequest
+{
+    public Guid ItemId { get; init; }
+
+    /// <summary>Recorded as the sample type when the item had not been collected yet; ignored
+    /// once it has.</summary>
+    public LabSampleType? SampleType { get; init; }
+
+    public IReadOnlyList<ResultParameterRequest> Parameters { get; init; } = [];
+}
+
 public record RejectForCorrectionRequest
 {
     public string Reason { get; init; } = string.Empty;
@@ -120,6 +143,14 @@ public record LabOrderListQuery
     /// against more than one department/consultant).</summary>
     public Guid? DepartmentId { get; init; }
     public Guid? ConsultantId { get; init; }
+
+    /// <summary>Only orders whose bill has this payment status (ADR-219). An order with no bill
+    /// (an IPD ward order) never matches.</summary>
+    public LabPaymentStatus? PaymentStatus { get; init; }
+
+    /// <summary>True: only orders with results entered for every test; false: only orders with
+    /// a test still to enter (ADR-219).</summary>
+    public bool? ResultsEntered { get; init; }
 }
 
 public record ResultParameterResponse
@@ -201,6 +232,14 @@ public record LabOrderResponse
     public Guid? ReportGeneratedBy { get; init; }
     public DateTime? ReportReleasedAt { get; init; }
     public Guid? ReportReleasedBy { get; init; }
+
+    /// <summary>ADR-270: when results were last saved on the order — the lab report's Report
+    /// Generation Time. Null until the first Save result.</summary>
+    public DateTime? ResultsSavedAt { get; init; }
+
+    /// <summary>Where the order's bill stands (ADR-219). Filled on the lab list only; null on an
+    /// order with no bill, and on every other read (the order page reads the bill itself).</summary>
+    public LabPaymentStatus? PaymentStatus { get; init; }
     public IReadOnlyList<LabOrderItemResponse> Items { get; init; } = [];
 }
 

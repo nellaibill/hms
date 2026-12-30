@@ -22,6 +22,11 @@ internal class Payment : Entity
     /// gateway. Null for cash or when the payer didn't provide one.</summary>
     public string? ReferenceNumber { get; private set; }
 
+    /// <summary>The IP advance (IPD's AdmissionAdvance) this line was paid from, on an IPD final
+    /// bill (ADR-257); null for money taken at the counter. That money was taken — and is counted
+    /// in collections — on the advance's own day, so collections leave this payment out.</summary>
+    public Guid? AdvanceId { get; private set; }
+
     // Required by EF Core materialization.
     private Payment()
     {
@@ -34,7 +39,8 @@ internal class Payment : Entity
         decimal amount,
         PaymentMethod method,
         string? referenceNumber,
-        Guid? createdBy)
+        Guid? createdBy,
+        Guid? advanceId)
         : base(id, createdBy)
     {
         InvoiceId = invoiceId;
@@ -42,10 +48,11 @@ internal class Payment : Entity
         Amount = amount;
         Method = method;
         ReferenceNumber = string.IsNullOrWhiteSpace(referenceNumber) ? null : referenceNumber.Trim();
+        AdvanceId = advanceId;
     }
 
-    public static Payment Create(Guid invoiceId, Guid invoiceLineItemId, decimal amount, PaymentMethod method, string? referenceNumber, Guid? createdBy)
+    public static Payment Create(Guid invoiceId, Guid invoiceLineItemId, decimal amount, PaymentMethod method, string? referenceNumber, Guid? createdBy, Guid? advanceId = null)
     {
-        return new Payment(Guid.CreateVersion7(), invoiceId, invoiceLineItemId, amount, method, referenceNumber, createdBy);
+        return new Payment(Guid.CreateVersion7(), invoiceId, invoiceLineItemId, amount, method, referenceNumber, createdBy, advanceId);
     }
 }

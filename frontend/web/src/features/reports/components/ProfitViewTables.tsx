@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
-import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
 import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
+import { consultantLabel } from '../consultantLabel';
 import type { ProfitReportRow } from '../profitReport';
 import {
   lineProfitSplit,
@@ -259,7 +259,7 @@ export function ProfitLinesTable({ rows, hidden, variant, total }: ProfitLinesTa
                 <td className={cn(s.td, s.muted)}>{row.serviceLabel}</td>
                 {!hidden.consultant && (
                   <td className={cn(s.td, s.muted)}>
-                    {resolveRecordLabel('consultant', row.billedConsultantId)}
+                    {consultantLabel(row.billedConsultantId)}
                   </td>
                 )}
                 <td className={cn(s.td, RIGHT, s.muted)}>{row.quantity}</td>

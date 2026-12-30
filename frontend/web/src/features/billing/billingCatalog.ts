@@ -27,6 +27,9 @@ export interface BillingService {
 export interface ServiceConsultant {
   id: string;
   name: string;
+  /** The consultant's department — Radiology Billing lists its radiology doctors first by it
+   * (ADR-239). */
+  departmentId?: string | null;
 }
 
 /**

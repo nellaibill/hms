@@ -148,6 +148,31 @@ namespace HMS.Database.Migrations.Patients.Migrations
                     b.ToTable("emergency_contacts", "patients");
                 });
 
+            modelBuilder.Entity("HMS.Modules.Patients.Domain.OpdTokenCounter", b =>
+                {
+                    b.Property<DateOnly>("TokenDate")
+                        .HasColumnType("date")
+                        .HasColumnName("token_date");
+
+                    b.Property<Guid>("ConsultantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consultant_id");
+
+                    b.Property<string>("Queue")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("queue");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("TokenDate", "ConsultantId", "Queue")
+                        .HasName("pk_opd_token_counters");
+
+                    b.ToTable("opd_token_counters", "patients");
+                });
+
             modelBuilder.Entity("HMS.Modules.Patients.Domain.Patient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -686,6 +711,19 @@ namespace HMS.Database.Migrations.Patients.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<DateOnly?>("TokenDate")
+                        .HasColumnType("date")
+                        .HasColumnName("token_date");
+
+                    b.Property<int?>("TokenNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("token_number");
+
+                    b.Property<string>("TokenQueue")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("token_queue");
+
                     b.Property<Guid>("VisitId")
                         .HasColumnType("uuid")
                         .HasColumnName("visit_id");
@@ -701,6 +739,11 @@ namespace HMS.Database.Migrations.Patients.Migrations
 
                     b.HasIndex("Status", "AppointmentTime")
                         .HasDatabaseName("ix_patient_visit_consultations_status_appointment_time");
+
+                    b.HasIndex("TokenDate", "ConsultantId", "TokenQueue", "TokenNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_patient_visit_consultations_token")
+                        .HasFilter("token_number IS NOT NULL");
 
                     b.ToTable("patient_visit_consultations", "patients");
                 });

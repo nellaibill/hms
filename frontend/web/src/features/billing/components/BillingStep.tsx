@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
+import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_TYPE_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { useLiveErrorRefresh } from '@/hooks/useLiveErrorRefresh';
 import { isConsultationEntryActive } from '../billingActivity';
-import { billingFormSchema, defaultBillingFormValues, type BillingFormValues } from '../billingValidation';
+import { billingFormSchema, defaultBillingFormValues, emptyConsultation, type BillingFormValues } from '../billingValidation';
 import type { BillingType } from '../types';
 import { BillingSummaryCard } from './BillingSummaryCard';
 import { ConsultationBillingCard } from './ConsultationBillingCard';
@@ -16,6 +18,10 @@ export interface BillingStepHandle {
   /** Validates every category (marking all as "attempted" so error dots appear) — call before letting the wizard proceed past Billing. */
   validate: () => Promise<boolean>;
   getValues: () => BillingFormValues;
+  /** Takes these consultants' consultation rows off the bill (ADR-229: their consultation is
+   * already billed on the visit), leaving one blank row when none is left, so the rest of the
+   * bill — a File, a lab test — can be saved without them. */
+  removeConsultations: (consultantIds: readonly string[]) => void;
 }
 
 interface BillingStepProps {
@@ -45,6 +51,25 @@ const CATEGORY_FIELD = {
 
 const CATEGORY_ORDER: BillingType[] = ['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File'];
 
+/** ADR-232: the services this role may bill (Roles → Billing). */
+function allowedBillingTypes(hasPermission: (key: string) => boolean): Record<BillingType, boolean> {
+  return Object.fromEntries(CATEGORY_ORDER.map((type) => [type, hasPermission(BILLING_TYPE_PERMISSIONS[type])])) as Record<BillingType, boolean>;
+}
+
+/** The form's starting values without lines this role may not bill — a consultation prefilled
+ * from the visit, or tests the doctor ordered, start blank instead, so the bill never carries a
+ * line the API would refuse. */
+function withoutDisallowedLines(values: BillingFormValues, allowed: Record<BillingType, boolean>): BillingFormValues {
+  const result = { ...values };
+  for (const type of CATEGORY_ORDER) {
+    if (!allowed[type]) {
+      const field = CATEGORY_FIELD[type];
+      (result as Record<string, unknown>)[field] = defaultBillingFormValues[field];
+    }
+  }
+  return result;
+}
+
 /**
  * Step 5 of the registration wizard. Owns its own useForm/zod resolver rather than being
  * folded into the patient form's schema — Billing is its own bounded context (see the
@@ -66,14 +91,19 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
   // collapse, or Save's full validate()), which matches how every other tab in this app
   // behaves; clearing them once fixed is useLiveErrorRefresh's job below, since RHF's
   // reValidateMode only applies after a real submit.
+  const { hasPermission } = useAuth();
+  // Read once: the role's switches don't change while the bill is being made.
+  const [allowed] = useState(() => allowedBillingTypes(hasPermission));
+  const [startValues] = useState(() => withoutDisallowedLines(defaultValues ?? defaultBillingFormValues, allowed));
   const methods = useForm<BillingFormValues>({
     resolver: zodResolver(billingFormSchema),
-    defaultValues: defaultValues ?? defaultBillingFormValues,
+    defaultValues: startValues,
   });
   const {
     trigger,
     watch,
     getValues,
+    setValue,
     setError,
     clearErrors,
     formState: { errors, isDirty },
@@ -85,9 +115,9 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
   // doctor's catalog investigations on that visit's consultation (OPD-01) — so reception sees
   // those charges right away rather than having to click to reveal them.
   const [expanded, setExpanded] = useState<Record<BillingType, boolean>>(() => ({
-    Consultation: (defaultValues?.consultation ?? []).some(isConsultationEntryActive),
-    Radiology: (defaultValues?.radiology ?? []).some((row) => Boolean(row.serviceId)),
-    Laboratory: (defaultValues?.laboratory ?? []).some((row) => Boolean(row.itemId)),
+    Consultation: (startValues.consultation ?? []).some(isConsultationEntryActive),
+    Radiology: (startValues.radiology ?? []).some((row) => Boolean(row.serviceId)),
+    Laboratory: (startValues.laboratory ?? []).some((row) => Boolean(row.itemId)),
     Procedure: false,
     Injection: false,
     File: false,
@@ -116,8 +146,12 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
         return valid;
       },
       getValues: () => getValues(),
+      removeConsultations: (consultantIds) => {
+        const kept = getValues('consultation').filter((row) => !consultantIds.includes(row.consultantId));
+        setValue('consultation', kept.length > 0 ? kept : [{ ...emptyConsultation }], { shouldDirty: true });
+      },
     }),
-    [trigger, getValues],
+    [trigger, getValues, setValue],
   );
 
   useEffect(() => {
@@ -157,39 +191,53 @@ export const BillingStep = forwardRef<BillingStepHandle, BillingStepProps>(funct
           content width, which would crush the billing cards to ~280px beside this column. */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-4">
-          <ConsultationBillingCard
-            expanded={expanded.Consultation}
-            onToggle={() => toggleCategory('Consultation')}
-            hasError={hasFieldError('Consultation')}
-          />
-          <RadiologyBillingCard
-            expanded={expanded.Radiology}
-            onToggle={() => toggleCategory('Radiology')}
-            hasError={hasFieldError('Radiology')}
-            defaultConsultantId={lastConsultantId}
-            onConsultantSelected={setLastConsultantId}
-          />
-          <LaboratoryBillingCard
-            expanded={expanded.Laboratory}
-            onToggle={() => toggleCategory('Laboratory')}
-            hasError={hasFieldError('Laboratory')}
-            defaultConsultantId={lastConsultantId}
-            onConsultantSelected={setLastConsultantId}
-          />
-          <ProcedureBillingCard
-            expanded={expanded.Procedure}
-            onToggle={() => toggleCategory('Procedure')}
-            hasError={hasFieldError('Procedure')}
-            defaultConsultantId={lastConsultantId}
-            onConsultantSelected={setLastConsultantId}
-          />
-          <InjectionBillingCard
-            expanded={expanded.Injection}
-            onToggle={() => toggleCategory('Injection')}
-            hasError={hasFieldError('Injection')}
-            defaultConsultantId={lastConsultantId}
-            onConsultantSelected={setLastConsultantId}
-          />
+          {/* ADR-232: a card shows only for a service this role may bill; File sits inside
+              Consultation Billing, so that card shows for either. */}
+          {(allowed.Consultation || allowed.File) && (
+            <ConsultationBillingCard
+              expanded={expanded.Consultation}
+              onToggle={() => toggleCategory('Consultation')}
+              hasError={hasFieldError('Consultation')}
+              showConsultation={allowed.Consultation}
+              showFile={allowed.File}
+            />
+          )}
+          {allowed.Radiology && (
+            <RadiologyBillingCard
+              expanded={expanded.Radiology}
+              onToggle={() => toggleCategory('Radiology')}
+              hasError={hasFieldError('Radiology')}
+              defaultConsultantId={lastConsultantId}
+              onConsultantSelected={setLastConsultantId}
+            />
+          )}
+          {allowed.Laboratory && (
+            <LaboratoryBillingCard
+              expanded={expanded.Laboratory}
+              onToggle={() => toggleCategory('Laboratory')}
+              hasError={hasFieldError('Laboratory')}
+              defaultConsultantId={lastConsultantId}
+              onConsultantSelected={setLastConsultantId}
+            />
+          )}
+          {allowed.Procedure && (
+            <ProcedureBillingCard
+              expanded={expanded.Procedure}
+              onToggle={() => toggleCategory('Procedure')}
+              hasError={hasFieldError('Procedure')}
+              defaultConsultantId={lastConsultantId}
+              onConsultantSelected={setLastConsultantId}
+            />
+          )}
+          {allowed.Injection && (
+            <InjectionBillingCard
+              expanded={expanded.Injection}
+              onToggle={() => toggleCategory('Injection')}
+              hasError={hasFieldError('Injection')}
+              defaultConsultantId={lastConsultantId}
+              onConsultantSelected={setLastConsultantId}
+            />
+          )}
         </div>
         <BillingSummaryCard onSave={onSave} isSaving={isSaving} saveError={saveError} saveErrorDetails={saveErrorDetails} />
       </div>

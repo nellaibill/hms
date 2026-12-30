@@ -479,6 +479,9 @@ function FieldControl({ field, register, control, errors, readOnly, recordId, sc
   if (field.type === 'reference-checkboxes-amount') {
     const idKey = field.arrayItemKeys?.id ?? 'id';
     const amountKey = field.arrayItemKeys?.amount ?? 'amount';
+    // ADR-201: the row's own value for the reference price (a consultant's own hospital charge);
+    // blank means the reference price itself.
+    const overrideKey = field.arrayItemKeys?.overrideAmount;
     const items = (referenceOptions.data ?? [])
       .filter((option) => !field.referenceActiveOnly || option.isActive)
       .map((option) => ({
@@ -502,11 +505,15 @@ function FieldControl({ field, register, control, errors, readOnly, recordId, sc
             const selected: Record<string, unknown>[] = Array.isArray(controllerField.value) ? controllerField.value : [];
             const findEntry = (id: string) => selected.find((entry) => entry[idKey] === id);
             function toggle(id: string) {
-              controllerField.onChange(findEntry(id) ? selected.filter((entry) => entry[idKey] !== id) : [...selected, { [idKey]: id, [amountKey]: null }]);
+              controllerField.onChange(
+                findEntry(id)
+                  ? selected.filter((entry) => entry[idKey] !== id)
+                  : [...selected, { [idKey]: id, [amountKey]: null, ...(overrideKey ? { [overrideKey]: null } : {}) }],
+              );
             }
-            function setAmount(id: string, raw: string) {
+            function setEntryValue(id: string, key: string, raw: string) {
               const parsed = raw === '' ? null : Number(raw);
-              controllerField.onChange(selected.map((entry) => (entry[idKey] === id ? { ...entry, [amountKey]: parsed } : entry)));
+              controllerField.onChange(selected.map((entry) => (entry[idKey] === id ? { ...entry, [key]: parsed } : entry)));
             }
             return (
               <div className="flex flex-col gap-2 rounded-md border border-border p-3">
@@ -514,8 +521,9 @@ function FieldControl({ field, register, control, errors, readOnly, recordId, sc
                   const entry = findEntry(item.id);
                   const checked = Boolean(entry);
                   const consultantCharge = entry ? (entry[amountKey] as number | null | undefined) : undefined;
-                  const hasHospitalCharge = item.referenceAmount !== null && item.referenceAmount !== undefined;
-                  const hospitalCharge = hasHospitalCharge ? Number(item.referenceAmount) : undefined;
+                  const referenceCharge = item.referenceAmount !== null && item.referenceAmount !== undefined ? Number(item.referenceAmount) : undefined;
+                  const ownCharge = overrideKey && entry ? (entry[overrideKey] as number | null | undefined) : undefined;
+                  const hospitalCharge = ownCharge != null ? Number(ownCharge) : referenceCharge;
                   const income = hospitalCharge !== undefined && consultantCharge != null ? hospitalCharge - Number(consultantCharge) : undefined;
                   const incomePercent = income !== undefined && hospitalCharge ? (income / hospitalCharge) * 100 : undefined;
 
@@ -541,15 +549,38 @@ function FieldControl({ field, register, control, errors, readOnly, recordId, sc
                               step="any"
                               disabled={readOnly}
                               value={consultantCharge ?? ''}
-                              onChange={(e) => setAmount(item.id, e.target.value)}
+                              onChange={(e) => setEntryValue(item.id, amountKey, e.target.value)}
                               className="h-8 w-full text-sm"
                             />
                           </div>
                           <div className="flex flex-col gap-1">
                             <span className="text-[11px] text-muted-foreground">Hospital charge (₹)</span>
-                            <div className="flex h-8 items-center text-sm text-muted-foreground">
-                              {hospitalCharge !== undefined ? `₹${hospitalCharge.toLocaleString('en-IN')}` : '—'}
-                            </div>
+                            {overrideKey ? (
+                              <>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  disabled={readOnly}
+                                  aria-label={`Hospital charge for ${item.label}`}
+                                  placeholder={referenceCharge !== undefined ? referenceCharge.toLocaleString('en-IN') : 'Not set'}
+                                  value={ownCharge ?? ''}
+                                  onChange={(e) => setEntryValue(item.id, overrideKey, e.target.value)}
+                                  className="h-8 w-full text-sm"
+                                />
+                                <span className="text-[11px] text-muted-foreground">
+                                  {ownCharge != null
+                                    ? `This doctor's fee · type's ${referenceCharge !== undefined ? `₹${referenceCharge.toLocaleString('en-IN')}` : 'not set'}`
+                                    : referenceCharge !== undefined
+                                      ? "Type's fee"
+                                      : 'Entered at billing'}
+                                </span>
+                              </>
+                            ) : (
+                              <div className="flex h-8 items-center text-sm text-muted-foreground">
+                                {hospitalCharge !== undefined ? `₹${hospitalCharge.toLocaleString('en-IN')}` : '—'}
+                              </div>
+                            )}
                           </div>
                           <div className="flex flex-col gap-1">
                             <span className="text-[11px] text-muted-foreground">Hospital income</span>

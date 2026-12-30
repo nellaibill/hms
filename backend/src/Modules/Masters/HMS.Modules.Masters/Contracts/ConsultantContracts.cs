@@ -5,6 +5,8 @@ namespace HMS.Modules.Masters.Contracts;
 public record CreateConsultantRequest
 {
     public string Name { get; init; } = string.Empty;
+    /// <summary>Blank gives the default for the name, e.g. "SM" for "Dr. S. Meena" (ADR-277).</summary>
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; } = true;
@@ -27,6 +29,7 @@ public record CreateConsultantRequest
 public record UpdateConsultantRequest
 {
     public string Name { get; init; } = string.Empty;
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; } = true;
@@ -41,14 +44,23 @@ public record UpdateConsultantRequest
 
 /// <summary>One consultation type a consultant offers, paired with what the hospital pays them
 /// for it. ConsultantCharge is nullable — same "not yet decided" convention as
-/// ConsultationType.Amount — and is entirely separate from that Amount (the patient-facing fee,
-/// constant per type; this is the doctor's payout, which can differ consultant to consultant).</summary>
-public record ConsultationTypeChargeDto(Guid ConsultationTypeId, decimal? ConsultantCharge);
+/// ConsultationType.Amount — and is entirely separate from that Amount (the patient-facing fee;
+/// this is the doctor's payout, which can differ consultant to consultant). HospitalCharge
+/// (ADR-201) is this consultant's own patient fee for the type; null means the type's Amount —
+/// use <see cref="EffectiveFee"/> for what the patient is billed.</summary>
+public record ConsultationTypeChargeDto(Guid ConsultationTypeId, decimal? ConsultantCharge, decimal? HospitalCharge = null)
+{
+    /// <summary>What this consultant's patient is billed for the type: their own hospital charge,
+    /// otherwise the type's fee (null when neither is set — "Amount to be filled").</summary>
+    public decimal? EffectiveFee(decimal? typeAmount) => HospitalCharge ?? typeAmount;
+}
 
 public record ConsultantResponse
 {
     public Guid Id { get; init; }
     public string Name { get; init; } = string.Empty;
+    /// <summary>The typed short name, otherwise the default for the name (ADR-277).</summary>
+    public string? ShortName { get; init; }
     public Guid? DepartmentId { get; init; }
     public string? Specialization { get; init; }
     public bool IsActive { get; init; }

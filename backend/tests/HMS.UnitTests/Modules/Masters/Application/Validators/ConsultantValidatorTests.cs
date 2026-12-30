@@ -45,4 +45,26 @@ public class ConsultantValidatorTests
 
         result.ShouldHaveValidationErrorFor(x => x.Priority);
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("Dr. S. Meena", true)]
+    [InlineData("Dr. Meenakshisundaram Venkatachalapathy", true)]
+    [InlineData("Dr. Meenakshisundaram Venkatachalapathy P", false)]
+    public void Validators_TakeAnOptionalShortName_OfUpToFortyCharacters(string? shortName, bool valid)
+    {
+        var created = new CreateConsultantRequestValidator().TestValidate(ValidRequest() with { ShortName = shortName });
+        var updated = new UpdateConsultantRequestValidator().TestValidate(new UpdateConsultantRequest { Name = "Dr. Meena", ShortName = shortName });
+
+        if (valid)
+        {
+            created.ShouldNotHaveValidationErrorFor(x => x.ShortName);
+            updated.ShouldNotHaveValidationErrorFor(x => x.ShortName);
+        }
+        else
+        {
+            created.ShouldHaveValidationErrorFor(x => x.ShortName);
+            updated.ShouldHaveValidationErrorFor(x => x.ShortName);
+        }
+    }
 }

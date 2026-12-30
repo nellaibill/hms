@@ -34,8 +34,19 @@ public enum InvoiceDiscountType
 /// a Super Admin's own discount needs no approval, anyone else's waits for one.
 /// <paramref name="ConsultantId"/> is set only for a consultant's own login (a linked consultant
 /// and a Consultant role — ClaimsPrincipalExtensions.GetScopedConsultantId): it lets them decide
-/// the discount parts on their own fees (ADR-111).</summary>
-public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null);
+/// the discount parts on their own fees (ADR-111). <paramref name="EditsAnyDay"/> is a role
+/// allowed to edit any day's bill (Roles → Billing, ADR-232; an Admin's sign-in before it,
+/// ADR-228); discounts still treat them like any other user.</summary>
+public sealed record BillingActor(Guid? UserId, string? UserName, bool IsSuperAdmin, Guid? ConsultantId = null, bool EditsAnyDay = false, bool ApprovesDiscounts = false)
+{
+    /// <summary>Decides any part of a discount request, and their own discounts apply at once — a
+    /// Super Admin, or a role with "Approve discounts" (ADR-236).</summary>
+    public bool DecidesDiscounts => IsSuperAdmin || ApprovesDiscounts;
+
+    /// <summary>Edits a bill from any day, whatever a completed scan says — a Super Admin, or a
+    /// role with "Edit any day's bills" (ADR-223, ADR-228, ADR-232).</summary>
+    public bool CanEditAnyDay => IsSuperAdmin || EditsAnyDay;
+}
 
 /// <summary>One bill line's share of a discount request.</summary>
 public record InvoiceDiscountLineRequest
@@ -145,6 +156,11 @@ public record InvoiceDiscountRequestResponse
     public string? DecidedByName { get; init; }
     public DateTime? DecidedAt { get; init; }
     public string? DecisionNotes { get; init; }
+
+    /// <summary>ADR-238: set when the discount covers a paid line (given from Edit Bill) — the
+    /// method that line's discount is refunded by when it's approved.</summary>
+    public PaymentMethod? RefundMethod { get; init; }
+
     public IReadOnlyList<InvoiceDiscountRequestLineResponse> Lines { get; init; } = [];
 
     /// <summary>One part per approver; the Super Admin's part (if any) comes last.</summary>
@@ -182,6 +198,10 @@ public record InvoiceDiscountRequestListQuery
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
     public InvoiceDiscountRequestStatus? Status { get; init; }
+
+    /// <summary>ADR-280: set by the API for a role held to today's data. Requests still waiting for a
+    /// decision are listed whatever their day; the others only if raised or decided from here on.</summary>
+    public DateTimeOffset? HistoryFrom { get; init; }
 }
 
 /// <summary>Collects everything still owed on a bill in one go — the same method/amount rows as

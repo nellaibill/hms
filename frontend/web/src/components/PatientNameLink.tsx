@@ -7,7 +7,10 @@ interface PatientNameLinkProps {
   children: ReactNode;
   className?: string;
   /** Opens Patient Details in a new tab — for pages with an in-progress form (billing, admission,
-   * dispense), where navigating away in place would lose what's been entered. */
+   * dispense), where navigating away in place would lose what's been entered. The link uses
+   * rel="opener", not noopener: the sign-in is in sessionStorage, which the browser copies to a new
+   * tab only when the tab keeps its opener. Without it the new tab asks to sign in again (ADR-271).
+   * Safe here: it's always our own page. */
   newTab?: boolean;
   /** Patient Details tab to land on (e.g. 'billing') — defaults to Overview. */
   tab?: string;
@@ -20,7 +23,7 @@ export function PatientNameLink({ patientId, children, className, newTab, tab }:
   return (
     <Link
       to={`/patients/registration/${patientId}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`}
-      {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      {...(newTab ? { target: '_blank', rel: 'opener' } : {})}
       className={cn('font-medium text-foreground hover:text-primary hover:underline', className)}
     >
       {children}

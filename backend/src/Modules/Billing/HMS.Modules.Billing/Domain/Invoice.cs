@@ -60,9 +60,21 @@ internal class Invoice : Entity
 
     private readonly List<InvoiceLineItem> _items = [];
 
-    /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193)
-    /// — a removed line stays in the backing list, soft-deleted, until it is saved.</summary>
-    public IReadOnlyCollection<InvoiceLineItem> Items => _items.Where(i => !i.IsDeleted).ToList().AsReadOnly();
+    /// <summary>The bill's lines, leaving out any taken off by <see cref="RemoveLine"/> (ADR-193) or <see cref="RemoveRefundedLine"/> (ADR-224)
+    /// — a removed line stays in the backing list, soft-deleted, until it is saved. In the order
+    /// they were billed (<see cref="InvoiceLineItem.LineNumber"/>, ADR-247): the database hands
+    /// a bill's lines back in no set order.</summary>
+    public IReadOnlyCollection<InvoiceLineItem> Items => _items
+        .Where(i => !i.IsDeleted)
+        .OrderBy(i => i.LineNumber)
+        .ThenBy(i => i.CreatedAt)
+        .ThenBy(i => i.Id)
+        .ToList()
+        .AsReadOnly();
+
+    /// <summary>A line of this bill by id, removed ones included — a payment or refund taken on a
+    /// lab test later removed from a paid bill (ADR-224) still belongs to its line.</summary>
+    public InvoiceLineItem? FindLineIncludingRemoved(Guid lineId) => _items.FirstOrDefault(i => i.Id == lineId);
 
     public bool IsVoided { get; private set; }
     public DateTime? VoidedAt { get; private set; }
@@ -142,7 +154,9 @@ internal class Invoice : Entity
 
         foreach (var spec in items)
         {
-            invoice._items.Add(NewLine(invoice.Id, spec, createdBy));
+            var line = NewLine(invoice.Id, spec, createdBy);
+            line.SetLineNumber(invoice._items.Count + 1);
+            invoice._items.Add(line);
         }
 
         invoice.RecalculateTotals();
@@ -211,16 +225,39 @@ internal class Invoice : Entity
         MarkUpdated(updatedBy);
     }
 
-    /// <summary>ADR-193: a line added when the bill is edited. Only while nothing on the bill is
-    /// paid — the caller (InvoiceService) checks that.</summary>
+    /// <summary>ADR-193: a line added when the bill is edited — while nothing on the bill is
+    /// paid, or a lab test added to a paid bill, which the caller then marks paid with a payment
+    /// dated the edit (ADR-224). The caller (InvoiceService) checks which.</summary>
     public InvoiceLineItem AddLine(InvoiceLineItemSpec spec, Guid? createdBy)
     {
         EnsureEditable();
         var line = NewLine(Id, spec, createdBy);
+        // After every line, removed ones included, until ArrangeLines puts it where it was billed.
+        line.SetLineNumber(_items.Count == 0 ? 1 : _items.Max(i => i.LineNumber) + 1);
         _items.Add(line);
         RecalculateTotals();
         MarkUpdated(createdBy);
         return line;
+    }
+
+    /// <summary>
+    /// ADR-247: numbers the bill's lines in <paramref name="lineIdsInOrder"/> — the order an edit
+    /// listed them in — so a line added or swapped in by the edit sits where it was billed, not
+    /// at the end. A line the list leaves out keeps its place after the listed ones.
+    /// </summary>
+    public void ArrangeLines(IReadOnlyList<Guid> lineIdsInOrder)
+    {
+        var position = lineIdsInOrder
+            .Distinct()
+            .Select((id, index) => (id, index))
+            .ToDictionary(entry => entry.id, entry => entry.index);
+        var ordered = Items
+            .OrderBy(line => position.TryGetValue(line.Id, out var index) ? index : int.MaxValue)
+            .ToList();
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            ordered[index].SetLineNumber(index + 1);
+        }
     }
 
     /// <summary>ADR-193: rewrites an unpaid line from an edit — see
@@ -248,12 +285,24 @@ internal class Invoice : Entity
     /// the caller adds new lines before removing old ones.
     /// </summary>
     public void RemoveLine(Guid lineId, Guid? deletedBy)
+        => RemoveLineCore(lineId, refunded: false, deletedBy);
+
+    /// <summary>
+    /// ADR-224: takes a paid lab test off a paid bill when it is edited. The caller
+    /// (InvoiceService) has recorded the refund — a Payment of minus the line's total, dated the
+    /// edit — so the day the bill was paid keeps its collection and the edit's day shows the
+    /// money going back. Soft-deleted like <see cref="RemoveLine"/>.
+    /// </summary>
+    public void RemoveRefundedLine(Guid lineId, Guid? deletedBy)
+        => RemoveLineCore(lineId, refunded: true, deletedBy);
+
+    private void RemoveLineCore(Guid lineId, bool refunded, Guid? deletedBy)
     {
         EnsureEditable();
         var line = ActiveLine(lineId);
-        if (line.PaymentStatus == Contracts.PaymentStatus.Paid)
+        if (!refunded && line.PaymentStatus == Contracts.PaymentStatus.Paid)
         {
-            throw new InvalidOperationException("A paid line can't be removed from a bill.");
+            throw new InvalidOperationException("A paid line can't be removed from a bill without a refund.");
         }
         if (Items.Count == 1)
         {
@@ -347,6 +396,27 @@ internal class Invoice : Entity
         foreach (var (lineItemId, discount) in lines)
         {
             _items.First(i => i.Id == lineItemId).ApplyDiscount(discount, approvedByName, approvedBy);
+        }
+
+        RecalculateTotals();
+        MarkUpdated(approvedBy);
+    }
+
+    /// <summary>
+    /// ADR-238: applies a discount given from Edit Bill to lines that are already paid, and
+    /// recomputes the bill's totals. The caller records each line's refund (a Payment of minus its
+    /// discount). Like <see cref="ApplyDiscount"/>, leaves <see cref="DiscountStatus"/> alone.
+    /// </summary>
+    public void ApplyRefundedDiscount(IReadOnlyCollection<(Guid LineItemId, decimal Discount)> lines, string? approvedByName, Guid? approvedBy)
+    {
+        if (IsVoided)
+        {
+            throw new InvalidOperationException("A voided invoice can't be discounted.");
+        }
+
+        foreach (var (lineItemId, discount) in lines)
+        {
+            _items.First(i => i.Id == lineItemId).ApplyRefundedDiscount(discount, approvedByName, approvedBy);
         }
 
         RecalculateTotals();

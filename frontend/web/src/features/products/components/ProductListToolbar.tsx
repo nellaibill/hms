@@ -4,15 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/features/auth/AuthContext';
+import type { BackLink } from '@/hooks/useBackLinkFrom';
 
 interface ProductListToolbarProps {
   search: string;
   onSearchChange: (value: string) => void;
   isActive: boolean | undefined;
   onIsActiveChange: (value: boolean | undefined) => void;
+  /** ADR-261: the page the list was opened from, passed on to the new product's form. */
+  linkState?: BackLink;
 }
 
-export function ProductListToolbar({ search, onSearchChange, isActive, onIsActiveChange }: ProductListToolbarProps) {
+export function ProductListToolbar({ search, onSearchChange, isActive, onIsActiveChange, linkState }: ProductListToolbarProps) {
   const { hasPermission } = useAuth();
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -44,7 +47,7 @@ export function ProductListToolbar({ search, onSearchChange, isActive, onIsActiv
 
       {hasPermission('support-services.create') && (
         <Button asChild className="ml-auto gap-1.5">
-          <Link to="/support/inventory/new">
+          <Link to="/support/inventory/new" state={linkState}>
             <Plus className="h-4 w-4" />
             New Product
           </Link>

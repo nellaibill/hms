@@ -37,6 +37,1757 @@ _To be documented._
 
 ## Decisions
 
+### ADR-280: Only an Admin or a Super Admin sees earlier days in Accounts and Finance
+**Date:** 2026-12-26
+**Status:** Accepted (narrows the date ranges of ADR-125, ADR-151, ADR-188 and ADR-268 for other roles)
+
+**Context**
+A Receptionist could open Collection Summary (`/finance/accounts/op/reports/collection/consultation`) for a whole month. The user asked that only the Admin and Super Admin roles see earlier days' data, and every other role the current day's alone.
+
+**Decision**
+- **Who sees any day:** the Super Admin and Admin sign-ins, and a role named "Admin", whose users sign in as staff (the same test as ADR-228). Everyone else, a doctor's or an accountant's login too, sees today only. It goes by role, as asked: there is no new permission or switch.
+- **Where:** everything under Accounts and Finance: OP Report, Collection Summary, Profit Report, Income & Expense, Consultant, Laboratory, Radiology, Cancelled Bills, Recent Bills, All Invoices, Pharmacy Bills, Pharmacy Report and Patient Reports, with their prints and exports. From and To show today and can't be changed; a longer range left in the tab is ignored.
+- **The API enforces it** (`ClaimsPrincipalExtensions.GetEarliestVisible`), not just the pages. A range that starts earlier is moved up to the start of today, India time by the server's clock; one wholly in the past returns nothing.
+- **Cancellation Requests and Discount Requests** keep every request still waiting for a decision, whatever its day, so none is missed. Decided ones show only if raised or decided today.
+- **One bill can still be opened on any day**, from the patient's page or its link, and a patient's own bills are all listed there, so an old balance can still be collected. Its printout still says how it was paid: the payments are asked for by bill (`invoiceId` on `billing/invoices/collections`).
+- **Pharmacy staff keep every period** in the pharmacy's own menu (its reports, and Sales and returns), as returns and GST need earlier days.
+- Not changed: the dashboard (Revenue by Service and Month-wise Revenue show months to a role with billing access that isn't signed in as a receptionist), and the clinical lists (OPD, IPD, Lab, Radiology, patients).
+
+**Consequences**
+- API and web go together. No database change, no Migrate, and nobody needs to sign in again.
+- A Receptionist searching All Invoices for an earlier bill finds nothing; the page says the role shows today's bills only. The bill is on the patient's page.
+- Whoever closes the previous day's collection in the morning needs an Admin or a Super Admin sign-in.
+- Unit tests cover each limited endpoint by role (2,736 unit and 131 architecture tests pass). The pages were checked in a headless browser with made-up data as a Receptionist, a doctor, OP Staff, an Admin and a Super Admin. `tsc --noEmit` is clean and eslint has no errors. Not checked against a live database.
+
+### ADR-279: Done On goes below a long Test Name on the OP test label
+**Date:** 2026-12-26
+**Status:** Accepted (changes the last row of ADR-273's OP test label)
+
+**Context**
+Test Name and Done On shared the label's last row, with the test name flowing around Done On. Most names didn't fit beside it, so they broke after a word or two ("Follicular / Study - LH"). The user asked for Done On to come after the test name when the name takes more than one row.
+
+**Decision**
+- **Test Name and Done On share a row only when both fit on it whole** ("ESR", "Iron Profile"). Otherwise the test name takes the full width, up to three lines, and Done On goes on its own row below, at the left.
+- It is the same label for a scan (Complete scan, Reprint label) and a lab order. The IP label prints exactly as before.
+- **The space between rows gives way when every long text is full**, so the extra row still fits the 50 mm label and no text is cut to make room.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- A long list of tests now shows more of itself, as Done On no longer takes part of its first line.
+- Checked on the real pages in a headless browser with made-up patients, with short, long and very long names: one 100 × 50 mm page each. Over 437 test names, Done On moves exactly when the name used to wrap. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
+### ADR-278: Reports show the consultant as "Dr." and their short name
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for the Lab OP Report's Consultant column (`/finance/accounts/op/reports/profit/lab`) to show the doctor's short name (ADR-277) with a "Dr." prefix, and the same in the other reports that showed the consultant's full name.
+
+**Decision**
+- **"Dr. SM" in place of "Dr. S. Meena, M.D (OBG)"** in every Accounts report: OP Report and its sub-reports, Profit Report, Collection Summary, Cancelled Bills, Consultant, Laboratory and Radiology. It is the same on screen, in print, in the exported files and in the "Consultant: …" line of a report filtered to one doctor.
+- One function does it, `consultantLabel` in `features/reports`. A short name typed with its own "Dr." isn't given a second one. A consultant whose short name isn't to hand shows by name.
+- **Rows are still grouped and totalled by the consultant, not by the letters**, so two doctors with the same short name keep their own rows. The Lab OP Report's bill row lists each of a bill's consultants by id for the same reason.
+- **The Consultant filter keeps full names**, as that is where one doctor is picked from another.
+- Not changed: bills, labels, the patient's lab report, and the pharmacy sales report, whose Doctor is text typed on the sale.
+
+**Consequences**
+- **Doctors with the same short name can't be told apart in a report.** In the hospital's seed list of 36 doctors, 10 share the default: SS for six (Sankara Narayanan, Senthil Babu, Shahana Parvin, Sivanupandiyan, Subha Ganesh, Suresh Kumar), GB for two and RP for two. Type a different short name for these on the consultant master.
+- Web only, but it needs ADR-277's API and Masters Migrate. With an older API the reports show full names, as before.
+- `tsc --noEmit` is clean and eslint has no errors. All the reports above were checked on the real pages in a headless browser with made-up bills, with two doctors sharing SS. Not checked with the hospital's data.
+
+### ADR-277: Consultant Short Name on the consultant master
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Context**
+The user asked for a short name on the consultant master (`/admin/masters/consultant`), with a default for every consultant: the initial and the first character of the first name, two characters in all, or the first two characters of the first name when there is no initial. It was first asked for to print in the labels' Consultant field. Before release the user decided that the labels keep the doctor's name as ADR-273 prints it, and that the short name stays on the master.
+
+**Decision**
+- **A Short Name on the consultant master**, next to the Consultant Name on the form and as a column in the list, up to 40 characters.
+- **Left blank, it is the default, in capitals:** "Dr. S. Meena, M.D (OBG)" is SM, "Dr. Arun Kumar" is AR. The title, and whatever follows a comma or a bracket, don't count. With several initials the first is used ("Dr. K.S. Ramesh" is KR). An initial may also stand alone after the name ("Dr. Meena S" is SM); a dotted pair there is taken as a degree ("Dr. Arun Kumar M.D" is AR).
+- **The default is worked out from the name, not stored.** Every consultant has one at once, new and imported ones too, and it follows the name when that is corrected. `masters.consultants.short_name` holds only a short name someone typed. Clearing it brings the default back.
+- **Only the reports use it** (ADR-278). Labels, bills, lists and pickers keep the consultant's name.
+
+**Consequences**
+- **Needs Masters Migrate** (`AddConsultantShortName`, a nullable column), run before the new API is used: every read of a consultant asks for the new column.
+- Two doctors can have the same default (S. Meena and S. Murugan are both SM), and nothing stops it. The list's Short Name column shows them; type a different one for either.
+- Unit and architecture tests pass, `tsc --noEmit` is clean and eslint has no errors. The migration was applied to a throwaway PostgreSQL 18 database that already had a consultant. The list and form were checked on the real pages in a headless browser with made-up data, and the labels still print the doctor's name for a consultant who has a short name. Not checked with the hospital's data.
+
+### ADR-276: No Case on the printed labels
+**Date:** 2026-12-26
+**Status:** Accepted (changes ADR-273)
+
+**Context**
+ADR-273's labels printed the patient's case next to the age and sex: the reason for admission on the IP label, the doctor's diagnosis or complaint on the OP test label. The user asked to remove "Case" from label printing.
+
+**Decision**
+- **Neither label prints Case**, its name or its value: the IP label, and the OP test label from Radiology (with its preview in Complete scan) and from a lab order. The patient's page label (ADR-272) never had it.
+- **Every other field stays where it was.** The age and sex keep their place to the right of the name.
+- Complete scan's warning, shown when the visit can't be read, no longer lists Case among what prints blank.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. `visit-label` still sends the case, and no screen uses it.
+- Each label was test-printed from its real page in a headless browser with made-up patients who have a case, with short and with very long details: one 100 × 50 mm page each, no Case, and everything fits. `tsc --noEmit` is clean and eslint has no errors. Not checked on the label printer.
+
+### ADR-275: Lab reports are listed among the patient's documents
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-122's documents by visit; follows ADR-207 and ADR-270)
+
+**Context**
+The user reported that a generated lab report doesn't show on the patient's page (`/patients/registration/:id`) under Documents. It never could: the lab report isn't a stored file. It is drawn from the lab order's results each time it is opened or printed, and Documents listed only uploaded files.
+
+**Decision**
+- **The Documents tab lists each lab report under the visit it was billed on**, newest first together with the uploaded files. The Overview's Recent Documents card lists and counts them too.
+- **A lab order has a report once at least one of its tests has results.** The line gives the Report Generation Time (ADR-270) and the tests, with "Available", or "1 of 2 tests" while some are still to be entered. Scans on an old lab order are left out, as on the lab's pages.
+- **View opens the lab order's Report tab in a new tab**, where it is printed. No PDF copy is stored: results can be edited at any time (ADR-207), and a copy would go on showing the old ones.
+- **Only a viewer who can open the lab's pages sees them**: the hospital has the `laboratory` module and the role has `diagnostics.view`, the same rule as the Timeline tab. Others see the uploaded files as before.
+- Delete stays on uploaded files only. If the lab reports can't be loaded, the uploaded files still show, with a note.
+- A report with no visit, from an IPD ward order, is listed under "Not linked to a visit".
+
+**Consequences**
+- Web only; no API or database change, no Migrate. Reports made before this change show as well.
+- The hospital's document zip (ADR-086) and the Document Management page hold stored files only, so lab reports are not in them.
+- Checked on the real page in a headless browser with a made-up patient: both places, the visit grouping, a part-done report, View in a new tab still signed in, a role without lab access, the lab module off, and a failed load. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
+### ADR-274: Lab OP Report — Report Billing Time, and sorting by both report times
+**Date:** 2026-12-26
+**Status:** Accepted (extends ADR-270's column)
+
+**Context**
+The user asked for ascending and descending sorting from the Report Generation Time heading of the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`), then for a "Report Billing Time" column there with the same sorting. The page only knew the report times of the 50 bills it was showing, so sorting those alone would have given a wrong order from one page to the next.
+
+**Decision**
+- **A Report Billing Time column** between Consultant and Report Generation Time: the date and time the bill was made (`createdAt`, IST), which the report already had. The Date column stays.
+- **Both headings are buttons, and one of them is always the order in use.** The first click lists the earliest first, the second the latest first. The arrow and the line above the table say which.
+- **The usual order, latest bill first, is Report Billing Time descending**, so the report opens with that arrow showing. A third click on Report Generation Time goes back to it.
+- **The sort covers every bill in the report, not just the page.** Only while sorted by Report Generation Time, the page asks for the report times of all its bills, 150 a request (the API takes 200). Opening the report still asks for one page.
+- **A bill with no results saved yet ("—") goes last either way** by Report Generation Time. Bills with the same time keep the usual order.
+- If the report times can't be loaded, the bills stay in the usual order with its arrow, and clicking again retries. Billing time still sorts.
+- Changing the sort goes back to page 1. Print and the Excel/PDF export, which list tests and have neither column (ADR-270), keep the usual order.
+- When the table is short of room, a time drops under its date instead of pushing the last columns out of view.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- With the side menu open, the ten columns fit from a 1366 px wide screen. At 1280 px the table scrolls sideways a little.
+- Checked on the real page in a headless browser with 320 made-up bills: both headings in both orders, switching between them, across pages, opened bills, the total rows, and a failed load with a retry. `tsc --noEmit` is clean and eslint has no errors. Not checked with real data.
+
+### ADR-273: Labels in the hospital's own format — IP patient, and OP test done
+**Date:** 2026-12-25
+**Status:** Accepted (replaces ADR-211's scan label; changes the UHID on ADR-272's label) — Case removed by ADR-276
+
+**Context**
+The hospital sent its own label formats for its 10 × 5 cm label printer, one for an IP patient and one for an OP patient's finished test, with the note that the UHID must print as 00-00-00. The app had only the scan label (ADR-211) and the patient's page label (ADR-272).
+
+**Decision**
+- **IP label**, from Print Label on the admission page: UHID, IP No, Room No / Pt.Name, age and sex, Case / Address / DOA, Consultant. Room No is the bed number and Case the reason for admission. It isn't offered while the admission is only requested.
+- **OP test label**: UHID, OP No, Token No / Pt.Name, age and sex, Case / DOV, Consultant / Test Name, Done On. It takes the place of the scan label in Complete scan and Reprint label, so the bill number and billed date no longer print. A lab order's Report tab has a Print Label too, once a test has results.
+- **Done On** is the scan's completion time, or the time the lab results were last saved (ADR-270).
+- **Test Name on a lab label** is only what is done: the names on the bill once every test has results, otherwise each test that has them.
+- **Case on the OP label** is the doctor's main diagnosis, else the presenting complaint, else blank (the user's choice): nobody is asked to type it.
+- **OP No and IP No print as eight digits** ("00000012"). The number never restarts (ADR-173), so it is enough without the year. **The UHID prints as "04-10-02" on every label**, the patient's page label included.
+- **A test billed on an IP visit prints "IP No"** in place of "OP No", with no token.
+- **`GET /api/v1/opd-consultations/visit-label`** gives the visit's part of the label: number, token, time, consultant and case. It needs `diagnostics.view`, so scan and lab staff see the case without any right to open the consultation note. It only reads: it never starts a note.
+- **If the visit can't be read**, a scan can still be completed, and the dialog says what will print blank. A reprint or a lab label isn't printed; the user is told to try again.
+- Long text wraps, then is cut with "…": the name and test names after three lines, the address and consultant after two. With every line full it still fits.
+
+**Consequences**
+- No database change, no Migrate. The API must be updated with the web app. The Radiology list now also returns `visitId`, and an admission `patientAddress`.
+- A lab order placed from an IPD admission has no visit of its own, so it has no Print Label; the admission's label serves that patient.
+- Unit and architecture tests pass. Every label was printed from its real page in a headless browser with made-up patients: one 100 × 50 mm page each, and the lab report and registration sheet still print alone on A4. Not checked on the label printer or with real data.
+
+### ADR-272: Print Label on the patient's page
+**Date:** 2026-12-24
+**Status:** Accepted (follows ADR-211's scan label)
+
+**Context**
+The patient's page (`/patients/registration/:id`) could print only the full registration sheet. The user asked for a "Print Label" there, printed like the existing label, with the patient's name, age, gender, phone number and UHID. The only label in the app was the radiology scan label.
+
+**Decision**
+- **A Print Label button next to Print.** It opens the browser's print dialog with the label. Anyone who can open the page can use it, as with Print.
+- **The label is made like the scan label:** 100 × 50 mm, black on white, Arial, no margins, with its own `@page` size. Two columns: Name (capitals, no title), Age and Gender on the left, UHID and Phone on the right. A long name wraps in its own column, to four lines at most, and is then cut with "…", so everything always fits.
+- **The UHID prints in full** ("P-2026-41001"), as on the page. ADR-222's short form stays on the bill and the lab report only.
+- **The label replaces the full sheet as the page's print target only while it prints.** Two print targets on one page would print on top of each other. Print and Ctrl+P still print the sheet.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The label printer's Windows driver must be set to 100 × 50 mm stock and picked in the print dialog, as for the scan label.
+- Checked on the real page in a headless browser with made-up patients: one 100 × 50 mm page for a normal, a single and a very long name; the full sheet still prints on A4 afterwards. `tsc --noEmit` and eslint are clean. Not checked on the label printer.
+
+### ADR-271: Today's registered patients below the New Patient Registration form
+**Date:** 2026-12-24
+**Status:** Accepted (uses ADR-129's registration-date filter; follows ADR-147)
+
+**Context**
+Reception had no list of the day's new patients on the page where they register them (`/patients/registration/new`). The user asked for a report of the patients newly registered on the current day, below the input form.
+
+**Decision**
+- **A "Patients Registered Today" card below the form**, with the date and the number of patients: S.No., Time, Patient, Age / Gender, UHID, Phone, Consultant and Department (of the latest visit), newest first.
+- **Today is the hospital's day** (IST by the server's clock). It counts registration date alone, like the dashboard's New registrations, so a returning patient with a visit today isn't listed.
+- **No paging; the whole day is in one scrolling box.** The form has its own Previous and Next buttons, and a second pair below them would be easy to mix up. It stops at the latest 500 and says so, as a bulk import can create thousands in a day.
+- It reloads when a patient is saved, when the page is opened, and every minute for other counters' registrations. A page left open past midnight moves on to the new day.
+- A name opens the patient in a new tab, so a half-filled form isn't lost.
+- **The shared patient-name link keeps the sign-in in the new tab.** `PatientNameLink` with `newTab` now uses `rel="opener"` instead of `noopener noreferrer`. The sign-in is kept in `sessionStorage` (ADR-131), which the browser copies to a new tab only when the tab keeps its opener, so the new tab used to ask to sign in again. This also fixes the same link in the phone-number-already-registered notice, OPD Billing Entry, New Admission and pharmacy Dispense Stock. The two tabs then hold separate copies: logging out of one leaves the other signed in. Ctrl+click still opens the sign-in page, as the browser gives that tab no opener.
+- Shown with `patient-management.view`, which the list API needs. The form itself is unchanged.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Checked on the real page in a headless browser with made-up API answers: list, empty day, failed load, no view permission, 150 patients, phone width, saving a new patient, and midnight. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
+### ADR-270: Lab report Report Generation Time and Bill No.; the time on the Lab OP Report
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-207, ADR-218, ADR-219, ADR-231; replaces ADR-218's Printed on the lab report)
+
+**Context**
+The printed lab report (Report tab of `/diagnostics/lab/orders/:id`) showed when the order was made and when the copy was printed (Printed, ADR-218), but not when the results were done, and not the bill. The user asked for three things:
+- the time of Save result, printed as "Report Generation Time";
+- the Bill No. under the Patient Name;
+- then for the report's Printed line to become that Report Generation Time, and for the same time to be a column next to Consultant on the OP Report's Lab sub-report (`/finance/accounts/op/reports/profit/lab`).
+
+**Decision**
+- **The lab order keeps the time results were last saved**: new column `laboratory.lab_orders.results_saved_at` (`LabOrder.ResultsSavedAt`).
+  - Every Save result (`PUT /lab/orders/{id}/results`: a template form or a single test) sets it to now.
+  - Saving again, to correct a result or add another test's, moves it on.
+  - A save that fails saves nothing and leaves it alone.
+  - The older `ReportGeneratedAt` (Generate Report, hidden in result-entry mode) was not reused: it drives the order's status ("Ready for release"), and this time must not.
+- **On the printed report, Printed becomes "Report Generation Time"**, in the same place under Lab No., Date and Source. It shows that saved time; the time a copy is printed is no longer shown. It is left out until results are saved.
+  - The long label made the two columns too wide for an A4 page (638 px needed, 623 px there). So when room runs short, the right column gives way first: its label takes two lines ("Report Generation / Time") and the patient's name keeps its line.
+  - Dates and numbers never break; a very long name still wraps once the right column can give no more.
+- **Bill No. prints under the Patient Name**, from the order's bill (the same read as the Overview's bill panel, ADR-219). An IPD ward order has no bill of its own, so the line is left out.
+- **Lab OP Report: a "Report Generation Time" column after Consultant**, on each bill's row; a bill with no results saved yet shows "—", and the opened test rows leave it blank.
+  - The time comes from the new `GET /api/v1/billing/invoices/lab-report-times?invoiceIds=a,b,…`. It is gated by `finance-billing.view` like the bill list the report reads, takes at most 200 bills, and Billing asks Laboratory for it (`ILabOrderService.GetResultsSavedAtAsync`), as it already does for the completed-test lock (ADR-250).
+  - It is best-effort: if Laboratory can't be asked, the column shows "—".
+  - The page asks for the bills on the page it shows (50, ADR-269), under the `billings` key, so Refresh (ADR-267) reloads it.
+  - The Lab sub-report's Print and Excel/PDF export, which list tests rather than bills, don't have the column.
+- **Orders saved before this change** are filled by the migration from the order's own audit events: the last time any of its tests still on the order had results saved, verified (result entry verifies on save) or edited. Orders with no results stay empty.
+
+**Consequences**
+- API, database and web together: **Laboratory Migrate on deploy** (`AddLabOrderResultsSavedAt`).
+- Unit tests:
+  - a save records the time, a second save moves it on, a failed save leaves it empty;
+  - Billing returns each bill's time from Laboratory, asks nothing for no bills, and returns none when Laboratory fails;
+  - the endpoint reads the comma list once per bill and refuses a non-id or more than 200.
+  - 606 Billing and Laboratory tests pass. `tsc --noEmit` and eslint are clean.
+- Checked on a temporary page with the real report and OP Report and made-up data (removed after):
+  - At A4 width the report has Report Generation Time in Printed's place, its label on two lines, the name on one.
+  - On the Lab OP Report the column sits after Consultant, with "—" where there's no time. Each page asks once for its own bills (50, then 10), and opened test rows and the total rows line up.
+  - In a 1024 px window the extra column squeezes the Date and Patient cells onto more lines; at 1280 px every row is one line.
+- The migration's fill SQL was not run against a database here.
+
+### ADR-269: OP Report shows 50 lines a page in its own scrolling box
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-171, ADR-231)
+
+**Context**
+OP Report (`/finance/accounts/op/reports/profit/…`, every sub-report) showed 10 lines a page, so a day's report ran to many pages. The user asked for 50 a page, with the report scrolling inside its own box.
+
+**Decision**
+- **50 lines a page** (bills on the Lab sub-report, which lists bills). Paging, totals and the last page's Total and Grand Amount rows work as before.
+- **The table scrolls inside its own box**, about a screen high (the screen less 16rem), with its own vertical scroll bar. The paging and the totals bar sit below it. The column headings stay pinned at the top of the box while it scrolls.
+- The box goes back to its top on a new page, a new date range or a filter change, but not when the same figures reload (Refresh), so the place isn't lost.
+- A head's chip in the totals bar (ADR-171) still goes to the page the head starts on, and now also scrolls the box to that head's heading row.
+- **OP Report only.** The Laboratory and Radiology reports, which share the table, keep 10 a page and no box. Print and export are unchanged: they always held every line.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- On a short screen the box shows few lines (about seven at 768px high with wrapped names); the page itself still scrolls to bring the box into view.
+- Checked on a temporary page with the real OP Report and 120 made-up lines (removed after): 50 lines a page, 3 pages; the box scrolls with the headings pinned; Next and Previous start at the top; the Radiology chip opens page 2 at the Radiology heading; the Consultation and Lab sub-reports scroll the same way. `tsc --noEmit` and eslint are clean. Not checked with a real login.
+
+### ADR-268: The profit reports fetch only the bills of their dates
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-267, ADR-147)
+
+**Context**
+OP Report (every sub-report), Day-wise Profit, Income & Expense, Consultant, Laboratory and Radiology all read one download of every bill the hospital has ever made, cached under one key with no dates in it. Changing From/To re-filtered that copy in the browser: the rows followed the dates, but no request was made, so a bill made at another counter after the download stayed missing whatever dates were picked. Opening any of these reports also downloaded the whole hospital's bills, 100 per request, so they would open more slowly as bills piled up. The user asked for the reports to fetch by date.
+
+**Decision**
+- **API:** the bills list (`GET api/v1/billing/invoices`) takes two optional instants, `createdFrom` (inclusive) and `createdTo` (exclusive), and returns only bills made between them. Without them nothing changes, so the bill lists and every other caller are untouched.
+- **Web:** the six reports send their From and To dates as midnight IST at the start of From and midnight IST after To (ADR-147), the same conversion Collection Summary and Cancelled Bills use. The dates are part of the cache key, so each range is its own fetch. A missing or reversed range fetches nothing.
+- The reports still pick bills by the bill's own date in the browser too, unchanged, so the rows are the same as before for the same dates.
+
+**Consequences**
+- API and web together; no database change, no Migrate. A web build that sends the dates to an older API gets every bill back, still filtered in the browser, so it shows the right rows, just as slowly as before.
+- Changing the dates now shows a short loading state while the range is fetched, where before it was instant. Going back to a range seen in the last 30 seconds is instant from the cache.
+- A long range (a year) still fetches every bill in it.
+- Covered by a new repository test (From inclusive, To exclusive, an India-time offset, no range). Web `tsc --noEmit` and eslint are clean. Not checked in the browser with real bills: no login here.
+
+### ADR-267: Accounts and Finance pages get a Refresh button; approval queues check back on their own
+**Date:** 2026-12-23
+**Status:** Accepted (extends ADR-134, ADR-106, ADR-109)
+
+**Context**
+The Accounts pages had no way to reload their data. React Query reloads a page's data only when the page opens, when the browser tab is hidden and shown again, or when the network comes back, and only once it is over 30 s old. Bills, payments and approval requests made at another counter didn't show until staff switched browser tabs or left the page and came back. The header's Tasks menu checked every 30 s, but the Accounts pages' pending badges and the Revert and Discount Requests lists didn't, so the two could disagree on one screen. On a bill page a pending discount was checked every 15 s, a pending cancellation not at all. A report left open overnight also kept yesterday's dates. The user chose a Refresh button on the Accounts pages rather than one in the top bar (frozen) or on every screen.
+
+**Decision**
+- **Refresh in the Accounts tab bar.** It sits at the right end of the shared tab bar, so all 13 pages that show it get it: Recent Bills, All Invoices, both Requests lists, every report, Pharmacy Bills and Pharmacy Report. Patient Reports keeps its own Refresh; the hub and the bill page have no tab bar.
+- It reloads the page's hospital bills and pharmacy figures (query keys under `billings` and `pharmacy`). Only what is on screen reloads now; other bill queries are marked out of date and load fresh when their page next opens. The current rows stay on screen while it loads. The button spins and is disabled until the reload finishes, so repeated clicks can't stack the large all-bills download the profit reports use.
+- Next to it, "Updated 10:42 am": when the oldest figure on screen was loaded, by the server's clock (ADR-147), with the day added when it isn't today.
+- **Dates move to today on Refresh** when they are still the default (yesterday to today), the same test the saved filters use. Dates picked by hand stay. This covers every report that uses the shared report filters; Pharmacy Report's month picker is unchanged.
+- **Check back on their own every 30 s**, as the Tasks menu does: the pending-approval badges (hub card and tabs) and the Revert and Discount Requests lists.
+- **A bill page with a pending cancellation checks every 15 s**, as a pending discount does. When the request is decided, the bill reloads too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Recent Bills, All Invoices and the reports still don't reload on their own: staff press Refresh, or they reload as before. (ADR-268 then makes the profit reports fetch by date, so a new date range also fetches.)
+- More requests while the Accounts pages are open: three small counts or lists every 30 s, paused while the browser tab is hidden.
+- Checked on a temporary page with the real tab bar and made-up queries (removed after): Refresh spins and is disabled while loading, reloads a `billings` query and leaves a `masters` one alone; with the clock set a day back, "Updated" shows the day and Refresh moves default dates to today; on a phone-width screen the button wraps under the tabs. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login: the 30 s and 15 s check-backs, and dates picked by hand staying put.
+
+### ADR-266: Injection Billing lists injections in the Price List's order
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-154)
+
+**Context**
+ADR-154 gave every Price List item a List order but left the billing pickers alone, so Injection Billing listed injections A to Z: Blood Transfusion first, and IM / SC / ID third. The user asked for the Service dropdown to follow List order.
+
+**Decision**
+- Injection Billing's Service dropdown lists injections by List order, lower first. Those with no order come after the placed ones, by name. "Others - Specify" stays last. Searching keeps the same order.
+- **Injections only.** Procedures and files share the same code (`useDiagnosticTestServices`) and stay A to Z: the 52 procedures are easier to find by name.
+- The List order help text on the Masters form says Injection Billing uses it too.
+
+**Consequences**
+- Web only; no API or database change, no Migrate. The API already sent the order.
+- One number now places an injection in both the Price List and the billing dropdown. Where no orders are set, the dropdown stays A to Z.
+- The dropdown has no section headings. If injections are ever split over several Categories, the Price List groups them by Category and the dropdown doesn't, so the two could differ.
+- Checked on a temporary page with the real billing cards and made-up data (removed after): placed, unplaced and inactive injections, search, picking one, and procedures and files still A to Z. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+
+### ADR-265: An item opened from the Price List goes back to the Price List
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-260; completes ADR-169)
+
+**Context**
+The Price List edits lab tests, packages, radiology and procedures on their own screens, which return to it. Injections, files and doctors are edited on the shared Masters form. Back, Cancel or Save there went to the record's Masters page, then to its Masters list. For an injection or file that list (`/admin/masters/diagnosticTest`) is hidden from the Masters page, so the user was left somewhere they never came from. ADR-260 had left these links unchanged.
+
+**Decision**
+- **Injections and files:** Back, Cancel and Save go to the Price List's Injections & files tab, for a new item too. This goes by the master itself, not by where the user came from: only the Price List opens it, so a typed address or a new tab also returns there.
+- **A doctor opened from the Consultations tab** (the name, or the link in the charges box) returns to that tab. Doctors are opened from Masters too, so the link passes the Price List as router state (ADR-260's way). Opened from Masters, nothing changes.
+- After Save the user lands on the Price List, not the record's page, as procedures already do (ADR-169). A save that is refused stays on the form.
+- **"Add injection or file" starts with Service Type on Injection**, not Laboratory. An item saved as Laboratory from that form appears on no Price List tab, so after Save it would look lost. For a file, staff pick File. Existing items keep their own type.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The tab is restored, but not the Price List's search, section or quick filter: they are not in its address.
+- Still unchanged: a doctor opened from the top bar's search goes back to the Consultants list.
+- Checked on a temporary page with the real Price List, Masters list and form and made-up data (removed after): 18 click-through paths, including Back, Cancel and Save for an injection, a file, a new item and a doctor, a refused save, and the unchanged Masters and HR paths. Also that a new item starts on Injection and shows in the list after Save, and that existing items open with their own type. `tsc --noEmit` and eslint on the changed files are clean. Not checked with a real login.
+
+### ADR-264: A bill's "Billed by" is whoever made it, not whoever prints it
+**Date:** 2026-12-19
+**Status:** Accepted
+
+**Context**
+The printed bill's "Billed by" was the name of the logged-in user. The same bill (INV-2026-1396, made by the receptionist) printed with the receptionist's name from their login and with the hospital's admin login name from that one. Each bill has always recorded who made it (`created_by`), but the API didn't send it.
+
+**Decision**
+- "Billed by" is the staff member who made the bill, whoever prints it, edits it later or takes its payment.
+- Every API response for a single bill (read, create, edit, pay, cancel) carries `BilledByName`. Lists leave it out; nothing on them shows it.
+- The name is looked up from the user record when the bill is read, not saved on the bill. So it is right for every bill already made, and a renamed login shows its new name on old bills too.
+- Deactivated and deleted users are still named: the bill stays theirs.
+- Identity offers the lookup as `IUserNameLookup` in its Contracts, the only part of Identity other modules may use. It gives out names only. If the lookup fails, the bill is still saved and shown, without the name.
+- A bill with no recorded maker prints "Billed by Front Desk", as before. It never falls back to the logged-in user.
+- Unchanged: the patient registration print's "Printed by", which does mean whoever is printing.
+
+**Consequences**
+- API and web; no database change, no Migrate. The API and web must be updated together: the new web with the old API prints "Front Desk".
+- Unit tests: the name on read, create, pay and edit by someone else, no recorded maker, a failed lookup, and names of deactivated and deleted users. Also checked by running the bill read against a local copy of the hospital's data: all 1,398 bills gave their maker's name.
+
+### ADR-263: The top bar's calculator has a % key
+**Date:** 2026-12-19
+**Status:** Accepted (extends ADR-251)
+
+**Context**
+The calculator under the top bar's Tools menu had only + - × ÷, so a percentage (a discount, for example) had to be worked out by hand.
+
+**Decision**
+- **A % key** sits between C and =, and `%` on the keyboard does the same. The = key is two columns wide instead of three to make room; the calculator's size is unchanged.
+- **It works as on a phone or Windows calculator.** After + or -, % turns the second number into that percentage of the first: 200 + 10 % shows 20, and = gives 220. After × or ÷, it divides the number by 100: 200 × 10 % = gives 20. With no sum under way, 50 % gives 0.5.
+- After %, typing a digit starts the second number again, and Backspace does nothing. Pressing % before the second number is typed does nothing.
+- A result worked out with % is rounded to 15 significant digits, so 100 × 7 % reads 7 and not 7.000000000000001. Sums without % are worked out as before.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- The web app has no unit-test runner. Checked in the running calculator on a temporary page (since removed), with 19 sums each by keyboard events and by clicks, and the layout at desktop and phone width. `tsc --noEmit` and eslint are clean.
+
+### ADR-262: An Admin or Super Admin can change and remove a lab test after its sample is collected
+**Date:** 2026-12-17
+**Status:** Accepted (extends ADR-224, ADR-228, ADR-250)
+
+**Context**
+On Edit Invoice (bill of Sadachammal, P-2026-41257) an Admin could change and remove only the one lab test the lab hadn't started on (CRP). Every test whose sample was collected showed "Sample collected — only the consultant can change", with no test picker and no remove icon. The user: an Admin should have all the access, and should be able to change, delete and add lab tests even after the sample is collected or the report is made. The rule came from ADR-193/224: Billing refused to change or remove a started line for everyone, and Laboratory (`SyncFromInvoiceAsync`) never took a started test off its order.
+
+**Decision**
+- **Who.** Whoever edits any day's bill (`BillingActor.CanEditAnyDay`: a Super Admin, or a role with "Edit any day's bills", as an Admin's, ADR-228/232) can change and remove a lab line whose sample is collected or whose results are saved, on an unpaid bill and on a fully paid one (refund and new payment as ADR-224). Adding tests was already open to them. Everyone else keeps the lock and its message.
+- **Lab side.** When such an edit changes or removes a started line, Billing tells Laboratory (`CreateLabOrderFromInvoiceRequest.RemoveStartedTests`). The started test comes off the order with its results (soft-deleted, like any removed test, so it stays on record), and a changed line gets its new test added. `LabOrder.RemoveItem` takes `evenIfStarted` for this. The edit's Activity Log entry says a test whose sample was collected was taken off the lab's list.
+- **Still refused.** Moving the bill to another patient while any test on it is started, for an Admin too (the sample belongs to this patient).
+- **Edit status** gives `StartedLabLinesEditable` (true for the same people). The dialog then shows the test picker and the remove icon on those lines, with "Sample collected", or "Sample collected — taken off the lab's list, with any results, when saved" once changed or removed.
+
+**Consequences**
+- API and web; no database change, no Migrate.
+- A removed test's results are gone from the lab's list and the report. If the report was already printed, the lab prints it again. An order left with no tests is deleted, as before.
+- Unit tests: Admin removes a started line (unpaid and paid, with refund), consultant-only edit leaves started tests alone, Admin still can't move such a bill, edit status flag, and Laboratory removing/replacing a started test only when asked. `tsc --noEmit` and eslint on the dialog are clean. Not checked in the running app.
+
+### ADR-261: Back buttons for four pages reached with no way back
+**Date:** 2026-12-16
+**Status:** Accepted (extends ADR-260)
+
+**Context**
+The user found that the Price List (`/diagnostics/price-list`) has no Back button, and asked for every such page. Of 143 routes, plus the Accounts report pages, the pages with no Back are the sidebar pages, which have none by design (`PageBanner`'s note), and the top-bar pages (Documents, Calendar, Messages). The 27 pharmacy screens have none either: their frame shows the pharmacy menu and section links instead. Sign-in, Change password, the Platform landing page and the old Lab worklist address (a redirect) don't need one. That leaves four pages that are opened from another page and had no way back but the sidebar.
+
+**Decision**
+- **Price List** (opened only from Settings → Hospital Reference Data): "Back to Hospital Reference Data" → `/admin/masters`, as Diagnostic Categories and External Labs on the same page already have.
+- **New indent** (`/pharmacy/indents/new`): ward staff have no pharmacy menu and only had "Send to pharmacy". Opened from an admission's Medication tab (`?admission=`), "Back to admission" → `/clinical/ipd/admissions/:id`. Opened by the pharmacy from its indent list, "All indents" → `/pharmacy/indents`, like Purchase detail's "All purchases".
+- **Products** (`/support/inventory`), opened from Pharmacy Setup's Products card: "Back to Pharmacy setup". It's a sidebar page, so from the sidebar it still has no Back. The origin is carried through New Product, View, Edit, their Back links and the page after Save, as for Masters (ADR-260).
+- **Patient Enquiry** (`/patients/enquiry`), opened from Reception & Registration's "Old Patient Registration" card: "Back to Reception & Registration". From the sidebar or the header's patient search, no Back, as before. A patient opened from it already goes Back to Reception for a receptionist.
+- **One shared hook.** `useBackLinkFrom(origins)` (`hooks/useBackLinkFrom.ts`) reads the opening page from router state, accepting only the pages listed. Masters (`useMasterOrigin`), Products (`useProductsOrigin`) and Patient Enquiry use it. `HR_BACK`, `PHARMACY_SETUP_BACK` and `RECEPTION_BACK` live there. `HubCard` takes an optional `state` for its link.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- "Back to admission" opens the admission on its Overview tab. The admission page keeps its tab in page state, not the address, so it doesn't reopen on Medication.
+- As in ADR-260, a bookmark, copied address or new tab carries no origin, so Products and Patient Enquiry show no Back then.
+- Checked in the local app (Super Admin, 16 Dec 2026): Hospital Reference Data → Price List → "Back to Hospital Reference Data" went to `/admin/masters`. Pharmacy Setup → Products showed "Back to Pharmacy setup", still there after View → Back to products; from the sidebar, no Back. Reception → Old Patient Registration → "Back to Reception & Registration" went to `/patients/registration`; from the sidebar, no Back. IP indents → New indent showed "All indents". Admission ADM-2026-1 → Medication → Request medicines from pharmacy showed "Back to admission", which opened the admission. HR → Departments still showed "Back to HR". `tsc --noEmit` and eslint on the changed files are clean. Not checked with a ward-staff sign-in (no pharmacy menu); the button doesn't depend on it.
+
+### ADR-260: A Masters page opened from HR or Pharmacy Setup goes Back there
+**Date:** 2026-12-16
+**Status:** Accepted (follows the Lab pages' back link)
+
+**Context**
+The HR page's Departments and Designations cards open the shared Masters list (`/admin/masters/department`, `/admin/masters/designation`). That list's Back always went to the Masters page, so Back from Departments left HR for Masters. A role allowed to open Departments but not the Masters page could be refused there (going by the route guards; not checked with such a role). Pharmacy Setup's Suppliers and Manufacturers cards had the same problem.
+
+**Decision**
+- **The card says where it came from.** HR's Departments and Designations cards, and Pharmacy Setup's Suppliers and Manufacturers cards, pass their own page as router state, as the Lab worklist does for lab pages.
+- **The Masters list's Back goes there:** "Back to HR" (`/admin/hr`) or "Back to Pharmacy setup" (`/pharmacy/setup`). With no origin, it stays "Back to Masters".
+- **The origin travels with the user** through Add, View, Edit, the form's Back and Cancel, and the page after Save. A Department opened from HR and saved still returns to the Departments list, whose Back still says "Back to HR".
+- **Only those two pages are accepted** (`useMasterOrigin`). Router state belongs to a browser history entry and could hold anything, so any other value falls back to Masters.
+- `PageBanner` takes an optional `backState` for the router state its back link carries.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- Router state is kept by the browser tab, so a reload keeps it. A bookmark, a copied address or a new tab has none, and Back goes to Masters as before.
+- Other pages that open a Masters record directly (the Price List's consultant links, the doctor search, Price List's "Add injection or file") are unchanged.
+- Checked in the local app (Super Admin, 16 Dec 2026): HR → Departments showed "Back to HR"; after View → Edit → Cancel → Back to departments the list still showed "Back to HR", and it went to `/admin/hr`. HR → Designations → Add → Back to designations kept "Back to HR". Pharmacy Setup → Suppliers showed "Back to Pharmacy setup" and went to `/pharmacy/setup`. Masters → Departments still showed "Back to Masters". `tsc --noEmit` and eslint on the changed files are clean.
+
+### ADR-259: File OP Report filters by Service
+**Date:** 2026-12-15
+**Status:** Accepted (extends ADR-242 to File)
+
+**Context**
+The new File OP Report (ADR-258) lists General Blue File, ANC File and the other file charges together. The user asked for a dropdown of the File lines' Service names under OP Report → File, as Consultation has one (ADR-242).
+
+**Decision**
+- **OP Report → File's filter bar has a Service dropdown** next to Search: All services, then the active File services in Masters, by name (locally: ANC File, General Blue File, Green File, Neonatal File), then any other name found on the report's File lines (a service since made inactive). The names are the ones the Service column shows.
+- **Picking one** lists only those lines. The heading and the printout name it ("Service: ANC File"), and Export takes the same lines.
+- **One stored choice, applied only where it fits.** Consultation and File keep the Service choice with OP Report's other filters, as ADR-242 did. A sub-report now applies it only when it is one of its own choices. Otherwise it lists every service, and its dropdown reads "All services". So "Regular" picked on Consultation doesn't empty File, and "ANC File" doesn't empty Consultation, and each choice is still there on returning to its own tab.
+- `consultationServiceOptions` became `serviceFilterOptions(billingType, masterLabels, rows)`, used by both sub-reports. `withOwnServiceChoice` drops a choice the sub-report doesn't offer.
+- Profit Report and Collection Summary have no Service dropdown, on File as on Consultation.
+
+**Consequences**
+- Web only; no API or database change.
+- On Consultation, a stored name that is no longer a choice (not in Consultation Types and on no consultation in the picked dates) now lists every line instead of none, matching what its dropdown already showed ("All services").
+- Checked in the local app (Super Admin, 14–15 Dec 2026): File's dropdown listed the four File services. ANC File gave 1 line (Manohari, ₹50), with "Service: ANC File" on the heading and the printout. With ANC File stored, Consultation listed all 134 lines. Consultation → Regular gave 128 lines. File then still listed all 30, its dropdown reading "All services". `tsc --noEmit` and eslint on the changed files are clean (the one existing warning in `ProfitReportPage.tsx`).
+
+### ADR-258: OP Report has a File sub-tab, after Lab
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+OP Report's sub-tabs (ADR-155/159/244) list one kind of service each: Consultation, Radiology, Procedure, Injection and Lab, then All Services. File charges (case sheet, ANC file and the like, added under a consultation) were only seen in All Services, as their own head after Lab (ADR-171). The user asked for a File tab right after Lab that shows the file reports.
+
+**Decision**
+- **OP Report → File** (`/finance/accounts/op/reports/profit/file`) sits between Lab and All Services. It is the generic sub-report: File lines only, one row per line, latest first, with the same filters, summary cards, totals, Print and Excel/CSV/PDF export as Consultation, Radiology, Procedure and Injection. Lab's by-bill layout (ADR-231) stays Lab's own.
+- **Its columns follow what a file line carries.** A file line is billed with no consultant and no department, and pays no doctor anything (ADR-166). So, as on Lab: no Consultant Cost column and no Print Consultant Cost (its cost is only the running cost, which OP Report doesn't show), and Hospital Cost is the whole amount. Unlike Lab, it also has no Consultant column or filter: every line would read "No consultant", and picking a consultant would empty the list.
+- **The one sub-tab list is shared.** Profit Report (ADR-160) and OP Collection Summary (ADR-164) use the same sub-tabs, so each gains a File tab too, at `…/reports/day-wise/file` and `…/reports/collection/file`:
+  - Profit Report's File: the File lines' running cost and profit, per file (Super Admin only, as the rest of Profit Report).
+  - Collection Summary's File: money received for file charges, by day, with the hospital's amount only. No Consultant Amount and no consultant summary, as there is no consultant.
+- IP Collection Summary has no sub-tabs and is unchanged.
+
+**Consequences**
+- Web only; no API or database change. All Services still lists File as its own head after Lab.
+- Checked: `tsc --noEmit` and eslint on the changed files are clean (one existing warning in `ProfitReportPage.tsx`). In the local app, signed in as Super Admin, for 14–15 Dec 2026:
+  - OP Report → File: 30 file lines (General Blue File, ANC File), ₹2,950 charged and as Hospital Cost, the same as All Services' File head. Columns Date, Invoice, Patient, Service, Qty, Charge, Hospital Cost, Discount; Print and Export, no Print Consultant Cost. The printout is titled "File OP Report" and lists all 30 lines in invoice order with the totals.
+  - Profit Report → File: ₹2,950 billed, ₹802 running cost, ₹2,148 profit (73%), by file.
+  - Collection Summary → File: ₹2,950 collected from 30 bills, all cash, day by day, Hospital Amount only.
+
+### ADR-257: The IP advance pays the final bill's lines, so only the balance is collected
+**Date:** 2026-12-15
+**Status:** Accepted (changes ADR-067's "never reconciled into the Invoice")
+
+**Context**
+Reproduced on localhost: a ₹4,100 stay with a ₹2,000 cash advance. The admission's Billing tab showed "Balance due ₹2,100", but the generated final bill (INV-2026-1182) asked for ₹4,100. Its Collect Payment refused ₹2,100 ("The amounts must add up to ₹4,100"). Under ADR-067 the advance lived only in IPD's own ledger and never reached the bill, so the counter had to take the full amount again or work around the system.
+
+A Billing bill line is either Pending or Paid, and paid by one payment mode, with no part-paid state. The user chose:
+- the advance pays the bill's lines, splitting the line where it runs out (rather than a new "Less: Advance" amount inside Billing);
+- each advance keeps its own payment mode (Cash/Card/UPI/Bank Transfer);
+- an advance counts as money collected on the day it was actually taken, as soon as it's taken, not on the day the final bill is made.
+
+**Decision**
+- **Generate Final Bill** builds the lines as before (one per charge, pharmacy as one net line), then lets the admission's advances, oldest first, pay them in bill order.
+- **A split line:** where an advance runs out part-way through a line, that line goes on the bill as two:
+  - "… (₹900 of ₹1,000 from advance)", paid from the advance;
+  - "… (₹100 of ₹1,000 balance)", left due, or paid by the next advance.
+  - A line one advance covers whole keeps its own name. A long name is shortened with "…" so the note fits the 100-character column.
+- **Each advance-paid line** is recorded as paid through `IInvoiceService.PayLineFromAdvanceAsync`, which makes the same checks as Record Payment but is no endpoint (only IPD calls it):
+  - mode: the advance's own;
+  - reference: "IP advance dd/MM/yyyy" (the day it was taken, India time), plus the advance's own reference (a UPI or card number) if it had one;
+  - linked to the advance: Billing's `payments` table gains a nullable `advance_id` (migration `AddPaymentAdvanceId`; existing payments stay null).
+- **Collections (the Collection Summary, the front desk's "collected today"):** the money is counted once, on the day it was taken.
+  - Every IP advance is listed on the day it was taken, under its own mode, as IP money with no bill yet. IPD supplies them through `IIpAdvanceReceipts`, a Billing contract that IPD implements, because Billing can't reference IPD.
+  - It shows under the Inpatient Charge head as "IP advance", with the admission number in place of a bill number.
+  - A final-bill line paid from an advance is listed as `FromIpAdvance`. The Collection Summary and "collected today" leave it out; the bill's own print still shows it as how the bill was paid.
+  - A consultant's own login doesn't see advances, which name no consultant.
+  - The Total Collected card reads "from N bills and M IP advances".
+- **The bill is saved and linked to the admission before the advance is applied.** A line that can't be paid is logged and left due; it never fails the final bill.
+- **An advance larger than the bill** pays every line. The excess stays a "Refund due (not processed by this system)" on the Billing tab, as before.
+- **The Accounts bill page's Collect Payment** already asks only for unpaid lines, so it now asks for the balance.
+
+**Consequences**
+- **Reports:** a day's IP collection total is the money actually taken that day: the advances taken that day plus the balances collected. A closed day's total doesn't change when a final bill is later made. Its head split does not show what an advance was spent on, only that it was an IP advance.
+- **An advance taken after the final bill was made** isn't applied to that bill. It still counts as money taken on its day.
+- **Bills already generated** keep asking for the full amount: they were made before this change, and nothing is re-billed. On such a bill the advance is now also listed on its own day, so collecting the full amount there counts that money twice. Check for discharged admissions with an advance and a final bill made before this change before deploying. LHS had none: its first admission was a local test on 15 Dec 2026.
+- **Deploy:** a Billing Migrate (the `advance_id` column).
+- **Voiding:** a final bill with any advance applied can't be voided (Billing blocks voiding a bill with payments), the same as any part-paid bill.
+- **Checked:** unit tests cover:
+  - no advance;
+  - an advance covering whole lines;
+  - an advance splitting a line;
+  - two advances in different modes;
+  - an advance larger than the bill;
+  - a payment that fails;
+  - Billing storing the reference and the advance link (a counter payment has neither);
+  - collections listing an advance on its day, marking the bill line it paid, and hiding advances from a consultant's own login;
+  - IPD listing the advances taken in a period, by their own mode, with admission and patient.
+
+### ADR-256: Reference ranges can be typed on several lines and print that way, in a wider, larger column
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+Long ranges (LH, FSH, Estradiol, Beta HCG) printed as one run-on paragraph wrapped in a narrow column, e.g. "F: Follicular 2.4 - 12.6; Mid-cycle 14.0 - 95.6; Luteal 1.0 - 11.4; …". The Printed Text box on Laboratory Workflow → Reference Ranges is a single-line box, so the lab could not put each range on its own line, and the report ran lines together anyway. The user showed an older report from another lab with each sub-range on its own line ("Male: 1.24 - 8.68", "Adult female Follicular: 1.90 - 12.50", …) in a wide column. They asked for multi-line text boxes, a bigger printed text, and rows aligned properly.
+
+**Decision**
+- **Reference Ranges → Printed Text** is a multi-line box. Enter starts a new line, and the box grows to show all of it. The "Prints:" preview shows the lines.
+- **Result entry for a test without a template** (mostly sent-out tests) uses a multi-line Reference Range box too, so a range keeps its line breaks when edited there.
+- **Read-only range displays** (template result entry, the plain results table, Verification) show the lines.
+- **The report** prints each line of a range on its own line (`white-space: pre-line`).
+- **Report columns:**
+  - Reference Range: 37% (was 30%).
+  - Parameter: 29% (was 32%).
+  - Result: 19% (was 24%).
+  - Unit: 15% (was 14%).
+- **Report text:** 15 px (was 14 px), line height 1.4.
+- **Measured in Georgia 15 px on A4 with the default 12 mm margins,** these each stay on one line:
+  - "No crystals seen" (Result)
+  - "lakhs/cumm" (Unit)
+  - "C-Reactive Protein (CRP)" (Parameter)
+  - a range line up to about 35 characters
+- **No server or database change:** the server already keeps line breaks inside the text (it trims only the ends), and the 2,000-character limit counts them.
+
+**Consequences**
+- Existing ranges were typed on one line (no stored range has a line break). They print as before until the lab retypes them one per line on Reference Ranges.
+- A report already saved keeps the range it was saved with. Re-saving its results takes the current one.
+- A range of several lines never gives an H / L guess: the arrow logic reads only a single "low - high", "Up to", "<" or ">" range, as before.
+- Web only.
+- Checked:
+  - A test report printed with Chrome, with LH, FSH and Prolactin typed one per line, matched the old report's layout: each line on its own line, starting at the top left beside its result.
+  - The new Printed Text box, rendered with its own classes, grew to fit four lines.
+
+### ADR-255: The lab report's digits sit level, and every column starts at the top left
+**Date:** 2026-12-15
+**Status:** Accepted
+
+**Context**
+On a printed lab report (LAB-2026-256), the user found numbers "going up and down" and asked when the font was changed. It wasn't. The report has used Georgia since the Laboratory module was first built (3 Sep 2026). Georgia's digits are old-style figures by default: 3, 4, 5, 7 and 9 drop below the line, and 6 and 8 rise above the others. The user also found that a long reference range (Beta HCG's runs to ten lines) printed right-aligned, while the other columns of that row sat at the middle of its height, and asked that every column start at the top left, as their old reports did.
+
+**Decision**
+- The report sets `font-variant-numeric: lining-nums` (Tailwind `lining-nums`) on its root, so Georgia prints level digits everywhere: patient details, results, units and ranges. The font itself is unchanged. Georgia on Windows 11 supports this.
+- Every result cell (Parameter, Result, Unit, Reference Range) is `align-top`, and the Reference Range column and its heading are left-aligned (they were right-aligned).
+- Unchanged: spacing (ADR-253), column widths, wording, the arrows, the section headings with "Sample: …" on the right, and the reference range text. The stored ranges have no line breaks (none of the 1,195 in the local copy), so a long range still wraps where the column ends.
+
+**Consequences**
+- Web only; no API or database change.
+- A test page with the report's own classes, printed with Chrome, showed level digits, and Beta HCG's range starting at the top left beside its result.
+
+### ADR-254: A search box in a popup list works inside a dialog (one copy of Radix's focus code)
+**Date:** 2026-12-14
+**Status:** Accepted
+
+**Context**
+In Edit Invoice, the Laboratory test, File and Consultant boxes open a list with a search box, but nothing could be typed into it: the cursor stayed on the box, and even clicking into the search box didn't take it. The cause was the installed packages, not the dialog's code. The lock file installs `@radix-ui/react-popover` with its own nested copy of `@radix-ui/react-focus-scope`, the same version (1.1.16) as the hoisted copy `@radix-ui/react-dialog` uses. Each copy keeps its own list of open focus areas. So when a list opened from inside a dialog (the list is drawn outside the dialog, on `<body>`), the dialog's focus trap never learned of it and pulled focus straight back into the dialog. Production builds carried both copies (two `createFocusScopesStack` in the bundle). The same applied to every searchable list inside a dialog: Upload Document and New Leave Request too. Outside dialogs (e.g. the billing pages) the search always worked.
+
+**Decision**
+- `vite.config.ts` sets `resolve.dedupe: ['@radix-ui/react-focus-scope']`, so the whole app, in development and in the production build, uses one copy. Only that package: no lock file, package or component change.
+- Nothing else changes: the lists, their options, Enter-to-pick and the dialogs behave as before. Escape pressed in a list's search box closes the whole dialog, not just the list (checked). That is as before: with a list open, Escape already closed the dialog, because the popover's nested copy of `react-dismissable-layer` is still a separate copy, which was left as it is.
+
+**Consequences**
+- Web only; no API or database change. A fresh web build is needed (a Vite config change; the Vite dev server picks it up on its own).
+- Checked on a temporary page with the real Dialog and SearchableSelect: before, opening a list left focus on the box and typing did nothing; after, the cursor is in the search box at once, "vit" narrows the tests to 25-OH-Vitamin D2, "meena" narrows the consultants to Dr. S. Meena, Enter picks each and the dialog stays open. The production bundle went from two copies of the focus stack to one.
+
+### ADR-253: The lab report prints as one table: column headings once per page, a little tighter
+**Date:** 2026-12-14
+**Status:** Accepted
+
+**Context**
+A printed lab report (LAB-2026-195) came out with the LIPID PROFILE heading printed over the last row of Liver Function Tests. That was the top of page 2: Liver Function Tests had run onto it, and the browser repeated its Parameter / Result / Unit / Reference Range header there. Each section was its own table inside a flex column, inside the absolutely positioned print layer, and some browser versions place a flex column's next section as if the repeated header weren't there, so it lands one header row too high. (Chrome 158 on the development PC did not overlap; the lab PC's browser version is not known.) The same flex column also ignores "keep the heading with its table": a section heading could print alone at the foot of a page with its results on the next. The user also found the column headings under every section heading a duplicate, and asked for less space between lines, so the report is neat and uses fewer pages.
+
+**Decision**
+- The results are one table for every section. Its column headings (Parameter, Result, Unit, Reference Range) print once below the patient details and again at the top of each new page (the browser repeats a table's header row), not under every section heading. The user chose "only each page top".
+- Each section is a heading row across the table (test name, and "Sample: …" on the right as before, still hidden for "Other" in results-only mode), kept with its first result row; a result row never splits across two pages. With one table, no separate block follows a table that ran onto the next page, so nothing can be placed over its last rows.
+- Spacing, as the user chose: each result row and the column-header row has 4 px above and below its text (was 6 px), sections are 18 px apart (was 24 px), and the results start 20 px below the patient details (was 32 px). Font, sizes and column widths are unchanged.
+- The Report tab's on-screen preview is the same template, so it matches the printout.
+- Unchanged: the shared print layer every print uses (`.print-target`), the letterhead spaces (ADR-216/#554), the column wording, the out-of-range arrows.
+
+**Consequences**
+- Web only; no API or database change.
+- A test page built with the report's own classes and CSS, printed with Chrome on the letterhead margins, fit six sections (32 results) on 2 pages: the column headings at the top of each page, every section heading with its sample type and kept with its results, nothing overlapping.
+
+### ADR-252: A returning patient's consultation is checked on today's visit, not the old one
+**Date:** 2026-12-14
+**Status:** Accepted (amends ADR-229's billing-page check)
+
+**Context**
+At LHS a patient whose consultation with Dr. S. Meena was billed a few days earlier (INV-2026-804) came back. Reception added Dr. Meena's consultation again, and Collect Payment stopped with "Consultation already billed". When no new visit is added, the billing page bills the patient's newest visit, even an old one (ADR-117). The ADR-229 check looked for the doctor on that old visit, found INV-2026-804 and stopped. The server had no objection: a consultation billed on an earlier day's OP visit goes on today's visit with a new token (ADR-204, `PatientVisitService.ResolveCounterVisitAsync`), and the server checks that visit. The page and the server looked at different visits.
+
+**Decision**
+- The billing page checks the visit the server saves the consultation on (`consultationVisitId`, mirroring `ResolveCounterVisitAsync`):
+  - The billing visit when it isn't OP, or when it is current: a doctor on it is seen today or later, or, with no doctor on it, it was recorded today (`isCurrentVisit`, mirroring the server's `IsCurrentVisit`).
+  - Otherwise, today's OP visit that already has one of the bill's doctors seen today.
+  - Otherwise none: the server records today's visit, which has nothing billed yet, so there is no stop.
+- So the same doctor billed again on the same day's visit still stops (the INV-2026-582/583 case), while a patient back on a later day is billed without a stop.
+- The patient's visits are read again with their bills before the check, so a visit another desk added today counts.
+- Visit consultations in `@hms/shared` now declare `appointmentTime` and `status`, which the API already sent.
+- Unchanged: the server's rules, the dialog and what "Remove the consultation" does (it takes the rows off the unsaved bill only), the prefill (a consultation already billed on the billing visit still isn't prefilled), and the "This visit is from …" note on the Billing visit card.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+- There is no web unit-test runner, so the rule was checked with a scratch script over the helper (ten cases), plus `tsc` and ESLint.
+
+### ADR-251: The top bar's calculator types from the keyboard and is bigger; the language menu lists English only
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The calculator under the top bar's Tools menu only worked with mouse clicks: typing numbers on the keyboard did nothing while it was open. It was also small to read and click. The language menu offered Tamil and Hindi, but the app isn't translated, so picking them changed nothing.
+
+**Decision**
+- **Keyboard.** While the calculator is open, the keyboard types into it: digits and `.`, `+ - * /` (also `x` for ×), Enter or `=` for the result, Backspace to remove the last digit, and Delete or C to clear. The numpad works the same. It works wherever the cursor sits in the open calculator, including on a key just clicked, and Enter there gives the result instead of pressing that key again. Esc still closes it. Ctrl/Alt shortcuts are left alone.
+- **Bigger.** Width, key height and text are 2.25 times the old size (two 50% steps the user asked for): 504 px wide, 72 px keys, 27 px key text and 36 px display text. It never gets wider than the screen, so it still fits on a phone.
+- **English only.** The language menu lists English alone. Tamil and Hindi come back once the app is translated.
+- Unchanged: the calculator's arithmetic (left to right, like a basic calculator) and the top bar's design.
+
+**Consequences**
+- Web only; no API or database change, no Migrate.
+
+### ADR-250: A bill whose lab tests are completed is locked for the receptionist
+**Date:** 2026-12-13
+**Status:** Accepted (extends ADR-212's completed-scan lock to the lab)
+
+**Context**
+A lab test is billed and paid at the counter, then the lab does the test and saves its results on the lab's result page; in the lab's results-only mode (ADR-206/207) saving results is what completes the test (it becomes Verified, with who and when). Billing already refused to change, remove or move a test the lab had started, but the rest of the bill could still be edited, and the bill could still be cancelled. The user asked that once the lab has completed the tests, the receptionist can't change the bill at all and is told the tests are already completed, while an Admin can still do whatever is needed, on today's bills and older ones.
+
+**Decision**
+- **Completed** means a test on the bill has its results saved (Verified). No new button: Save Results on the lab's result page is the moment. The Laboratory module answers when the last test on an invoice was completed (`ILabOrderService.GetTestsCompletedAtAsync`).
+- Once any lab test on the bill is completed, a receptionist can't **edit** the bill (Edit Bill) or **cancel** it (Cancel Bill / Request Cancellation). The buttons stay; clicking one shows a "Lab tests already completed" popup: "The lab has already completed the lab tests on this bill (time), so this bill can't be edited. Only an Admin or a Super Admin can edit it now." (or "cancelled … cancel"). The server refuses the edit and the cancellation too.
+- Whoever may edit and cancel bills of any day (Admin and Super Admin by default, the Roles page's any-day switches, ADR-228/232) is not locked, on today's bills and older ones, the same people the completed-scan lock lets through (ADR-212).
+- Checked after the bill's own rules and the completed-scan lock, so a bill those already stop behaves and reads as before.
+- Unchanged: a test the lab has started still can't be changed or removed in Edit Bill, by anyone (ADR-193/224); the lab can still re-enter results; bills with no completed lab test.
+- Best-effort like the started-test check: if the Laboratory module can't be asked, no test counts as completed (logged).
+
+**Consequences**
+- API and web; no database change, no Migrate.
+- Unit tests cover the lock on edit and cancel for a receptionist, Admin / Super Admin let through (an older bill edited by an Admin), the older rules still coming first, bills with no completed test, and the lab's completed time.
+
+### ADR-249: The printed bill names each doctor once
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The printed bill put the doctor's name on a second line under every service. A lab bill with 17 tests by one doctor printed the same name 17 times, doubling the bill's length.
+
+**Decision**
+- When every line with a doctor has the same doctor, the bill prints "Consultant: …" once, under the patient's details, and no line repeats it.
+- Otherwise, a section whose lines with a doctor all share one prints the doctor on its heading ("Laboratory — Dr. …").
+- In a section with more than one doctor, the doctor is printed as a small heading above each run of lines with the same doctor. Lines keep their billed order (ADR-247), so a doctor can head more than one run.
+- Lines with no doctor (a file charge) don't count when deciding, print without one, and don't end a run.
+- Print only: the bill page on screen is unchanged.
+
+**Consequences**
+- Web only. No migration.
+
+### ADR-248: Laboratory Billing's Test box can be used from the keyboard alone
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The lab counter bills many tests in a short time and is used to its old Windows program, where the test box is a text box: type, Enter, type the next. In HMS the Test box is a button. After a test was picked the cursor came back to it, but typing there did nothing (only Enter, Space or a click opened the list), so the receptionist reached for the mouse for every test. Opening Laboratory Billing did not put the cursor anywhere either, and the list kept the catalog order, so when several tests matched, Enter could pick the wrong one.
+
+**Decision**
+- **Type to open.** With the cursor on Laboratory Billing's Test box, typing a letter or number opens the list with that text already in the search. Enter adds the highlighted test as before (just under the top row, ADR-230) and the cursor is back in the Test box for the next one. Enter, Space and clicking still open the list; Esc closes it. This is the shared searchable dropdown's new `openOnType` switch, turned on only for the lab Test boxes.
+- **Cursor in the Test box.** Opening Laboratory Billing puts the cursor in the top row's Test box (once the test list has loaded). Not when the page loads with the section already open for prefilled tests, so the cursor isn't taken from elsewhere.
+- **Best match first.** When text is typed, tests whose name starts with it come first, then those with a word starting with it, then the rest, each group in the catalog order. Which tests match is unchanged. This is the `rankMatches` switch, also only on the lab Test boxes.
+- Unchanged: every other dropdown in the app, the Consultant box, the test list and prices, how picked tests are added, and the wording.
+
+**Consequences**
+- Web only; no API or database change.
+
+### ADR-247: A bill's lines keep the order they were billed
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Context**
+The printed bill groups its lines by section (ADR-156), and inside a section it kept the order the server sent. The server sent a bill's lines in no set order: Postgres returns them as stored, and that changes when a line is updated, for example when it is paid. In the local copy of LHS's data, 87 of 109 Laboratory sections with two or more tests came back in a different order from the one they were saved in (3 of 11 Radiology). The save time can't put them back in order on its own: lines saved together often share the same instant, and the line ids (UUIDv7) are only ordered to the millisecond.
+
+**Decision**
+- Each bill line gets a `line_number` (its place on the bill, from 1). A new bill numbers its lines in the order the request lists them, which is the order the billing form shows them.
+- An edit numbers the lines in the order the Edit Bill request lists them. A line added by the edit, or a lab test swapped on a paid bill (ADR-224), takes its row's place instead of going to the end.
+- `Invoice.Items` returns lines by `line_number`, then save time, then id, so every response, the bill page and the printout read them in that order.
+- Migration `AddInvoiceLineNumber` (Billing) numbers existing lines by save time, then id. Lines saved at the same instant can't be told apart, so their order between themselves is a best guess.
+- Laboratory Billing puts each newly picked test at the top (ADR-230), so a new bill lists and prints its lab tests newest first, as the billing screen showed them.
+
+**Consequences**
+- Needs the Billing Migrate on deploy.
+- The sections themselves keep their fixed order (Consultation, Radiology, Laboratory, Procedure, …).
+
+### ADR-246: OP bills print on A4 again
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Context**
+ADR-156 printed OP and Emergency bills on A5. The hospital wants them on A4.
+
+**Decision**
+- OP and Emergency bills print on the paper Theme & Branding → Print sets, like every other bill: the hospital default (A4 portrait unless changed), or Invoices' own paper size when it has one. This reverses ADR-156's "A5 for OP bills". The compact layout from ADR-156 stays.
+- `PrintPageStyle` and `resolvePrintPageSetup` no longer take a fallback paper size; nothing else used it.
+- Checked by printing a copy of the longest LHS OP bill (22 lines) and a 44-line bill to PDF in headless Chrome. Both came out A4 portrait (595 × 842 pt), the first on one page and the second on two.
+
+**Consequences**
+- Web only. No migration.
+- A hospital that still wants OP bills on A5 sets Print → Invoices to A5. That puts IP bills on A5 too.
+
+### ADR-245: OP Report, Profit Report and Collection Summary open on Consultation
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Decision**
+- Clicking the OP Report, Profit Report or Collection Summary tab opens its first sub-report, Consultation, not All Services. This reverses ADR-244's "the tabs still open on All Services".
+- When OP Accounts opens on one of these tabs because the tabs before it are hidden (ADR-151), it opens on Consultation too.
+- Addresses don't change: All Services stays at the report's own address, so bookmarks and the dashboard's "Open Profit Report" link (Today's Profit) still open All Services. The tab stays highlighted on every sub-report.
+
+**Consequences**
+- Web only. No migration.
+
+### ADR-244: No census chart on the dashboard; All Invoices and All Services move to the end
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Decision**
+- The Executive Dashboard no longer has the Statistical Data section (the Monthly OP / OP-IP Census chart).
+- OP Accounts' tab bar lists All Invoices after Cancelled Bills (it was second, after Recent Bills). IP and Lab Accounts keep their order.
+- The sub-report row of OP Report, Profit Report and Collection Summary lists All Services last: Consultation, Radiology, Procedure, Injection, Lab, All Services. All Services keeps its address, so clicking one of those tabs still opens All Services.
+
+**Consequences**
+- Web only. No migration.
+- When Recent Bills is turned off in Reports Visibility, OP Accounts opens on its first tab that shows (ADR-151), which is no longer All Invoices (at LHS it is now OP Report).
+- The OP tabs' switches on the Roles page follow the same order.
+
+### ADR-243: Hospital phone number up to 100 characters
+**Date:** 2026-12-12
+**Status:** Accepted
+
+**Decision**
+- The hospital phone number (Theme & Branding → Hospital Information) takes up to 100 characters, not 20, so several numbers fit.
+- The OP bill logo first shipped with this entry (#555) was reverted the same day: it did not work as the hospital expected. OP bills print without a logo again, as ADR-156 has it.
+
+**Consequences**
+- Branding migration `WidenBrandingPhoneNumber` (varchar 20 → 100): run Migrate on deploy.
+
+### ADR-242: Consultation OP Report filters by Service (Regular / Priority)
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Decision**
+- The Consultation OP Report's filter bar has a Service dropdown next to Search: All services, then each name the Service column shows for a consultation (Regular, Priority…), in Consultation Types order, each name once. A name found only on the report's own lines (a type no longer in Masters) is listed after them.
+- Picking one lists only those lines, and the heading, the printout and Print Consultant Cost name it ("Service: Priority"). Export takes the same lines.
+- The choice is kept with the OP Report's other filters, but only the Consultation sub-report applies it. All Services and the other sub-reports ignore it.
+
+**Consequences**
+- Web only. No migration.
+
+### ADR-241: HR cards per role, with a switch per group
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Decision**
+- The Roles page has an HR Management section. The Employee Management group (Employees, Attendance, Leave Requests, Leave Types, Departments, Designations) and the Duty Roster group (Shift Management, Staff Availability, Weekly Roster, Shift Assignments, Shift Swap Requests, Monthly Calendar) each have a switch that turns all their cards off or on, and each card has its own switch too.
+- Like the Accounts tabs (ADR-233), the choice is kept among the role's hidden menus, as `/admin/hr#<card>`. A hidden card leaves the HR hub, and its pages go back to the hub. The Super Admin always sees every card.
+- Departments and Designations are only hidden on the HR hub. Their pages follow the Hospital Reference Data switches (ADR-240).
+
+**Consequences**
+- Web only. No migration. The HR APIs still follow `workforce-admin.*`.
+
+### ADR-240: Hospital Reference Data switches per card
+**Date:** 2026-12-10
+**Status:** Accepted (replaces ADR-236's single `identity-administration.reference-data` key)
+
+**Decision**
+- The Roles page gives each card on the Hospital tab (Departments, Consultants, Appointment Types, Consultation Types, Diagnoses, Price List, Diagnostic Categories, External Labs) and the HR tab (Employees, Designations) its own switch. Pharmacy & Inventory and Finance each have a single switch that covers every card on that tab.
+- A role sees only the cards that are switched on. Each master's add, edit and delete on the server accepts the matching switch, as before also `identity-administration.create`, `.edit` or `.delete`. Each master's page opens with its switch, and as before also with `identity-administration.view`.
+- Some cards still need another permission:
+  - Price List, Diagnostic Categories and External Labs also need Diagnostics View.
+  - Employees also needs Workforce View.
+  - Editing a consultant's charges on the Price List also needs the Consultants switch.
+
+**Consequences**
+- Identity migration `AddReferenceDataCardPermissions` adds the 12 keys and removes `identity-administration.reference-data`. Run Identity Migrate on deploy.
+
+### ADR-239: Radiology Billing lists the radiology doctors first
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Radiology Billing's Consultant box lists every active consultant in the hospital-wide order: the ten doctors with a Priority, then the rest by name. The radiology doctors (at LHS Dr. M. Fouzal Hithaya, Dr. S. Pearly Stephen and Dr. Vinolin Nivetha) came far down the list. The hospital asked for them as the first three, in Radiology only.
+
+**Decision**
+- In Radiology Billing only, consultants whose Department is a radiology department (its name contains "Radiolog", e.g. LHS's "Radiology & Sonology") come first, then everyone else.
+- Each group keeps the usual order (Priority, then name), so at LHS the three read Fouzal Hithaya, Pearly Stephen, Vinolin Nivetha.
+- It is decided by each doctor's Department in Masters → Consultants, not by names in the code. A radiologist added later goes to the top once their Department is set.
+- Every other Consultant box (Consultation, Laboratory, Procedure, Edit Bill, reports, registration) is unchanged, and so is the hospital-wide Priority order.
+
+**Consequences**
+- A radiology doctor with no Department stays in the usual order until it is set. At LHS, Dr. Vinolin Nivetha had none in the local copy.
+- No migration and no server change. The department list is the one the app already loads.
+
+### ADR-238: Edit Bill can give a discount; a paid line's discount is refunded
+**Date:** 2026-12-10
+**Status:** Accepted (changes ADR-193: an edit could not add a discount)
+
+**Context**
+A discount could only be given while making a bill, or on a saved unpaid bill ("Request Discount"). Once a bill was paid, the only way to give a discount was to cancel the bill and bill again. The user asked for a discount option in Edit Bill, and decided: on a paid bill the discount is refunded to the patient, and the counter's approval rules apply.
+
+**Decision**
+- Edit Bill has an **Add discount** button next to Add lab test and Add file. It opens the same discount window as billing (₹ or % per line, or the whole bill, and a reason) over the bill's lines as edited, so a lab test added in the same edit can be discounted too.
+- The discount goes with the edit (`UpdateInvoiceRequest`: each row's `discount`, plus `discountType`, `discountValue`, `discountReason`, as on a new bill) and is recorded as a discount request, as at the counter (ADR-109/111):
+  - It applies at once for the Super Admin, a role with "Approve discounts" (ADR-236), or anyone while discount approval is switched off (ADR-136).
+  - Anyone else's is sent for approval: the consultant for their consultation fee, the Super Admin for the rest. The bill waits until it is decided.
+- An unpaid line's discount comes off what is owed.
+- A paid line's discount is refunded: a payment of minus the discount on that line, by the method picked in Edit Bill's settle box, dated when it is applied (on save, or when its part is approved). The day the bill was paid keeps its collection; the Collection Summary shows the refund on the day it is given.
+- A request that will refund keeps the method (`invoice_discount_requests.refund_method`, `refund_reference`). The approval window and the bill's waiting banner say the discount will be refunded by that method.
+- Discounts switched off (ADR-136) hide the button, and the server refuses a discount. A discount can't be more than its line's charge.
+- Unchanged: a bill that has a discount, or one waiting, still can't be edited again. Counter discounts, "Request Discount" and approvals of unpaid bills work as before.
+
+**Consequences**
+- API, web and database: run the Billing **Migrate** after deploying (two new nullable columns).
+- Unit tests cover a refund given at once, a discount waiting for approval with no refund yet, a discount on an unpaid bill, a lab test added and discounted in the same edit, the refusals, and the refund on approval.
+
+### ADR-237: Every billing section's Consultant box can be searched
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Consultation Billing and the Edit Bill dialog already let the user type to find a consultant. Radiology, Laboratory, Procedure and Injection Billing used a plain dropdown, so the user had to scroll through every active consultant.
+
+**Decision**
+- The Consultant box in Radiology, Laboratory, Procedure and Injection Billing is now the same searchable picker as the lab test box: type part of the name to narrow the list.
+- The list, its names and order, the placeholder, the remembered consultant, the Laboratory top row's consultant (ADR-230) and validation are unchanged.
+
+**Consequences**
+- Web only; no API or database change.
+
+### ADR-236: Super-Admin-only pages and profit become Roles page switches; Roles & Users stay the Super Admin's
+**Date:** 2026-12-10
+**Status:** Accepted (changes ADR-150, ADR-157 and ADR-148's Backup rule, and the ADR-109 discount rule)
+
+**Context**
+Profit (ADR-157), the Settings pages and the Activity Log (ADR-150) and Backup (ADR-148) opened only for the Super Admin's sign-in, so the Roles page showed profit tabs as "Super Admin only" with no way to give them to the Admin. The user wants the Super Admin to be able to give any of these to a role. The one thing no other role may do is create or change roles and their permissions.
+
+**Decision**
+1. Eight new permission keys, off for every role until a Super Admin switches one on:
+   - `finance-billing.view-profit` (See profit)
+   - `identity-administration.reference-data` (Hospital Reference Data)
+   - `identity-administration.branding` (Theme & Branding)
+   - `identity-administration.reports-visibility` (Reports Visibility)
+   - `identity-administration.patient-fields` (Patient Registration Fields)
+   - `identity-administration.billing-approvals` (Billing Approvals)
+   - `identity-administration.backup` (Backup)
+   - `identity-administration.activity-log` (Activity Log)
+2. Each check also lets the Super Admin's sign-in through. Sessions never expire (ADR-131), so a Super Admin session from before this change does not hold the new keys. On the server this is the new `[RequireSuperAdminOrPermission]` on the Activity Log and Backup endpoints, or `edit`/`create`/`delete` OR the switch key on the settings and reference data saves. On screen it is the Super Admin's effective keys.
+3. One See profit switch covers every profit place: the profit Accounts tabs, the dashboard's Today's Profit, and profit and margin on the Price List and pricing screens. Each profit tab also keeps its own show/hide switch, and the Roles page warns when a tab is on but the role lacks See profit.
+4. The Roles page has a new Settings section with the seven Settings and Activity Log switches, and See profit at the top of Accounts and Reports. A role with any Settings switch sees Settings in the sidebar, with only the cards for its switches. The "Receptionist can see" switches on Hospital Reference Data stay the Super Admin's.
+5. Roles & Permissions and Users stay the Super Admin's sign-in alone. Their saves (5 on roles, 7 on users) now also require the Super Admin policy on the server, so `identity-administration.*` no longer lets another role change roles or users. Reading them still follows `identity-administration.view`. The Other Modules row "Roles, Users and Settings" is now "Administration", as it no longer reaches those pages.
+6. Approve discounts (`finance-billing.discount-approve`, which the Roles page listed as "Issue IP No without an advance") now also lets a role decide bill discounts the way the Super Admin does. It approves or rejects the hospital's part, and its own discounts apply at once. The same key still issues an IP No without an advance.
+7. The Activity Log's User filter takes names from the staff directory (active staff only) when the role cannot open Users.
+
+**Consequences**
+- API, web and an Identity migration (`AddSuperAdminSwitchPermissions`, adds the 8 keys only). Run Identity Migrate on deploy. The Super Admin role gets the keys from its usual permission sync. No other role gets any of them, and nothing changes for any role until the Super Admin switches it on.
+- The Super Admin should sign in again to see the new switches ticked on the Roles page. Their pages work either way.
+- Employee and Consultant login creation (ADR-108) still needs `identity-administration.create`, which only the Super Admin holds today.
+- Giving Backup lets a role download every patient's record; the Roles page says so.
+- Checked locally on a copy of the LHS data: 102 API and screen checks for Admin with each switch off and on, a Super Admin session without the new keys, the Receptionist, and the Roles page.
+
+### ADR-235: Fixes from the 10 Dec permission check of Admin, Receptionist, Lab Technician and OP Staff
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+Before production the user asked for every permission to be switched on and off for Admin, Receptionist, Lab Technician and OP Staff and checked, both at the API and on screen. No switch let a role do more than it should, but eight things did not work as the Roles page suggested. Since ADR-213 the Admin and OP Staff roles sign in as "staff", which two older login-type lists did not know.
+
+**Decision**
+1. Patient documents: the document rules (DocumentAccessPolicy) give the "staff" sign-in Patient documents, and the Lab Technician sign-in Patient documents beside Lab and Radiology. The endpoints' permissions (ADR-130) still decide view, upload and delete.
+2. OPD Scheduled Visits and Marked Patients: "staff" joins the login types these lists are for, on the server and the OPD page. clinical-care.view still gates both.
+3. Approve cancellation requests needs "Open billing and bills": the Roles page says so under the switch while it is off, and the Tasks menu only asks for cancellation requests when the role has both.
+4. Billing's test and scan lists: reading diagnostic services, packages and categories takes diagnostics.view or finance-billing.view, so a role that bills but has no Diagnostics View can still pick lab tests and scans. Changing them still needs the Diagnostics permissions.
+5. Without finance-billing.view the patient page has no Billing tab, its Total Bills and Outstanding show a dash, the Timeline leaves bills out, and the OPD list asks for no bills (its payment badge reads as before).
+6. The Roles page no longer shows the six keys nothing checks: Reports and Analytics (all four), Support Services Delete and Pharmacy Delete. Roles that hold them keep them.
+7. Each sidebar menu's page checks what the sidebar checks, the menu's feature and its View permission, and a patient's page, edit page and new-visit page check patient-management.view, so a typed address shows "This feature isn't available for your hospital" or "You don't have permission to access this" rather than a page whose requests all fail. Hospital Inventory is the one exception: its product list is read on pharmacy.view and Pharmacy Setup links to it, so its page checks pharmacy.view.
+8. The dashboard's Calendar card asks for events only when the Calendar feature is on and the role has engagement.view, the same rule as the header's calendar button.
+
+**Consequences**
+- API and web. No database change and no Migrate. A signed-in user gets the API changes at once; the web changes on the next page load.
+- The local permission check is what found these; it was run against a local copy of the LHS data.
+
+### ADR-234: The Roles page lists every permission, in sections, across the full page width
+**Date:** 2026-12-09
+**Status:** Accepted (replaces the 12-module matrix and the Menus card on the role form)
+
+**Context**
+The Roles page showed a View/Create/Edit/Delete grid for 12 modules and a Menus card, in a narrow column centred in the page. Permissions without a row in that grid, such as the pharmacy cost view, discharge summary rights, discount approval and patient import, were not shown and were dropped when a role was saved. The user asked for a much more detailed page that fills the screen.
+
+**Decision**
+- The role form uses the full page width. Role details sit on one row. Under them, a list of sections on the left (Patient Management, Billing, Accounts and Reports, Clinical Care, Diagnostics and Lab, Pharmacy, Other Modules, Menus) shows how many switches are on in each. The selected section's switches are on the right, with Turn all on and Turn all off.
+- One catalogue in the web app (`permissionCatalog.ts`) lists every permission key the seed has, 64 today. Each key is shown in exactly one section as a switch, a module row, or an Off / Today's bills / Any day choice.
+- Keys the page does not know are kept on save, so a newer key is never dropped by an older page.
+- Step 2, splitting Patient Management into its functions, is a separate change.
+
+**Consequences**
+- Web only. Saving a role sends the same `permissionKeys` and `hiddenMenus` as before.
+
+### ADR-233: Each role can turn Accounts tabs off
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-128 and ADR-151)
+
+**Context**
+Accounts tabs such as Collection Summary and Cancelled Bills could only be hidden for the whole hospital, in Reports Visibility. The user asked to switch them per role, the same way menus are.
+
+**Decision**
+- A role's hidden Accounts tabs are stored in its hidden menus (ADR-128) as `/finance/accounts/{category}#{tab}`, so the API and its validation do not change.
+- The Roles page lists every category's tabs under Accounts and Reports. Tabs that show profit are marked "Super Admin only" and cannot be switched, because profit stays with the Super Admin sign-in (ADR-157). A tab that Reports Visibility turns off for the hospital is noted as such.
+- Every Accounts tab route is now guarded. A turned-off tab is left out of the tab bar, and its URL goes to the category's first tab that shows.
+
+**Consequences**
+- Web only. Existing roles hide no tabs, so nothing changes until a Super Admin turns one off.
+- A role change shows after the user signs in again.
+
+### ADR-232: Billing permissions per service, with Edit Bill and Cancel Bill for today or any day
+**Date:** 2026-12-09
+**Status:** Accepted (extends ADR-223 and ADR-228)
+
+**Context**
+Billing was one module: anyone who could create a bill could bill every service, and Edit and Cancel Bill went by the sign-in role. Admin and Super Admin could change any day's bill, others only today's. The user asked for separate switches for each billing type (Consultation, File, Radiology, Laboratory, Procedure, Injection, and more later), and for Edit and Cancel Bill to be set per role: receptionists today only, admins any day.
+
+**Decision**
+- 11 new `finance-billing` permissions:
+  - `bill-consultation`, `bill-file`, `bill-radiology`, `bill-laboratory`, `bill-procedure` and `bill-injection`;
+  - `bill-edit` and `bill-edit-any-day`;
+  - `bill-cancel` and `bill-cancel-any-day`;
+  - `cancel-approve`, to approve or reject cancellation requests, which was Super Admin only.
+- The API refuses a new bill, or a line added on Edit Bill, for a service the role may not bill (403 `BILLING.NOT_PERMITTED`). Edit Bill and Cancel Bill are refused without their permission. "Any day" replaces the Admin role check.
+- The billing screen shows only the cards for services the role may bill.
+- The Super Admin keeps every right.
+- On Migrate, roles keep today's access:
+  - every role with `finance-billing.create` gets the six service keys, `bill-edit` and `bill-cancel`;
+  - roles named Admin or Hospital Administrator also get the two any-day keys.
+- Sign-ins never expire (ADR-131), so tokens now carry `PermissionsVersion = 2`. A token from before this change, without it, is treated as before in the API and in the browser: billing create covers every service and today's edit and cancel, and the Admin role covers any day.
+
+**Consequences**
+- Identity Migrate on every hospital after deploy.
+- Role changes show after the user signs in again. Sessions from before the update keep working as they did.
+- New billing types need a new key, plus an entry in `BillingPermissions.ForBillingType` and in the web catalogue.
+
+### ADR-231: The Lab OP Report lists bills, with each bill's tests in an accordion
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+The Lab OP Report listed one row per test, so a bill with five tests took five rows, each repeating the date, invoice, patient and consultant. The user found it hard to read and asked for one row per bill.
+
+**Decision**
+- On screen, the Lab OP Report has one row per bill: date, invoice, the patient with the bill's number of tests in brackets ("Shamiya (3 tests)"), the consultant, the total quantity, and the bill's total Charge, Hospital Cost and Discount.
+- The Service column is left out of the bill row. Clicking the row opens the bill's tests under it, each with its service, consultant, quantity, charge, hospital cost and discount; clicking again closes them.
+- Bills are listed latest first and paged 10 bills a page. The heading counts the bills as well as the line items.
+- Only the Lab sub-report's on-screen table changes. Its filters, summary cards, totals bar, print and export are unchanged, and so are the other sub-reports.
+
+**Consequences**
+- Web only; no API or database change.
+
+### ADR-230: Laboratory Billing picks every test in its top row
+**Date:** 2026-12-09
+**Status:** Accepted (replaces #500's empty row at the end; moves ADR-220's link)
+
+**Context**
+Picking a test in Laboratory Billing added an empty row under it, so each next test was picked one row lower, further down the page, and its consultant picked again. The user asked for the picking row to stay at the top, with the tests already picked moving down, and for the doctor chosen there to stay.
+
+**Decision**
+- The top row is always the empty row where tests are picked. Picking a test or package there adds it as a row just below, with the top row's consultant. The newest test comes first and older ones move down. The top row empties again and keeps its consultant, so the next test is picked in the same place for the same doctor.
+- The top row's consultant is kept by the card, not in the form, so the top row stays an empty row that is left off the bill and skipped by validation, as the empty row was before.
+- ADR-220's "Apply this consultant to all lab tests" link is under the top row's Consultant, and puts that consultant on every test.
+- Everything else is unchanged: a test row below can be changed or removed, a test with no consultant still gets the last one picked, and "Add another laboratory test" still adds a row at the end.
+- When the doctor's ordered tests are pre-added (OPD-01), they sit under the empty top row.
+
+**Consequences**
+- Laboratory lines are saved newest-first, in the order the screen shows them.
+- Web only; no API or database change.
+
+### ADR-229: A consultant's consultation is billed once per visit
+**Date:** 2026-12-09
+**Status:** Accepted (replaces ADR-068's warning with a hard stop)
+
+**Context**
+At LHS, INV-2026-582 billed Guna Malarvizhi's Obs & Gyn consultation with Dr. S. Meena (₹250). INV-2026-583 then billed the same consultation again, with a General Blue File (₹350). Both showed token R-19, because the token belongs to the visit's doctor line, not to the bill (ADR-199). The double charge was reproduced locally in two ways:
+- **Clicked through.** The billing page leaves a consultation already billed out of the form (ADR-068), but reception filled it in again to add the forgotten File. The "Consultation already billed for this visit" warning offered "Continue and Save" as its main button.
+- **Stale screen.** On a billing screen opened before another desk or tab billed the visit, the page didn't know about the first bill, so it gave no warning at all.
+
+The server had no check, so either way the second bill saved. There was also no way to add a File to a paid bill (Edit Bill allowed only lab tests, ADR-224), so billing the File again with the consultation looked like the only way.
+
+**Decision**
+- **Server rule.** A bill can't carry a consultation for a consultant whose consultation is already on a live bill (paid or not, not cancelled) for the same visit. Create refuses it with `BILLING.CONSULTATION_ALREADY_BILLED` (409), naming the doctor and the bill, for example: "Dr. S. Meena's consultation for this visit is already billed on INV-2026-582…". The same consultant twice on one bill is refused too. A different doctor on the same visit is billed as before. A cancelled bill frees the consultation to be billed again. IP bills and bills with no visit aren't checked.
+- **Counter bills.** A counter bill (OPD Billing Entry, ADR-204) that sends no visit, or an earlier day's visit, is checked against the visit it would go on. That is today's OP visit that already has one of its doctors (`PatientVisitService.FindCounterVisitAsync`). `EnsureCounterConsultationsAsync` now reuses that visit, adding any other doctors to it, instead of recording a second visit with a second token.
+- **Edit Bill.** Edit Bill refuses an edit that brings a consultant onto a visit where that consultant is already billed on another bill: a consultant changed, or the bill moved to another visit or patient. An edit that keeps the bill's own consultants still saves. That keeps bills doubled before this rule (582/583) editable.
+- **Billing page.** On Collect Payment the page reads the patient's bills again, then stops if a consultation on the form is already billed for the visit. The "Consultation already billed" dialog names each doctor and bill. It has **Go back** and **Remove the consultation**; the second takes those rows off the form, so the rest (a File, a lab test) can be billed on its own. There is no "Continue and Save".
+- **File on a paid bill.** Edit Bill can add a File to a fully paid bill, or remove one, with the charge collected or refunded on the spot like a lab test (ADR-224). The paid-amounts message now says "lab tests and file charges". Unpaid bills could already take new lines.
+
+**Consequences**
+- Bills already doubled stay as they are. For LHS: cancel INV-2026-583 (₹350 refunded), then add the General Blue File to INV-2026-582 with Edit Bill (₹100 collected).
+- If a consultation was billed under the wrong doctor, the fix is to correct that bill (Edit Bill / Cancel Bill), not to bill again.
+- API and web change together; no migration.
+
+### ADR-228: An Admin and a Super Admin can edit and cancel a bill from any day
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+A bill from yesterday (an injection bill on the invoice page) showed Edit Bill for the Super Admin (ADR-223) but no Cancel: cancellation could only be asked for on the bill's own day (ADR-106), and then waited for a Super Admin's approval. The user asked for the Super Admin and the Admin to both have the flexibility to edit and cancel bills. At LHS the administrator role is named "Admin". That name matches none of the sign-in login types (ADR-213 maps only "Hospital Administrator" to `admin`), so those users sign in as `staff`, and no admin check reached them.
+
+**Decision**
+- **Who.** Billing treats a caller as an Admin when their login type is `admin` (role "Hospital Administrator") or their role is named "Admin" (the `RoleName` claim, trimmed, any case). Together with a Super Admin sign-in, `BillingClaims.IsAdminOrSuperAdmin()`. This is a Billing-only rule: sign-in still gives the "Admin" role the `staff` login type, so Documents, the OPD lists and X-ray review are unchanged for it.
+- **Edit.** An Admin edits like a Super Admin (ADR-223): a bill from any day, with a paid bill's amounts still locked. Every other rule stays (discount, cancellation waiting, pharmacy/IP lines, voided).
+- **Cancel.** An Admin or a Super Admin can cancel an OP or Emergency bill from any day, and their cancellation applies at once, whatever Settings → Billing Approvals says. It is recorded as a cancellation request approved by them, with the note "Cancelled directly by an Admin / Super Admin — no approval needed." The Activity Log line says "directly (Admin / Super Admin)" and, for an older bill, "(bill of dd/MM/yyyy)". Everyone else keeps today's bills only, with approval as set.
+- **Completed scan.** The ADR-212 lock now lets an Admin through as well as a Super Admin.
+- **Unchanged.** Approving or rejecting someone else's cancellation request stays Super Admin only. An Admin's discount still needs approval (ADR-109). A bill with a discount waiting can't be cancelled until it is decided.
+- **Web.** No new screen. The revert status response gains `cancelsWithoutApproval`. For an Admin or Super Admin the invoice page shows **Cancel Bill** (not "Request Cancellation") on any eligible bill, and the dialog says the bill is cancelled straight away.
+
+**Consequences**
+- Cancelling an older paid bill takes its payments out of that day's Collection Summary and reports (a cancelled bill drops all its payments, as before). It is listed in Cancelled Bills on the day it was cancelled.
+- Edit Bill and Cancel still need the `finance-billing.create` permission, like everyone else's. LHS's "Admin" role had only `finance-billing.view` (9 Dec backup), so a Super Admin must tick Billing → Create for that role in Settings → Roles & Permissions. The Admin user then signs out and in again, because permissions are read at sign-in. The role name is already in every token, so with the permission in place nothing else is needed.
+- API and web change together; no migration. Rebuild @hms/shared.
+
+### ADR-227: A Platform Super Admin can restore a hospital's database from a backup file
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+To test with the client's real data, a 9 Dec LHS backup (Settings → Backup, ADR-198) was restored into a dev machine by hand. A plain `pg_restore` fails there: the backup creates the `vector` extension (pgvector, used by `documents.document_chunks`), which is not a trusted extension, so the app's own Postgres user can't create it, and the postgres password is needed. What worked: copy a database that already has pgvector, empty it, restore into it with the backup's extension entries left out, then swap the database names and keep the old data as `hms_lhs_old_<date>`. The user asked for this on the Platform Admin page. They chose: available everywhere (dev, staging, the client server), upload a .dump file, and keep the replaced data as a copy that can be deleted.
+
+**Decision**
+- Platform Admin → Database Backups gets a **Restore** button on each hospital row (not Masters, which holds the hospital list itself). It takes a .dump file and needs the hospital code typed to confirm. It is for a Platform Super Admin only, like the rest of that page.
+- The server checks the upload is a pg_dump custom-format backup (`pg_restore -l`), then restores it into a new database, `<db>_restoring_<IST time>`. That database is made from `template1`, which has pgvector on every server that runs HMS (DocumentManagement.md's setup). The backup's entries for extensions the new database already has (and their comments) are left out of the `pg_restore -L` list. The restore runs as one transaction that stops at the first error, with `--no-owner --no-acl`, so every object belongs to the app's Postgres user whoever owned it where the backup was taken.
+- Only if that worked are the names swapped, both renames in one transaction: live → `<db>_old_<yyyyMMdd_HHmm IST>` (the pattern of the copies made by hand), new → live. The app's own connections to the live database are closed first (pool cleared, own sessions ended). If someone else stays connected (pgAdmin, psql), nothing is renamed and the screen says so. Any failure before the swap drops the new database, so the hospital's data is never half-replaced.
+- After the swap the database is migrated with the hospital's enabled features, as the Migrate button does, so an older backup gets this version's tables. A failed Migrate doesn't undo the restore. The result says so, and Migrate can be run again.
+- **Previous copies**, listed below the backups, shows every active hospital's `<db>_old_<yyyyMMdd_HHmm>` databases with size and time, each with Delete (type the name to confirm). Only a name of that shape for an active hospital's database can be deleted, never a live database or anything else on the server. A copy owned by another Postgres user is listed, but the app can't drop it, so the screen points to pgAdmin.
+- One restore runs at a time per server. The upload is written to the temp folder and deleted when the request ends.
+- pg_restore is found next to pg_dump (`Backups:PgRestoreExecutablePath` overrides).
+- The same dialog opens from **Restore from backup** in each hospital's ⋯ menu on the Platform dashboard.
+- Each hospital has a Features switch for it: **Settings → Backup → Restore from backup** (`settings.backup.restore`, a sub-feature as in ADR-145, so on unless switched off). With it off, neither the Backups page nor the dashboard menu offers Restore for that hospital, and the API refuses a restore (403, `BACKUPS.RESTORE_NOT_ENABLED`). A hospital whose data must never be replaced from the portal (the client's live server, once it is set up) can be locked this way. It is not a hospital page: the hospital's own Settings → Backup is unaffected, and switching Backup off switches Restore off with it.
+
+**Consequences**
+- API + web change, no Migrate. Existing installs need nothing new: pg_restore ships in the same Postgres bin folder as the pg_dump already configured.
+- Uploads are allowed up to 2 GB on this endpoint. Behind nginx (`scripts/deploy/windows/nginx-hms-reverse-proxy.conf`) the limit is nginx's `client_max_body_size 30m`, enough for today's ~10 MB hospital backups; raise it there when backups grow past that.
+- Uploaded files (logos, photos, documents) are not in a database backup; they come with the separate files zip.
+- Restoring a backup from another server into a hospital whose id is different leaves the stored file paths (`uploads/Tenant/<id>/…`) pointing at the other id. LHS's id is the same on the client and on the dev machine.
+- Sign-ins taken before the restore belong to the replaced data; anyone signed in should sign in again.
+
+### ADR-226: OP Report prints the consultant cost on its own
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+OP Report's printout (ADR-124) shows every billed line with its Charge, Consultant Cost, Hospital Cost and Discount. The hospital wants a printout of just what is owed to the consultants. That copy can be handed over without showing what was billed or what the hospital keeps.
+
+**Decision**
+- OP Report gets a **Print Consultant Cost** button beside Print. It prints the same lines, heads, subtotals and filters as Print, but leaves out Charge and Hospital Cost. Consultant Cost and Discount are the only money columns, and the summary shows Total Consultant Cost and Total Discount.
+- The Grand Amount line (ADR-202) is the charge less the discount, so it goes with the Charge. The total line reads "Total". The note about billed amounts with no cost data is about the Hospital Cost, so it goes too.
+- The cost column is the consultant's on every sub-report (`consultantCostOf`, ADR-183). On Radiology and Injection, the doctor's share shows there, as it does on All Services. Their Doctor's share and Running cost columns stay out.
+- The Lab sub-report has no button, because Lab pays no consultant anything (ADR-168).
+- The switch lasts for one print. The page flips the printout over (`flushSync`), prints, and switches back on `afterprint`. Print and the browser's own Ctrl+P keep printing the full report. The title reads "OP Report · Consultant Cost" (or the sub-report's own title).
+- The screen and Export are unchanged.
+
+**Consequences**
+- Web only: no API or database change, and no Migrate.
+- `HiddenProfitColumns` gains `charge` and `profit`, which only this printout sets (`consultantCostPrintColumns`). Every other table, printout and export shows both as before.
+
+### ADR-225: The Collection Summary loads a bill's removed lines with its payments
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+ADR-224 takes a lab test off a paid bill by soft-deleting its line and recording a refund against it. The Collection Summary matches each payment to its line, removed ones included, but the repository loaded the bill's lines through EF Core's soft-delete query filter on bill lines, so the removed line never arrived. Its payment and its refund were both skipped. On a same-day edit the day's total stayed right but the +₹300 and −₹300 rows were missing. On a Super Admin edit of an older bill, the day it was paid under-reported by the removed test, and the edit day showed the new test's full amount instead of the difference. The unit test missed it because it mocked the repository.
+
+**Decision**
+- The Collection Summary's payment query (`InvoiceRepository.GetPaymentsTakenAsync`) loads each bill with all its lines, removed ones included (`IgnoreQueryFilters`). It checks the bill's own soft-delete and void by hand. Payments keep their soft-delete filter, since they come from a separate query.
+- Nothing else changes: the bill still reads without the removed line (`Invoice.Items`), and every other query keeps the filter. Only ADR-224 removes a line that has payments; ADR-193 removes unpaid lines only.
+- A repository test runs the query through EF Core with Billing's real model and query filters on the in-memory provider (`InvoiceRepositoryTests`), so it fails if the filter comes back.
+
+**Consequences**
+- The day a removed test was paid keeps its collection, and the edit day shows the refund ("-₹300" under Laboratory). Both days add up to what actually changed hands.
+- No database change and no web change. Only the API needs updating.
+- The unit test project now uses `Microsoft.EntityFrameworkCore.InMemory` (test-only).
+
+### ADR-224: A paid bill's lab tests can be changed, added and removed, the difference settled on the edit day
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+Edit Bill (ADR-193, ADR-223) locked a paid bill's amounts: only the consultants and the patient could change, and a wrong lab test meant cancelling the bill and billing again. The front desk asked to correct the tests on a paid bill (a receptionist picked HIV - ELISA instead of HBsAg). Payments are recorded per bill line and the Collection Summary is built from them by the day each was taken, so a change to a paid line must say what happens to the money. Asked on 8 Dec, the user chose to settle the difference on the spot, for the same people who can edit the bill today.
+
+**Decision**
+- On a fully paid bill, Edit Bill lets a lab test (or package) be swapped for another, added or removed. Everything else on a paid bill stays as ADR-193 set it: consultations, scans, procedures and other lines keep their amounts; only consultants and the patient change. A part-paid bill keeps the older rule.
+- The difference is settled there and then. A test removed is refunded: a payment of minus its total. A test added is paid: a payment of its total. A swapped test is both. They use the method picked in the dialog (Cash by default; UPI, Card or Bank Transfer with an optional reference) and are dated the moment of the edit.
+- The day the bill was paid keeps its collection; the edit's day shows the money collected or refunded. The Collection Summary counts a payment on a lab test later taken off the bill, so neither day loses it. A refund reads "-₹300".
+- The dialog shows the test picker on each lab line, an Add lab test button, and a "Settle the change" box: what was paid, the new total, and "Collect ₹X" or "Refund ₹X" with the method.
+- A test the lab has collected a sample for can't be changed or removed. The lab order follows the bill as before.
+- Who may do it is unchanged from Edit Bill: anyone with finance-billing.create for today's bills, a Super Admin for older ones.
+- The Activity Log names each test added or removed with its amount and the net collected or refunded.
+
+**Consequences**
+- A wrong lab test on a paid bill is corrected without cancelling it; the bill keeps its number.
+- OP Report and the other bill-day reports show the bill as it now reads; the Collection Summary shows the money on the days it moved.
+- No database change. The API and the web app must both be updated.
+
+### ADR-223: A Super Admin can edit a bill from any day
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+Edit Bill (ADR-193) works on today's bills only, so a mistake found the next day, such as the wrong doctor on a paid scan, could only be put right by cancelling the bill and billing again. The user asked for the Super Admin to be able to edit a bill whatever its date. Asked how far that goes on a paid bill, the user chose the same edit as today: consultants and patient, with the amounts locked.
+
+**Decision**
+- **Any day, Super Admin only.** For a Super Admin sign-in (the `LoginType` claim, as for approvals), Edit Bill's "only today's bills" rule is skipped, in `GET …/{id}/edit-status` and in `PUT invoices/{id}`. Everyone else keeps today's bills only.
+- **Every other rule stays.** A paid bill's amounts stay locked, so the money collected that day doesn't change: only each line's consultant and the patient or visit can change. On an unpaid bill, quantities can change and lines can be removed, as today. A cancelled or voided bill, a bill with a discount (applied or waiting), a bill with a cancellation waiting, and a bill with pharmacy or IP charges still can't be edited. The completed-scan lock already lets a Super Admin through (ADR-212).
+- **Audit.** The Activity Log line for an older bill names the bill's day, for example "Edited invoice INV-2026-339 (bill of 07/12/2026): Radiology consultant Dr. A → Dr. B".
+- **Web.** No new screen. The invoice page (Accounts → a bill) shows Edit Bill on an older bill when the server allows it. When the bill moves to another patient, the dialog first offers that patient's visit from the bill's own day, else their newest visit.
+
+**Consequences**
+- A consultant change on an older bill changes that day's consultant-wise reports and profit (the line's cost becomes the new consultant's share, ADR-153, from today's Masters).
+- The visit's consultant moves with the bill only while the doctor hasn't started (ADR-199). Past days' visits are normally completed by the nightly job (ADR-110), so they stay as they were.
+- No migration. The API and web change together.
+
+### ADR-222: The bill and the lab report print the UHID as six digits in pairs ("03-09-82")
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+A UHID is stored as "P-2026-30982": "P", the year it was issued and a running number. The hospital wants the printed UHID to be a fixed six digits split into pairs, the way its staff and patients read it. The change is for display only: the stored UHID, numbering, search and API stay as they are. It was started with the two printouts patients take home, the bill and the lab report.
+
+**Decision**
+- One helper, `formatUhid` (`frontend/web/src/lib/uhid.ts`), turns a stored UHID into the printed form: the number alone, padded with leading zeros to six digits, with a hyphen after every two. "P-2026-30982" → "03-09-82", "P-2026-41001" → "04-10-01", "P-2026-512" → "00-05-12".
+- The "P-" and the year are left off. The number never restarts (ADR-173), so it alone tells patients apart.
+- A number too long for six digits is padded to the next even length instead ("P-2026-1234567" → "01-23-45-67"). Anything not shaped like a stored UHID prints unchanged; an empty UHID prints nothing.
+- Used on the bill print (`InvoicePrintTemplate`: OP slip and full bill) and the lab report print (`LabReportPrintTemplate`).
+- The helper is used only where a UHID is shown. Screens send the stored UHID back to the server (new bill, Edit Bill, lab orders), so formatting it when data arrives would save "03-09-82" into those records.
+
+**Consequences**
+- Every bill and lab report printout shows the new form, for all hospitals.
+- Screens, other printouts (registration slip, OPD consultation, pharmacy bill, discharge summary), CSV/Excel downloads and server-written messages still show "P-2026-30982" until they adopt the helper.
+- Searching for "03-09-82" finds nothing yet; typing the number ("30982") still works.
+- No API or database change.
+
+### ADR-221: The lab report's columns line up across every section
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Each section of the lab report (Haematology, Blood Sugar, Renal Function Test…) is its own table, and each sized its columns to its own values. Result, Unit and Reference Range started at a different place in every section, and the columns stopped well short of the right edge, leaving empty space. The lab asked for the columns to line up.
+
+**Decision**
+- Every section's table uses a fixed layout with the same column widths: Parameter 32%, Result 24%, Unit 14%, Reference Range 30% of the page width.
+- Reference Range is right-aligned, heading and values, so the values end at the right edge. Left-aligned, short ranges ("80 - 120") left empty space on the right, which the lab pointed out on 9 Dec. Result is wide enough for "No crystals seen" on one line.
+- A long parameter name, unit or range wraps inside its column instead of widening it.
+
+**Consequences**
+- Result, Unit and Reference Range start at the same place down the whole report, and the table spans the full width.
+- Print only; no API or database change.
+
+### ADR-220: The first lab test's Consultant has an "Apply this consultant to all lab tests" link
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+In Laboratory Billing every test has its own Consultant field. A receptionist often picks all the tests from the slip first and the doctor after, and then had to pick the same doctor again on every test. A test picked after a consultant already took the remembered one; tests picked before did not.
+
+**Decision**
+- Under the first lab test's Consultant field, a link reads "Apply this consultant to all N lab tests". Clicking it puts the first test's consultant on every lab test on the bill, replacing any other consultant they had.
+- The link shows only when the first test has a consultant and at least one other test has a different one or none. Once all match, it goes away.
+- It is a link the receptionist clicks, not an automatic fill, so picking a consultant on one row never changes other rows by itself. A bill can still carry a second doctor: set that row after applying.
+- The empty row at the end isn't a test and is left alone; a test picked into it takes the remembered consultant as before.
+- Laboratory only. Radiology and Procedure rows are unchanged.
+
+**Consequences**
+- One pick and one click set the doctor for the whole lab bill, whichever order the tests and doctor were chosen in.
+- Frontend only; no API or database change.
+
+### ADR-219: The Laboratory Workflow page is the lab's list, with payment status and the bill's lab tests
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The Laboratory Workflow page showed the ten latest lab orders ("Recent Activity") and sent the lab to a separate Full Worklist for anything older. The lab asked for one list instead: filtered by date range, consultant and a search, 25 rows a page with numbered pages, the Result Entry button first, a Payment column, and a View Details page that shows which lab tests the patient paid for on which bill. The bill itself stays behind Billing's `finance-billing.view`, which lab staff don't have.
+
+**Decision**
+- **The Laboratory Workflow page is the list.** Filters: search (lab no., patient name, UHID), consultant, payment, results (to enter / all entered), and From/To dates (yesterday to today by default), plus status and priority in the full workflow. 25 orders a page with numbered pages (the Activity Log's pager, now shared as `NumberedPagination`). The filters live in the address, so Back from an order returns to the same list. `/diagnostics/lab/worklist` now opens this page.
+- **Columns:** Result Entry, Lab No., Patient, Consultant, Tests, Source, Payment, Results, Created, View Details. Priority shows in the full workflow only (every order is Routine in the result-entry-only flow).
+- **Payment comes from Billing through the lab's own interface.** Laboratory defines `ILabBillLookup`; Billing, which already references Laboratory, implements it (`LabBillLookup`). A bill's lab payment status comes from its Laboratory lines: Paid (all), Part paid (some), Not Paid (none), On hold (a discount waiting for approval), Bill cancelled (voided or reverted). These are the Radiology list's words, plus Part paid. An IPD ward order has no bill and shows a dash.
+- **The payment filter** takes the bills of every order the other filters match, asks Billing which have the status, and lists those orders.
+- **View Details opens the order's Overview** (`?tab=overview`). Its Bill section shows the bill number, date and payment, and each lab test on the bill with its consultant, quantity, price, discount, amount and whether it is paid, plus the lab total, paid and amount to pay. Price and discount show why a fully discounted test is ₹0. On a cancelled bill every line shows Cancelled (a reverted bill keeps its lines' old paid flags) and the paid rows give way to "This bill was cancelled." This is read through `GET /api/v1/laboratory/orders/{id}/bill`, opened by `diagnostics.view`. The View Invoice link shows only with `finance-billing.view`.
+
+**Consequences**
+- Lab staff see what each patient paid for without the Billing permission; they still can't open or change the bill.
+- No database change. The API must be updated for the Payment column, the filters and the Bill section.
+- The payment filter reads every matching bill. That is fine for a day or a week; over many months it is slower.
+
+### ADR-218: The lab report marks out-of-range results with a bold value and ↑ / ↓, and shows the print time beside Source
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The printed lab report had a Flag column ("High *", "Low *") and printed every result bold, so an out-of-range value didn't stand out. The print time was at the bottom, away from the other report details. The lab asked for the abnormal results alone to stand out, with an arrow for the direction, and for the time the report was taken (printed) next to Source.
+
+**Decision**
+- **No Flag column.** The table is Parameter, Result, Unit, Reference Range.
+- **A result prints bold only when it is out of range**, with ↑ after a high one and ↓ after a low one. A normal or unflagged result prints in the regular weight. Critical and Abnormal don't say which way, so the arrow comes from the printed range when it is a plain one ("1.8 - 2.4", "Up to 5"); otherwise the result is bold with no arrow.
+- **"Printed" (date and time) is added to the report details after Source**, in the same format as Date. It replaces the "Printed …" line at the foot of the report. The full workflow's "Every result verified prior to report generation." line stays.
+
+**Consequences**
+- The arrows are plain text (↑ U+2191, ↓ U+2193), black on a black-and-white printer; no new font.
+- A reprint shows the time of that reprint.
+
+### ADR-217: "laboratory" joins the hospital's enabled modules, so sign-in keeps the lab permissions
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+After ADR-215 was installed and migrated at LHS, Lab Technicians still couldn't edit Reference Ranges. Sign-in drops every permission whose module isn't in the hospital's enabled modules (`platform.tenants.enabled_modules`). Those lists were filled from `ModuleCatalog.All` when each hospital was registered, and ADR-215 added the `laboratory` permission module without adding it to the catalog. So the Lab Technician role held `laboratory.create`/`laboratory.edit`, but every sign-in dropped them, and the lab stayed read-only.
+
+**Decision**
+- **`laboratory` is added to `ModuleCatalog.All`**, so hospitals registered from now on get it by default.
+- **Platform migration `AddLaboratoryEnabledModule`** changes the column default and adds `laboratory` to every existing hospital that has `diagnostics`. `laboratory.*` only opens Laboratory Workflow steps that `diagnostics.*` already opens, so a hospital without Diagnostics doesn't get it. The platform database migrates when the API starts; no Migrate click is needed for this part. Down leaves the hospitals' lists alone.
+- **A unit test now fails if a permission module is missing from the catalog** (and if the catalog names a module with no permissions).
+
+**Consequences**
+- Lab Technicians sign out and sign in again after the update; then the lab and Reference Ranges open for editing.
+- A Platform Admin can still take `laboratory` away from a hospital, which takes the Lab Technicians back to view-only.
+
+### ADR-216: The Laboratory Workflow shows lab tests only; scans stay on the Radiology page
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+A bill put its Radiology lines (X-rays, ultrasound and other scans) on the lab order with its Laboratory lines, a choice made when one lab order was meant to cover both. So the Laboratory Workflow listed X-rays and scans: a scan-only bill showed as a lab order with nothing for the lab to do, and a mixed bill counted its scans as tests. Scans are now worked on the Radiology page straight from the bill line (ADR-210 list, ADR-211 Complete scan, ADR-212 lock), and nothing reads them from the lab order. The hospital asked that the Laboratory Workflow show lab tests only.
+
+**Decision**
+- **Only Laboratory lines raise or update a bill's lab order.** Billing sends just those, when a bill is created and when it is edited (`RaisesLabOrder`).
+- **The lab order keeps Laboratory-type tests only.** A package's scans are left out, and a radiology service line is skipped rather than failing the order. IPD's ward orders already worked this way.
+- **Laboratory migration `RemoveRadiologyFromLabOrders`** takes the scans already on lab orders off them, but only those the lab never touched (pending collection, no results). An order left with no tests goes too, as a bill edit would do it. This is a soft delete: the rows stay in the database, and lab order numbers aren't reused because they come from a sequence. On local hms_lhs it would take 19 scans off and remove 13 scan-only orders (45 → 32). Masters is migrated first; a hospital with no Masters table has no lab orders and skips it.
+- The worklist's test count counts lab tests only. The lab screens still leave out any Radiology item, in case one the lab had started stays on an order.
+
+**Consequences**
+- Billing an X-ray or scan no longer creates a lab order or uses a lab order number.
+- The Radiology page, scan labels and the completed-scan lock are unchanged: they read the bill line.
+- Down does nothing; soft-deleted scans could be restored by SQL if ever needed.
+
+### ADR-215: Lab Technicians work the whole Laboratory Workflow with the lab's own permissions
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Lab Technicians could only view the Laboratory Workflow and Reference Ranges. The lab endpoints asked for `diagnostics.create` (collect samples, enter results) and `diagnostics.edit` (verify, reports, reference ranges). Giving the Lab Technician role those two would also let lab staff add and edit lab and radiology tests, packages, prices and doctor shares in Masters and the Price List, which the hospital doesn't want. The hospital asked that lab technicians can do everything in the lab, and nothing more.
+
+**Decision**
+- **Two new permissions, the lab's own: `laboratory.create` and `laboratory.edit`.** They open the same lab steps as `diagnostics.create`/`diagnostics.edit` and nothing else. There's no `laboratory.view` or `laboratory.delete`: reading the lab still needs `diagnostics.view`, and the lab deletes nothing.
+- **`laboratory.create`**: collect, reject and receive samples, ask for a recollection, start processing, save result drafts and results, submit for verification.
+- **`laboratory.edit`**: verify, send back for correction, generate and release reports, and save reference ranges.
+- **The lab endpoints accept either** (`[RequireAnyPermission]`, keys in `LabPermissions`). Roles that have `diagnostics.create`/`diagnostics.edit` keep the lab exactly as before. Masters, the Price List and every other Diagnostics endpoint still need `diagnostics.*`.
+- **The Identity migration gives both to the role named "Lab Technician"** (the role the `labTechnician` sign-in maps to), so the lab can work as soon as the hospital is migrated. Other roles get nothing new.
+- **Roles Management shows a "Laboratory Workflow" row** with Create and Edit switches (View and Delete show "—") and a one-line hint saying what each opens. A role saved from the screen keeps them, as for any other row.
+- The web app's lab pages check either pair (`labAccess`) to show the result-entry, verify and reference-range controls.
+
+**Consequences**
+- Lab technicians must sign out and sign in again after the hospital is migrated: permissions are read at sign-in, and sessions don't expire (ADR-131).
+- A Lab Technician still can't change a test, a package, a price or a doctor's share.
+- A role saved from Roles Management still loses the permissions the screen has no row for (`pharmacy.view-cost`, `finance-billing.discount-approve`, `discharge-summary.*`, `patient-management.import`). That was already so; this change doesn't fix it.
+
+### ADR-214: No forced password change at first sign-in
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+When a Super Admin creates a login and sets its password, the account is marked `MustChangePassword`, and the web app sent the user to Change Password before anything else at their first sign-in. The hospital asked that staff simply carry on with the password the Super Admin gave them, and that the code be kept rather than removed.
+
+**Decision**
+- `ProtectedRoute` no longer redirects to `/change-password`. The redirect is kept behind `FORCE_PASSWORD_CHANGE_AT_FIRST_SIGN_IN = false`.
+- Nothing else changes: the server still sets and returns `MustChangePassword`, `POST /api/v1/auth/change-password` and the `/change-password` page still work.
+
+**Consequences**
+- A password chosen by the Super Admin stays in use until someone changes it. The Super Admin knows every such password.
+- Turning the rule back on is one line: set the constant to `true`. Accounts still marked `MustChangePassword` would then be asked again.
+
+### ADR-213: "Sign in as" lists the hospital's active roles
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The login page's "Sign in as" was a fixed list of 10 login types (Super Admin, Hospital Administrator, Receptionist, Nurse…), each mapped to an expected role name (`LoginTypes`). It didn't match the hospital's real roles: it offered roles LHS doesn't have, and a role the hospital created itself, such as "OP Staff", matched no option, so its users couldn't sign in at all. The hospital asked that the list show the active roles from Roles Management. Also, the hospital code box should start on `lhs`.
+
+**Decision**
+- **New anonymous `GET /api/v1/auth/sign-in-roles`.** The hospital is named by the `X-Hospital-Code` header, resolved by `TenantResolutionMiddleware` exactly as for login. It returns the active roles' id, name and description, never permissions. Order: the system role (Super Admin) first, then by name, as Roles Management lists them (a role's display order can't be set in the app).
+- **Login sends the chosen role's id** (`LoginRequest.RoleId`). It must be the user's own role; if not, the message names the role to choose: "This account can't sign in as Receptionist. Choose "Doctor / Consultant" under "Sign in as" and try again."
+- **The login type is worked out from the role's name** (`LoginTypes.ForRoleName`), so the `LoginType` claim that Billing, Documents, OPD, Radiology and Settings check is the same as before for the 10 known roles. A role matching none of them signs in as `staff`. Nothing grants `staff` anything extra, so that user gets exactly what their role's permissions allow.
+- **A user whose role is inactive can't sign in** (`IDENTITY.ROLE_INACTIVE`, after a correct password only): "This account's role, X, is inactive. Ask your hospital administrator to make the role active or give the account another role." The list shows only active roles, so such a user had no option to pick. This applies to the older `loginType` requests too.
+- **The older `loginType` field still works** when `roleId` is absent, so scripts, load tests and the mobile app are unaffected. `staff` can't be asked for that way.
+- **Login page.** The roles load for the hospital code as it's typed (400 ms pause). "Sign in as" starts on Super Admin, as before, and the role's description shows below it. An unknown code says "This hospital code isn't recognised." under the list, and Sign in isn't sent without a role.
+- **Hospital code starts on `lhs`** when this browser has never signed in. The last code signed in with still comes first. Only the box's starting text changes.
+- The profile menu shows the user's role name ("OP Staff") rather than a login-type label.
+
+**Consequences**
+- The roles list tells a real hospital code from a wrong one, which login alone never did (ADR-099). Hospital codes aren't secret, and a list of role names shows nothing about users or permissions.
+- Renaming a role changes its login type. A role renamed away from "Super Admin" or "Receptionist" loses those sign-ins' extra rules, as it already did under the old mapping.
+- Users of an inactive role who could sign in before (the old rule didn't check) now can't until the role is made active.
+
+### ADR-212: A bill with a completed scan can be edited or cancelled only by a Super Admin
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Once the scan room completes a scan (ADR-211), the patient has had the service. The hospital asked that the front desk then can't edit or cancel that bill, and gets a popup saying the patient already completed the scan. Super Admin stays exempt, for genuine mistakes such as a scan billed to the wrong patient. Registration and billing must otherwise work exactly as before.
+
+**Decision**
+- **One check, `CompletedScanLock`.** A bill is locked when any of its lines has `scan_completed_at`, and the caller isn't signed in as a Super Admin (the `LoginType` claim, as for approvals). The reason names the IST time the scan was done: "The patient has already completed the scan (07/12/2026 7:21 AM), so this bill can't be edited. Only a Super Admin can edit it now." ("cancelled / cancel" for cancellation.)
+- **Checked last.** Edit Bill's rules (ADR-193) and cancellation's rules (ADR-106) run first, unchanged. The lock applies only to a bill those rules would allow. So an older bill, a cancelled bill, a discounted bill and so on keep their old reason and behaviour.
+- **Where it's enforced (server):**
+  - `GET invoices/{id}/edit-status`, and the edit itself (`PUT invoices/{id}`, 409).
+  - `GET invoices/{id}/revert`, and raising a cancellation request (400 `RevertNotEligible`). That covers the immediate cancel when approvals are switched off (ADR-136).
+  - Approving a pending request is Super Admin only already, so it isn't blocked. A request raised before the scan was done can still be approved.
+  - Void needs no check: a paid bill can't be voided, and only paid scans can be completed.
+- **Popup.** Both status responses gain `lockedByCompletedScan`, true only when the completed scan is the one thing in the way. Then Edit Bill and Request Cancellation / Cancel Bill stay on the bill, and clicking either opens "Scan already completed" with the server's reason. For every other reason the buttons stay hidden, as before.
+- Discounts are unchanged. They only apply to unpaid lines, and a completed scan's line is paid.
+
+**Consequences**
+- The whole bill is locked, including any other lines on it, such as a consultation billed with the scan.
+- Completing a scan refreshes the open bill queries, so the buttons switch to the popup without a reload.
+- No migration: it reads ADR-211's column.
+
+### ADR-211: Radiology "Complete scan" prints the scan label and marks the scan done, once
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+The radiology staff sit with the doctor in the scan room. When a paid scan is done they print a label on the room's barcode label printer (a TVS LP 46 Lite, 4-inch label stock) with the old system's fields: SBDate, SCDate, RefNo, Pname, Age, Sex, Ref.by and Scan Name. The hospital asked for this on the Radiology page (ADR-210): pick a scan, see the label as it will print, print it, and treat the print as "scan completed". A completed scan must not be completed again, and the list needs a Scan Status column (Scan pending / Scan completed) before Billing Status.
+
+**Decision**
+- **Stored on the bill line.** Billing's invoice line gets `scan_completed_at` and `scan_completed_by` (nullable; migration `AddInvoiceLineScanCompleted`). Billing already owns the radiology lines the list reads, so no module reference is added. The mark is not a line edit: it doesn't touch amounts and is allowed on a paid bill, whose lines are otherwise locked (ADR-193).
+- **`POST /api/v1/billing/invoices/{id}/items/{itemId}/scan-complete`,** gated by `diagnostics.create` (as lab sample collection and result entry are). It returns the updated list row. It refuses, in this order: an unknown line (404), a line that isn't a scan, a cancelled (voided or reverted) bill, an unpaid scan (409: "Collect the payment at the counter first") and a scan already completed (409, naming the IST time it was done). The server's clock stamps the time (ADR-147).
+- **Page.** Select opens the scan with its status. "Complete scan" is offered only for a Paid, pending scan. For On hold, Not Paid and Bill cancelled it is disabled, with the reason shown. It opens a dialog with the label drawn at real size (SCDate shown as now), and "Complete & print label" marks the scan done, then prints the label with the stored completion time. A completed scan offers only "Reprint label" (for a jammed or torn label), which prints the same times and doesn't change the mark.
+- **The label:** 100 × 50 mm, black on white, Arial, laid out on one label/value grid. SBDate is when the scan was billed and SCDate when it was completed, both IST in the old label's "02/Dec/2026 10:15" format. RefNo is the HMS bill number. Pname is the name in capitals without title. Ref.by is the billed doctor's name up to the first comma (no qualifications). Scan Name is the scan as billed. The label prints through the browser's print dialog with its own `@page` size and no margins.
+- **List column:** Scan Status before Billing Status: "Scan completed" or "Scan pending", and a dash for a pending scan whose bill was cancelled.
+
+**Consequences**
+- Each hospital needs the Billing migration: run Migrate after deploy (startup migrates only the legacy tenant).
+- The label printer's Windows driver must be set to 100 × 50 mm label stock (and picked in the print dialog; Chrome normally keeps the last printer used), or the label prints scaled or across two labels.
+- A scan completed by mistake can't be undone from the page.
+- Scans billed before this change show as Scan pending until completed.
+
+### ADR-210: The Radiology page lists billed scans, filtered by search, category (Ultrasound first) and consultant
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+Radiology (Clinical → Radiology) opened on the billing patient picker: the last 100 patients with any visit, a Name/Age/UHID/Phone search with a Search button, and a New Patient button. Most of those patients had no scan at all, so the scan room had to hunt for the ones it needed, and could not tell which scan a patient was there for. The hospital asked for the page to list radiology work only, with the OP Report's Category filter (ADR-200), Ultrasound picked by default, Billing Status moved up next to Select, and the old filter replaced by the reports' Search / Category / Consultant bar.
+
+**Decision**
+- **One row per billed scan.** The list reads Billing's Radiology bill lines (a new `GET /api/v1/billing/invoices/radiology`, built like the Procedures List), latest bill first, 20 to a page. Each row shows the scan as billed (rate option and "bedside" in brackets, a package's name, or "Others - …"), so the room knows what to do.
+- **Columns:** Action, Billing Status, Patient, Scan, Age / Gender, UHID, Phone, Consultant, Department, Billed At. Billed At (when the scan was billed) takes the place of the visit's Appointment Time. Billing Status uses the front desk's words (ADR-181): Paid; Not Paid; On hold while a discount on the bill waits for approval; Bill cancelled once the bill is voided or reverted (cancelled scans stay listed, marked).
+- **Filters:** Search (patient name, UHID, bill number, scan name, and phone number when the search is 6 or more digits, more than a UHID number has), Category (the categories that hold a scan, in Price List order, shared with the OP Report through `useScanCategoryOptions`), and Consultant (the billed, referring doctor). Category opens on the one named Ultrasound ("Ultrasound", "Ultra sound" or "USG"), or All categories when there's none. The filters are live, with no Search button, and they stay set on coming back from a patient. New Patient is gone: registration has its own page.
+- **Who sees it:** gated by `diagnostics.view`, like the page, not by `finance-billing.view`. The response carries no amounts. It is not cut down to a consultant's own lines (ADR-148): the doctor doing the scans needs the scans every doctor sent.
+
+**Consequences**
+- The patient's title, age, gender and phone are read from the patient record per page (the bill keeps only name and UHID); consultant and department names are read once per page.
+- A package line has no single category, so it shows under All categories only.
+- Select still opens the patient's stored X-ray images and AI reads, as before.
+
+### ADR-209: Every in-house lab test gets a result template; ranges by sex and age switched off
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+After the LFT pilot (ADR-206) and Reference Ranges (ADR-208), the user wanted every lab test the receptionist bills to be ready for result entry in one release, with no range typed by hand: "we'll fill those values and give it the template… if they want it they will change it." The lab's old Word reports and the review sheet sent on 6 Dec (`LHS Lab Result Templates - review 2026-12-06.xlsx`) give each test's lines, units, usual values, ranges and calculations. The user also found ranges by sex and age confusing and asked to switch them off, to be turned on later if needed. The Reference Ranges page had to stay easy to use with many more lines: tabs, no long scrolling.
+
+**Decision**
+- **Templates for all 88 in-house tests and the 8 packages billed as one test**, in the web code (`features/laboratory/resultTemplates/labTemplates.ts`):
+  - 15 report sections, in the lab's report order: Haematology, Blood Sugar, Renal Function Test, Liver Function Test, Lipid Profile, Electrolytes, Coagulation Profile, Iron Profile, Thyroid Profile, Biochemistry, Endocrinology, Serology, Urine Examination, Stool Examination and Semen Analysis.
+  - 8 package profiles billed as one item: Thyroid Profile 3, Anemia Profile 1 and 2, Fever, ANC, Labour, Eclampsia and Synovial Fluid Analysis. They reuse the section lines. Their sent-out parts (Widal, cultures, Hb electrophoresis…) are text lines that start as "Result awaited".
+  - 188 lines. Each is a number (H / L against its range), a pick list ("Nil / Trace / Present (+)…", "Negative / Positive") or text ("2 min 10 sec").
+  - Billed tests match by their LHS Masters names, case and spacing ignored. A test with no template, mostly sent out, keeps the per-test form.
+- **One key per line**, shared by every template that uses it. A range saved for SGOT applies in the LFT section and in the ANC, Fever, Labour and Eclampsia profiles. Range entries are keyed `line:<key>`. ADR-208's `LFT:<line>` keys were never released, so nothing needs migrating.
+- **Result forms:**
+  - **Usual values.** A test with nothing saved yet opens with its usual values filled in ("Nil", "Negative", "No casts seen", "Result awaited").
+  - **Pick lists.** A pick list can switch to typing for a value not on the list.
+  - **Calculations:** indirect bilirubin, globulin, A/G ratio, VLDL, LDL (triglycerides up to 400), TC/HDL ratio, INR, transferrin saturation and total motility.
+    - A calculation is worked out once its inputs are typed.
+    - It can be typed itself when it can't be worked out.
+  - **Warnings, not blocks.** A differential count or semen motility that doesn't add up to 100 gets a warning. So does a number line holding words: the old reports print "No spermatozoa seen" on a count line, so words are saved as typed, with no H / L.
+- **Printed text.** A range's printed text, when set, prints in place of "low - high", while the numbers still decide H / L. Lipid lines print the risk categories and flag above the desirable limit. Vitamin D prints its categories and flags outside 30–100. Up to 2,000 characters (raised from 200 on 7 Dec; a result's reference range column was widened to match, Laboratory migration `WidenResultReferenceRange`).
+- **Ranges by sex and age are switched off** (`RANGES_BY_SEX_AND_AGE = false`).
+  - Built-in ranges that differ by sex print both, as text with no H / L: Hb, RBC, PCV, ESR 1 hr, uric acid, iron, testosterone, prolactin, and ALP with its child range.
+  - The Reference Ranges page hides the sex / age column. A by-sex range saved earlier still shows, so it can be cleared.
+  - Storage and the resolver keep the support, so switching it on brings it back.
+- **Reference Ranges page:**
+  - **A tab per report section**, plus Package Profiles and Sent-out Tests (which have no built-in ranges, with sample filters). Each tab shows its count of changed lines and a dot for unsaved ones; on narrow screens the tabs wrap above the table.
+  - **One search across every tab.**
+  - **The Save bar stays at the top** with Discard and Save Ranges.
+  - **Lines grouped by billed test.** Lines billed together (Differential Count, MCV, Platelet…) sit under a heading row.
+  - **Printed Text column.** "Or Text" is now "Printed Text".
+  - **All back to built-in** in each section.
+- **Printed report on letterhead.** In result-entry-only mode the report prints only the title "LABORATORY REPORT": the lab's letterhead already carries the logo, name and address. Below the title, a ruled block in two label : value columns: Patient Name, UHID and Age / Sex on the left; Lab No., Date and Source on the right. Every printed page leaves 40.9 mm above the page margin for the letterhead, the same on every page: the report's own top and bottom padding is dropped in print, since it added 40 px to the first or last page only (7 Dec: 25 mm + those 40 px + 20 px more at the lab's request). Every page also leaves 26.5 mm (100 px, asked on 12 Dec; 31.8 mm / 120 px from 7 Dec) above the bottom page margin for the letterhead footer; the on-screen preview marks both spaces with dashed boxes.
+
+**Consequences**
+- Ranges are the sheet's standard or kit values. The lab in-charge confirms or changes them on Reference Ranges; no data change is needed.
+- Beta HCG, DHEA-S and AMH have no built-in range. Theirs depend on pregnancy week, age and sex as the kit insert gives them, and the sheet only said "kit insert table", so nothing prints until the lab sets them on Reference Ranges.
+- CBC is still entered line by line. The old reports often said "CBC report attached" (the analyzer printout); that option is not built.
+- A profile partly saved prints its usual values for lines not yet done (e.g. urine "Nil"). The technician changes them before printing.
+- Templates live in code, so a new line or test is a code change. The range of an existing line is not: the lab changes it on Reference Ranges.
+- No backend change beyond ADR-208. No change to Billing, Masters, OPD or Radiology.
+
+### ADR-208: The lab sets its own reference ranges on Laboratory Workflow → Reference Ranges
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+The LFT pilot's ranges (ADR-206) were written into the web code, and no other test had a range, so a technician typed it for every patient. The user asked where the lab would go to change a range, and to put the place under Laboratory Workflow.
+
+**Decision**
+- **Stored per hospital, in the Laboratory module.** New table `laboratory.lab_settings`: one row, with a jsonb column `reference_ranges`. It follows the Billing approval settings (ADR-136), so a field added later needs no migration. Migration `AddLabSettings`.
+- **API:** `GET` / `PUT api/v1/laboratory/reference-ranges`, behind the `laboratory` feature.
+  - Reading needs `diagnostics.view`, like the rest of the lab workflow. The result forms read it too.
+  - Saving needs `diagnostics.edit`, the permission that already guards verifying results. Saving replaces the whole list.
+- **One entry per result line.** The key is `line:<line>` for a template line (one key per line, whichever templates use it — ADR-209) or `service:<test id>` for a test with no template. An entry holds:
+  - a unit;
+  - low / high for everyone, Male, Female and Child (1–15 yrs);
+  - a text such as "Negative", printed when no number range applies.
+  - Values are kept as typed, so "0.0 - 0.3" prints with the lab's decimals. Either end may be left out: high only prints "Up to 5", low only "10 and above".
+  - The server checks that keys are unique, ends are numbers, and low is not above high. It trims values and drops empty lines.
+- **Which range a patient gets:**
+  - With a child range set, age decides: 1–15 → child; 16 and over → the adult ranges; under 1 or age unknown → the ranges as text, with no H / L. This is ADR-206's Alkaline Phosphatase rule.
+  - Adults get the range for their sex, else the one for everyone.
+  - With sex unknown, by-sex ranges print as "M 40 - 129; F 35 - 104", with no H / L.
+- **Page `/diagnostics/lab/reference-ranges`.** It is reached from a **Reference Ranges** button on the Laboratory Workflow page and a card on the Central Laboratory page. It has the same route guard as the workflow.
+  - **Profiles:** the LFT lines, starting from their built-in ranges, each marked Built-in or Changed, with a way back to built-in. Only changed lines are saved, so a later change to a built-in range still reaches the lines the lab left alone.
+  - **Single Tests:** every active lab test except packages and tests a profile covers, in Price List order, with search and sample-type filters.
+  - A by-sex / age panel per line, inline errors, and one **Save Ranges**.
+- **Result forms:**
+  - The LFT form uses a saved line's unit and range in place of the built-in one.
+  - A single test with no results yet opens with its saved unit and range filled in.
+  - "Up to 5" / "< 5" and "10 and above" / "> 10" now mark H / L, like "low - high".
+  - The forms wait for the ranges to load before they open.
+
+**Consequences**
+- A changed range applies to results entered from then on. Saved results and printed reports keep the range saved with them.
+  - Saving the LFT form again saves each line with the current range.
+  - A single test saved again keeps the range in its Reference Range box, unless it is changed there.
+- **Deploy:** run the hospital's **Migrate** on Platform Admin to create `laboratory.lab_settings`. Until then the page and the result forms can't read ranges, and the forms open with the built-in LFT ranges.
+- Only the first line of a single test is filled in. A test with several lines (e.g. urine routine) needs a template, as the review sheet plans.
+- Not logged in the Activity Log: the Laboratory module doesn't reference ActivityLog (architecture rule). The row keeps who saved last and when.
+- No change to Billing, Patients, OPD, Radiology, injections or Masters.
+
+### ADR-207: The lab works result entry only: enter, save, print, edit any time
+**Date:** 2026-12-06
+**Status:** Accepted (supersedes ADR-206's "saved as a draft" and Save & Submit)
+
+**Context**
+After trying the LFT pilot (ADR-206), the user asked for the simplest flow so the product can be released now. The lab enters the results of whatever was billed, saves, and prints the report. They edit a result and print again when needed. They don't track collection or verification at all. The full workflow is kept for later.
+
+**Decision**
+- **Saving results completes the test.** `LabOrderItem.EnterResults` runs the steps the test hasn't been through, whatever its status, ending **Verified**.
+  - The steps are collect, receive, start processing, save, submit and verify, recorded as the person who entered the results.
+  - A rejected sample is put back for recollection first.
+  - A test already Verified can be saved again: its results are replaced, it stays Verified, and a new **ResultsEdited** event is recorded.
+  - Same endpoint as ADR-206: `PUT api/v1/laboratory/orders/{id}/results`.
+- **One switch, `LAB_RESULT_ENTRY_ONLY` (web, `features/laboratory/resultEntryMode.ts`), on.** While it's on:
+  - A lab order's page has only **Results** (opens first), **Report** and **Overview**. Tests, Samples, Verification and Audit History are hidden.
+  - The header and Overview show "x of y tests entered".
+  - Results: the LFT form (ADR-206) and a form per other test. Each opens ready to type, with the test's name filled in, and has one **Save Results**.
+    - A typed "low - high" range marks the result H / L automatically when no flag is picked.
+    - Radiology lines billed with the tests aren't shown.
+  - Report: just **Print**, enabled once any test has results. There is no Generate or Release step.
+    - The report preview shows on screen.
+    - The printout has only tests with results; LFT prints as one section in template order. It shows the patient's Age / Sex, and no "verified" footer.
+    - Editing a result and printing again updates the report.
+  - The worklist shows "x of y entered" instead of a status, and its Status filter is hidden. The Laboratory Workflow page drops its stage-count tiles.
+- Setting the switch to false brings back the full workflow unchanged. The per-test form's new options are optional, so the full workflow's form is the same as before.
+
+**Consequences**
+- An order whose tests are all entered reads Verified to the backend, worklist query and dashboard counts. One partly entered reads Pending Collection there. The page and worklist show entered counts instead.
+- No change to Billing, Patients, OPD, Radiology, injections or the database (event type is stored as text; no migration).
+- The `laboratory` feature must be switched on for a hospital to reach these pages.
+- The switch is in code for every hospital; it would need to become a hospital setting if one hospital wants the full workflow.
+
+### ADR-206: Lab results are entered straight against the bill, one template form per profile (Liver Function Test pilot)
+**Date:** 2026-12-06
+**Status:** Accepted (pilot)
+
+**Context**
+The lab bills tests and then only needs to type the results. The lab worklist made a technician walk each billed test through Collect Sample, Receive and Start Processing before the result form even opened, and that form was free text: every unit, range and calculated value typed by hand for every patient. The lab's old Word reports show the same seven LFT lines typed every time, with indirect bilirubin and globulin worked out by hand. The user asked for one pilot on one medium-sized test, touching result entry only.
+
+**Decision**
+- **New save, Laboratory module only:** `PUT api/v1/laboratory/orders/{id}/results` (`diagnostics.create`) takes several items of one order with their result lines.
+  - Each item runs `LabOrderItem.EnterResults`. It calls the existing `CollectSample` (sample type from the template, remark "Recorded at result entry"), `ReceiveSample` and `StartProcessing` for whichever steps the item has not been through, then the existing `SaveResultDraft`. The item's status, timestamps and audit events read as if each step was clicked.
+  - All or nothing: an item not on the order, or one that cannot take results (Rejected, Recollection Required, Pending Verification, Verified), saves nothing.
+- **Template form on the order's Results tab:** billed tests whose Masters name is an LFT member (Bilirubin (Total+Direct), S G O T, S G P T, Alk.Phosphatase, Protein, Albumin, A/G Ratio) are shown together as one LIVER FUNCTION TEST form.
+  - Each line has its unit, decimals and reference range filled in, from the 6 Dec review sheet (standard ranges awaiting the lab in-charge's confirmation). Alkaline Phosphatase uses the patient's age and sex (child 1–15 yrs, adult male, adult female).
+  - Indirect Bilirubin, Globulin and A/G Ratio are worked out as the technician types, when their inputs are on the bill; otherwise they are typed.
+  - H / L is marked against the range and saved as the line's flag.
+  - Save Results, or Save & Submit for Verification (the existing submit, per item). Verification, report generation, release and the printout are unchanged.
+- Every other billed test keeps the existing per-test form. The template lives in web code for the pilot (`features/laboratory/resultTemplates`); no database change.
+
+**Consequences**
+- No change to Billing, Patients, OPD, Radiology or injections, no migration, and the existing item endpoints behave as before.
+- A lab order's detail page reads the patient (`patient-management.view` only) when an LFT test is on it, for the age / sex ranges. Without that permission the ranges that depend on them print as text, with no H / L.
+- Templates for the other tests, a result-entry-only setting, finalize and the new print follow once the lab returns the review sheet. Templates will move to the database then.
+
+### ADR-205: Quick review buttons on the OPD note, and no review on a Sunday
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+A doctor found picking the Review Date in the calendar slow. They asked for buttons: review after 1 week, 2 weeks, 1 month, 3 months or 6 months, with the date filled in for them. The OPD doesn't see patients on Sunday, so a review must never fall on one: a Sunday becomes the Monday after.
+
+**Decision**
+- The OPD Consultation's Follow-up / Review card gets a **Review after** row: 1 Week, 2 Weeks, 1 Month, 3 Months, 6 Months (`REVIEW_SPANS`, `reviewDate.ts`).
+- A button fills the Review Date from the **hospital's today** (ADR-147: the server's clock in India, never the PC's).
+  - Weeks add 7 or 14 days.
+  - Months add calendar months. A day the month doesn't have becomes its last day: 31 Jan + 1 month is 28 Feb.
+- **Sunday becomes Monday.** The date moves to the Monday after when it lands on a Sunday. This applies to a button's date and to one picked by hand. A hand-picked date is moved when the doctor leaves the box, not while typing.
+- Under the date, a note gives its weekday, e.g. "Monday", or "Monday (moved from Sunday)".
+- The button whose date is in the box shows as selected.
+- The date can still be picked in the calendar as before.
+
+**Consequences**
+- Web build only. The saved field, the printout and the PDF are unchanged.
+- The Sunday rule is fixed in code for every hospital. A hospital that sees OPD patients on Sunday would need it made a setting.
+
+### ADR-204: A consultation billed at the counter is put on today's visit with its doctor, so it gets its token
+**Date:** 2026-12-06
+**Status:** Accepted (amends ADR-199)
+
+**Context**
+OPD tokens (ADR-199) are given at payment to a visit's consultation line whose doctor matches the paid consultation. The user found that a patient recorded through Add Visit got a token, but a patient picked in OPD Billing Entry and billed a consultation there did not. That bill went on whatever visit the page chose:
+- **No visit at all** (an old patient brought over by UHID): the bill had no visit, so no token, no OP No, and the patient was missing from the doctor's OPD list.
+- **The patient's newest visit, from an earlier day**: either without that doctor (no line to give the token to), or with the same doctor (a returning patient), whose old line kept the old day's token.
+- **Today's visit without that doctor**: no line for the doctor.
+
+**Decision**
+- When a bill with consultation lines is saved, Billing calls Patients' `EnsureCounterConsultationsAsync` before numbering the bill. It runs after every check, so a refused bill records nothing.
+- Patients makes sure each billed doctor is on a current OP visit:
+  - a **current visit** (recorded today, or booked for today or later) with the doctor on it: nothing changes;
+  - a current visit **without** the doctor: the doctor's line is added, for now (or on the booked day, if the visit is booked ahead);
+  - **no visit**, or an OP visit from an **earlier day** (even with the same doctor): a new OP visit is recorded for today with every billed doctor, as Add Visit records one, and the bill goes on it;
+  - a visit that isn't OP (Emergency, IP…), and an IPD final bill, are left as they are.
+- The consultation line's type and department come from the bill line. The doctor must offer the type, as in Add Visit; otherwise the bill is refused.
+- An Activity Log line records it: "Recorded an OP visit with … when their consultation was billed without one", or "Added … to this visit when their consultation was billed".
+- Payment then gives the OP No and token as for any visit (ADR-103, ADR-199).
+
+**Consequences**
+- API only; no migration. Bills already paid without a token keep "—"; this applies to bills saved from now on.
+- Edit Bill is unchanged: it moves a consultation line to the corrected doctor (ADR-199), but doesn't record a visit for a bill that has none.
+
+### ADR-203: A bill with no visit is saved as OP, never with no encounter type
+**Date:** 2026-12-06
+**Status:** Accepted (amends ADR-134)
+
+**Context**
+The user found bills in `billing.invoices` with `encounter_type` null. ADR-134 saved a bill's encounter type from its visit, or IP for an IPD final bill. Any other bill with no visit of its own (its `visit_id` is the patient's id) got none. Three paths do that:
+- New Invoice for a patient with no visit on record, such as an old patient brought over by UHID;
+- a pharmacy sale (`DispenseService`);
+- Edit Bill moving a bill to such a patient.
+
+OP Accounts listed those bills under OP. OP Report, Collection Summary, Day-wise Profit and Today's Profit keep to OP and Emergency bills (`onlyOpAccountBillings`, `paymentsForEncounterTypes`), so they left them out, and the reports came out short of the bill list.
+
+**Decision**
+- `AccountCategoryRules.EncounterTypeFor` uses the visit's type when there is one, IP for an IPD final bill, and **OP** for every other bill. It no longer returns null. CreateAsync and Edit Bill both use it.
+- Migration `BackfillInvoiceEncounterTypeOp` (Billing) fills in every bill still without one, in this order:
+  1. its visit's type;
+  2. IP for an IPD final bill;
+  3. OP otherwise.
+- Values already set (by hand, or by ADR-134's migration) are left alone.
+- The OP category still includes a null encounter type, as a safety net.
+
+**Consequences**
+- Deploy: Billing Migrate, then API restart. The user had already corrected the client's rows by hand; the migration leaves them as they are.
+- A pharmacy sale is now an OP bill, so where Pharmacy is on, its lines show in OP Report (under Pharmacy) and in the OP Collection Summary, as they already did in the OP Accounts bill list.
+
+### ADR-202: OP Report's "Grand total" becomes "Total Amount", and a new Grand Amount is net of discount
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+OP Report's footer read "Grand total ₹76,840 … Discount −₹4,635". The "Grand total" was the sum of every line's charge before discounts, so it read as what was collected when the discount had not come off it. The user found it confusing and asked to rename it "Total Amount" and add a new "Grand Amount" with the discount taken off.
+
+**Decision**
+- **Total Amount** is the new name for the old Grand total: every line's charge (Qty × price), before discounts. The figure itself is unchanged.
+- **Grand Amount** = Total Amount − Discount (`grandAmount(totals)` in `profitReport.ts`), e.g. ₹76,840 − ₹4,635 = ₹72,205.
+- **Where it shows** (OP Report and each sub-report):
+  - the sticky totals bar, after Discount;
+  - a second foot row under the table on the last page, under the Charge column;
+  - the printout's foot;
+  - the Excel/PDF/CSV export, as a "Grand Amount (Total Amount - Discount)" line.
+- The single-head printout and export, which said "Total", now say "Total Amount" too.
+
+**Consequences**
+- Web build only.
+- The summary cards (Total Charge … Total Discount) and the head subtotals are unchanged.
+
+### ADR-201: A consultant can have their own hospital charge for a consultation type
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+On the consultant's form, each consultation type showed its Hospital charge read-only. That is the type's own fee (Masters → Consultation Types), one price for every doctor with that type. The user asked that a user with permission can change the Hospital charge there. When asked, they chose that the change applies to **that doctor only**: other doctors keep the type's fee.
+
+**Decision**
+- **Stored per doctor.** `masters.consultant_consultation_types.hospital_charge` (nullable) is the consultant's own fee for that type. Blank (null) means the type's fee, as before. A type with no fee of its own (Others / On-call, "Amount to be filled") can get a fixed fee for one doctor this way.
+- **Who can change it.** The consultant form's existing Masters edit permission (`identity-administration.edit`). Users without it see the form read-only, as before.
+- **The form.** Hospital charge becomes an input beside the Consultant charge. Its placeholder shows the type's fee, with a note underneath: "Type's fee", or "This doctor's fee · type's ₹250". Hospital income and its % follow the fee shown.
+- **Billing follows it.**
+  - OPD Billing Entry locks a consultation's charge to the doctor's own fee when set, otherwise to the type's.
+  - The consultation type picker shows that fee beside each type.
+  - Edit Bill on an unpaid bill re-prices a consultation moved to another doctor at that doctor's fee. A paid bill keeps what was billed, as before.
+  - The server's charge check (BIL-01) uses the same rule, so a bill sent at the type's fee for a doctor with their own fee is refused ("doesn't match the consultant's own fee").
+- **Price List.**
+  - The consultant grid shows "Fee ₹…" under a doctor's charge where the doctor has their own fee, and works out "Hospital" from it.
+  - The Edit charges dialog shows that fee and keeps it when saving the doctor's charges.
+- **Activity Log.** A change is named, for example "Doctor's Consultation (Visiting) - Regular hospital charge type's fee → ₹300".
+- **API.** `ConsultationTypeChargeDto.HospitalCharge`, with `EffectiveFee(typeAmount)`; on the web, `effectiveConsultationFee` in `@hms/shared`.
+
+**Consequences**
+- Deploy: Migrate (Masters), API restart, `frontend/shared` + web build. Nothing changes until someone enters a doctor's own fee.
+- Reports read what each bill line was charged, so OP Report, Collection Summary and Profit Report follow the new fee with no change of their own.
+- IPD doctor orders (Doctor Orders panel) still use the type's fee; this change covers OP billing only.
+
+### ADR-200: OP Report shows each consultation's token, and Radiology OP Report filters by category
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+After tokens went live (ADR-199), the user asked for two things in OP Accounts → OP Report:
+- the Consultation sub-report should show each consultation's token;
+- the Radiology sub-report needs a dropdown to list one kind of scan: Digital X-ray, Cardiology or Ultrasound. These are the scans' Diagnostic Categories, the same sections the Price List groups them by.
+
+OP Report builds its rows in the browser from the whole bill list. A bill line didn't carry a token: only the visit's consultation line does.
+
+**Decision**
+- **Token on bill lines.** `InvoiceLineItemResponse` gets `TokenLabel` and `TokenQueue`.
+  - They are filled on the bill list (`GET /invoices`) and on a single bill. Billing asks Patients for the tokens of every visit on the page in one lookup (`IPatientVisitService.GetOpdTokensAsync`), the same way it already reads the visits' encounter types.
+  - A Consultation line gets the token of the visit's line for the consultant billed (`BilledConsultantId`, ADR-048).
+  - Nothing is stored on the bill, so the token always matches the visit, including after Edit Bill moves the patient.
+  - A failed lookup is logged and the bills are listed without tokens.
+- **Token column.** Consultation OP Report shows a Token column after Consultant: on screen (Priority in red, as on the OPD list), in print and in the export. A line not yet paid, or from before tokens, shows "—". The other sub-reports don't show it, since only consultations have tokens.
+- **Category filter.** Radiology OP Report gets a Category dropdown next to Consultant.
+  - It lists the categories that hold a scan, in the Price List's order (ADR-154): for LHS, Digital X-ray, Cardiology, Ultrasound.
+  - Picking one lists only that category's scans, and the cards and totals follow.
+  - The heading and printout name it ("Category: Ultrasound").
+  - An "Others - Specify" scan has no master scan, so it is listed only under "All categories".
+  - The choice is kept with the report's other filters. The other sub-reports ignore it.
+
+**Consequences**
+- Deploy: API restart and `frontend/shared` + web build. No Migrate.
+- The bill list now makes one more query per page, to read the tokens.
+
+### ADR-199: OP patients get a token per doctor, per day, Regular and Priority counted apart
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+The app had no tokens. The user asked for them the way the hospital calls patients: every day each consultant counts from 1, separately for Regular and Priority. Dr. A's first three Regular patients are R-1, R-2 and R-3, and Dr. A's first Priority patient is P-1, not token 4. Another consultant starts again at R-1. The user agreed these defaults:
+- the token is given at payment, together with the OP No;
+- Emergency and On-call consultation types go in the Regular queue;
+- tokens read "R-3" / "P-1";
+- the doctor's list stays in arrival order and shows the token.
+
+**Decision**
+- **Which queue.** Each consultation type in Masters gets a **Token Queue**: Regular or Priority. The migration sets Priority on every type whose name or short name contains "priority" and Regular on the rest. A save that sends no queue keeps the current one, so an older screen can't reset a Priority type. A change is written to the Activity Log ("token queue Regular → Priority").
+- **When.** A token is given when a bill pays a consultation on an OP visit (a ₹0 consultation counts as paid), at the same point as the OP No (ADR-103). That covers saving a paid bill, recording a payment, Collect Payment and Edit Bill. Billing hands Patients each paid consultation's billed consultant (`BilledConsultantId`, ADR-048) and billed consultation type.
+  - The billed type decides the queue. Without one, the visit line's registered type decides, and without that, Regular.
+  - The day is the hospital (India) day of the line's appointment time, so a visit booked ahead joins its appointment day's count.
+  - Emergency, IP and other visit types get no token.
+- **The count.** `patients.opd_token_counters` keeps the last number per day, consultant and queue. The next number comes from one `INSERT … ON CONFLICT DO UPDATE … RETURNING` inside the visit's row lock, so two counters paying at the same moment can't get the same number. The line stores `token_date`, `token_queue` and `token_number`; a unique index on the four columns backs this up.
+- **Kept and never reused.**
+  - A line that already has a token for that day and queue keeps it when paid again or re-billed.
+  - A line moved to the Priority queue by a later bill gets the next P number.
+  - A number is never given out again: a cancelled bill, a moved line or a queue change leaves a gap.
+  - Each token given is written to the Activity Log, for example "Issued OPD token R-3 for 06 Dec 2026 after its consultation fee was paid".
+- **Edit Bill moves the patient (this changes ADR-193's consequence).** When Edit Bill changes a consultation's consultant on a bill that stays on its visit, the visit's line for the old consultant moves to the new one, as long as the doctor hasn't started (Waiting or Checked In). Its token is given up, and the token step gives the next number in the new doctor's queue. The line is left alone if the doctor has started, or if the visit already has an open line for the new consultant. The move is written to the Activity Log ("Moved the consultation from Dr. A to Dr. B after the bill's consultant was changed; token R-1 given up"). Like the OP No, a failure here is only logged: the payment or edit still succeeds.
+- **Where it shows.** A line with no token yet, or a visit from before tokens, shows "—".
+  - **OPD Patient List:** a Token column, also in the export. Clicking its header lists in token order: Priority first, then Regular, each by number, lines without a token last (`sort=token`). The default stays oldest-first by appointment, which is arrival order.
+  - **Doctor's consultation screen:** the token in its header.
+  - **Front Desk dashboard:** a "Last token" column per doctor (for example R-12 and P-3).
+  - **Patient page:** the token beside each consultant on the visits table.
+  - **OPD Billing Entry:** the saved-bill banner shows it beside the OP No. The payment and Edit Bill messages name it.
+  - **Printed bill slip (ADR-156):** "Token: P-1" in bold under the Visit No. It comes from the payment's result, or from the visit when a bill is printed again later.
+- **API.**
+  - `ConsultationTypeResponse.TokenQueue` (Masters).
+  - `TokenQueue`, `TokenNumber` and `TokenLabel` on `OpdPatientListItem`, and `TokenDate` too on `VisitConsultationResponse`.
+  - `LastRegularTokenLabel` and `LastPriorityTokenLabel` on `OpdConsultationSummaryItem`.
+  - `TokenLabel` and `TokenQueue` on the OPD consultation header.
+  - `InvoiceResponse.Tokens` on save, payment and edit responses only.
+
+**Consequences**
+- Deploy: Migrate (Masters and Patients), API restart, `frontend/shared` + web build. After Migrate, check Masters → Consultation Types: a Priority type whose name doesn't say "priority" must be set by hand.
+- Patients paid before the deploy have no token. If it goes in mid-day, that day's counts start at 1 with the first payment after it.
+- In token order with all doctors shown, the doctors' queues interleave (both doctors' R-1, then both R-2…). Filter by doctor to see one doctor's queue in order.
+- The counter SQL is covered by unit tests with a faked counter and has not yet run against PostgreSQL; the first payment after Migrate is its first real run.
+
+### ADR-198: A Super Admin can back up the hospital's database at any time, and every kept backup shows its date and time
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+Settings → Backup showed only "Last backup: 2026-12-06", a date with no time, and one Download. Backups were taken only by the 1:00 AM daily run, one file per database per day (`<root>/yyyy-MM-dd/<key>.dump`), so a second backup the same day would have overwritten the first. The server already kept 14 days of them, but the page offered only the latest. The user asked for a button to take a backup by hand at any time, the date and time of the last backup, and a list of the backups taken.
+
+**Decision**
+- **Timed file names.** A backup is now `<key>_HHmmss.dump` (daily run) or `<key>_HHmmss_manual.dump` ("Back up now") in the day's folder, HHmmss being the India time it started, so a day can hold several. A file from before this change (`<key>.dump`) is still listed: as a daily backup, with the time taken from the file. If two backups start in the same second, the later one takes the next free second.
+- **One writer.** `BackupRunner` (`IBackupRunner`) writes every backup, for both the daily run and Back up now. pg_dump writes to `<name>.partial`, and the file is renamed only once pg_dump succeeds. So a failed or still-running dump is never listed or downloaded; before, a failed pg_dump could leave a half-written file that counted as the latest backup. Only one backup of a database runs at a time: the daily run waits for a running Back up now; Back up now answers 409 while another backup of the hospital is running.
+- **API** (Super Admin sign-in + `identity-administration.view`, as the rest of this controller, ADR-148):
+  - `POST /api/v1/backups/mine` takes a backup now. It answers once the backup is written and keeps going if the browser stops waiting. On failure it answers 500 with a plain message; pg_dump's own text stays in the server log, because it can name the database server and user.
+  - `GET /api/v1/backups/mine/history` lists every kept backup (id, time, daily/manual, size), newest first, plus the retention days.
+  - `GET /api/v1/backups/mine/history/{id}/download` downloads one. The id is looked up among the hospital's own listed backups and never becomes part of a file path.
+  - `BackupSummaryResponse` gains `LastBackupAt`, so the Platform Portal's backup list shows the time too.
+- **Page.** The Database card reads "Last backup: 06 Dec 2026, 1:00 AM", with the size and Daily (automatic) or Taken manually. **Back up now** shows "Backing up…" and then "Backup taken at …". Below it, "Backups kept on the server (last 14 days)" lists each backup's date, time, Daily/Manual and size, each with its own download.
+
+**Consequences**
+- Needs an API restart and a `frontend/shared` + web build. No database change and no Migrate.
+- Manual backups count toward disk use. They are removed with their day's folder after the retention window (14 days by default, `Backups:RetentionDays`), the same as daily ones.
+- A large hospital's backup holds the request open while pg_dump runs (seconds for today's databases). If one ever takes longer than the proxy's timeout, the page reports an error, but the backup still finishes and appears in the list on refresh.
+- The 1:00 AM catch-up check still looks only at the masters backup, which Back up now never takes.
+
+### ADR-197: The app carries its own ₹ sign font
+**Date:** 2026-12-06
+**Status:** Accepted
+
+**Context**
+On one client PC every amount in the OP Report showed a square box before it, where ₹ should be. The app names Inter, Segoe UI and system fonts, and none of them is shipped with the app: it uses whatever the PC has. An older or trimmed Windows install (or a missing font update) has no ₹ (U+20B9) glyph in those fonts, so the browser draws the "missing character" box. The same PC would print boxes on bills and reports.
+
+**Decision**
+- **Bundled glyph.** `src/assets/fonts/noto-sans-rupee.woff2` is a 3 KB subset of Noto Sans (variable weight 100–900) holding only ₹. `index.css` declares it as `'HMS Rupee'` with `unicode-range: U+20B9`, so the browser uses it for ₹ and nothing else. Vite inlines it into the CSS, so it works offline and on the on-prem server with no extra request.
+- **Placed after the named fonts.** `'HMS Rupee'` comes after Inter/Segoe UI (and Arial or Georgia in print) in every stack: `--font-sans`, Tailwind `sans` and `mono`, the splash screen in `index.html`, the Branding font choices (`FONT_FAMILY_STACKS`), the report print style, and the bill, lab report, OPD consultation and patient print templates. A PC that has ₹ keeps drawing it in its own font; only a PC without one falls through to the bundled glyph. The name lives in `src/lib/rupeeFont.ts` (`RUPEE_FONT_FAMILY`) for the TypeScript stacks.
+- **Licence.** Noto Sans is under the SIL Open Font License 1.1. The licence text sits next to the font (`noto-sans-OFL.txt`), and a `/*! … */` notice in `index.css` survives minification. Noto Sans has no Reserved Font Name, so a subset may be shipped as it is.
+
+**Consequences**
+- Needs only a web build. No API, database or Migrate step.
+- Text in jsPDF-made PDFs (discharge summary, OPD consultation, report exports) uses jsPDF's own fonts, not CSS, so this does not change them.
+- A new font stack written later must add `RUPEE_FONT_FAMILY` (or `'HMS Rupee'` in CSS) after its named fonts, or ₹ can show as a box again on such PCs.
+
 ### ADR-196: Radiology Billing asks the quantity for Digital X-ray
 **Date:** 2026-12-05
 **Status:** Accepted
@@ -292,6 +2043,7 @@ ADR-170 reformats a name as it's typed on Registration and Edit Patient, but nam
 - A name that needs a capital inside a word ("McDonald") can't be kept that way.
 - Unit tests: `NameCaseTests`, with expected values checked against PostgreSQL 18's `initcap`.
 - Not browser-verified; the migrations were not run against a database.
+- **Fix (2026-12-06):** the Pharmacy `NameCasePatientNames` migration failed on every database (`42703: column "patient_id" does not exist`). It filtered `pharmacy_sale_returns` on `patient_id`, a column a return doesn't have. A return copies its sale's customer name, so the migration now picks returns whose sale has a `patient_id`. It was fixed in place, with the same migration ID, because it could not have applied anywhere. While it failed, Platform → Hospitals → Migrate (and new-hospital provisioning) stopped at Pharmacy, before Billing, Laboratory, Messaging, Discharge Summary, Radiology, Activity Log, OPD Consultation and Sync. Run Migrate again on every pharmacy-enabled hospital after deploying.
 
 ### ADR-181: Billing Status column on OPD Billing Entry's patient list
 **Date:** 2026-12-04

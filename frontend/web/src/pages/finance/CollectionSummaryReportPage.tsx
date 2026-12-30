@@ -15,6 +15,7 @@ import {
   CHARGE_TEXT_CLASS,
   CollectionSummarySections,
   COLLECTION_HEADS,
+  consultantLabel,
   exportReportToCsv,
   exportReportToExcel,
   exportReportToPdf,
@@ -38,6 +39,7 @@ import {
   sumDailyCollections,
   useReportFilters,
   type CollectionSummaryData,
+  type CollectionTotals,
   type ExportFormatOption,
   type OpReportKey,
   type ReportSection,
@@ -50,9 +52,16 @@ function methodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method as PaymentMethod] ?? method;
 }
 
+/** "from 2 bills", and the IP advances taken, which have no bill yet (ADR-257). */
+function collectedFrom(totals: CollectionTotals): string {
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const advances = totals.ipAdvances > 0 ? ` and ${plural(totals.ipAdvances, 'IP advance')}` : '';
+  return `from ${plural(totals.bills, 'bill')}${advances}`;
+}
+
 function consultantName(row: { consultantId?: string; performingDoctor?: PerformingDoctor }): string {
   if (row.performingDoctor) return PERFORMING_DOCTOR_LABELS[row.performingDoctor];
-  return row.consultantId ? resolveRecordLabel('consultant', row.consultantId) : 'No consultant';
+  return consultantLabel(row.consultantId, 'No consultant');
 }
 
 /** Every section as plain rows, for CSV / Excel / PDF — the same figures and sections the page
@@ -109,7 +118,7 @@ function buildExportSections(
 /**
  * Accounts & Finance → Collection Summary (ADR-125): money actually received in the chosen
  * period on the current Accounts category's visits (ADR-134) — OP and Emergency visits under OP Accounts (ADR-146), IP,
- * Day Care and Observation visits (discharge final bills included) under IP Accounts, by the day it was taken. Each payment is split into the consultant's and the
+ * Day Care and Observation visits (discharge final bills included; an IP advance on the day it was taken, ADR-257) under IP Accounts, by the day it was taken. Each payment is split into the consultant's and the
  * hospital's amount by the same rule OP Report uses (resolveLineCost). Three sections: day-wise
  * by head, per consultant, and per head with its consultants, ending in a grand total. The
  * filter bar (consultant, department, billing type, search) narrows all three, and a column or
@@ -174,7 +183,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
     // A sub-report's own type is in its title.
     !singleHead && billingTypesSummary(appliedFilters),
     appliedFilters.departmentId && `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
-    appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.consultantId && `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
   const periodLine = [formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ');
@@ -189,7 +198,7 @@ export default function CollectionSummaryReportPage({ subReport: subReportKey = 
   }
 
   const summaryCards: [string, string, string?][] = [
-    ['Total Collected', formatCurrency(data.grandTotal.collected), `from ${data.grandTotal.bills} bill${data.grandTotal.bills === 1 ? '' : 's'}`],
+    ['Total Collected', formatCurrency(data.grandTotal.collected), collectedFrom(data.grandTotal)],
     ...(showConsultantAmount ? [['Consultant Amount', formatCurrency(data.grandTotal.consultantAmount)] as [string, string]] : []),
     ['Hospital Amount', formatCurrency(data.grandTotal.hospitalAmount)],
     ['By payment method', byMethod.length === 0 ? '—' : byMethod.map((m) => `${methodLabel(m.method)} ${formatCurrency(m.amount)}`).join(' · ')],

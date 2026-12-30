@@ -9,6 +9,7 @@ internal static class ConsultantMappingExtensions
     {
         Id = consultant.Id,
         Name = consultant.Name,
+        ShortName = consultant.EffectiveShortName,
         DepartmentId = consultant.DepartmentId,
         Specialization = consultant.Specialization,
         IsActive = consultant.IsActive,
@@ -20,7 +21,7 @@ internal static class ConsultantMappingExtensions
         VisitStartTime2 = consultant.VisitStartTime2,
         VisitEndTime2 = consultant.VisitEndTime2,
         ConsultationTypeCharges = consultant.ConsultationTypes
-            .Select(ct => new ConsultationTypeChargeDto(ct.ConsultationTypeId, ct.ConsultantCharge))
+            .Select(ct => new ConsultationTypeChargeDto(ct.ConsultationTypeId, ct.ConsultantCharge, ct.HospitalCharge))
             .ToList(),
         CreatedAt = consultant.CreatedAt,
         UpdatedAt = consultant.UpdatedAt,

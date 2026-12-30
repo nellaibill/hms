@@ -26,4 +26,6 @@ internal sealed record OpdPatientListRow(
     Guid ConsultantId,
     OpdConsultationStatus Status,
     OpdConsultationStatus? AutoCompletedFrom,
-    Guid? ConsultationTypeId = null);
+    Guid? ConsultationTypeId = null,
+    OpdTokenQueue? TokenQueue = null,
+    int? TokenNumber = null);

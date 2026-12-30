@@ -5,6 +5,7 @@ using HMS.Modules.Billing.Application.Validators;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Infrastructure;
 using HMS.Modules.Billing.Infrastructure.Repositories;
+using HMS.Modules.Laboratory.Contracts;
 using HMS.Shared.Kernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -40,6 +41,9 @@ public static class BillingModule
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IInvoiceNumberGenerator, InvoiceNumberGenerator>();
         services.AddScoped<IInvoiceService, InvoiceService>();
+        // ADR-219: the lab reads its bills' payment status and lab lines through Laboratory's own
+        // interface (Billing references Laboratory, not the other way round).
+        services.AddScoped<ILabBillLookup, LabBillLookup>();
         services.AddScoped<IInvoiceRevertRequestRepository, InvoiceRevertRequestRepository>();
         services.AddScoped<IInvoiceRevertService, InvoiceRevertService>();
         services.AddScoped<IInvoiceDiscountRequestRepository, InvoiceDiscountRequestRepository>();

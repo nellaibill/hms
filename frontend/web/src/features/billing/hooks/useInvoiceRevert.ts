@@ -1,4 +1,4 @@
-import type { InvoiceRevertRequestListQuery } from '@hms/shared';
+import type { InvoiceRevertRequestListQuery, InvoiceRevertStatusResponse } from '@hms/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '@/services/apiClient';
 
@@ -9,11 +9,29 @@ export const revertRequestsQueryKey = (query: InvoiceRevertRequestListQuery) => 
 export const pendingRevertCountQueryKey = ['billings', 'revert-requests', 'pending-count'] as const;
 export const revertReasonSuggestionsQueryKey = ['billings', 'revert-reasons'] as const;
 
+/** Same check-back as the header's Tasks menu (ADR-267), so a request raised at another counter
+ * turns up on the Accounts pages without a reload. */
+const REQUESTS_POLL_MS = 30_000;
+
+function hasPendingRequest(status: InvoiceRevertStatusResponse | undefined): boolean {
+  return status?.requests.some((request) => request.status === 'Pending') ?? false;
+}
+
 export function useInvoiceRevertStatusQuery(invoiceId: string | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: invoiceRevertStatusQueryKey(invoiceId ?? ''),
-    queryFn: () => billingApi.getInvoiceRevertStatus(invoiceId as string),
+    queryFn: async () => {
+      const wasPending = hasPendingRequest(queryClient.getQueryData<InvoiceRevertStatusResponse>(invoiceRevertStatusQueryKey(invoiceId as string)));
+      const status = await billingApi.getInvoiceRevertStatus(invoiceId as string);
+      // Decided on another screen: the bill itself changed too (cancelled or kept), so reload it.
+      if (wasPending && !hasPendingRequest(status)) void queryClient.invalidateQueries({ queryKey: ['billings', 'detail', invoiceId] });
+      return status;
+    },
     enabled: Boolean(invoiceId),
+    // ADR-267: same 15 s check-back as a pending discount (useInvoiceDiscountStatusQuery), so the
+    // counter sees the Super Admin's decision without reloading.
+    refetchInterval: (query) => (hasPendingRequest(query.state.data) ? 15_000 : false),
   });
 }
 
@@ -22,7 +40,7 @@ export function useInvoiceRevertStatusQuery(invoiceId: string | undefined) {
  * approved, with no refund shown for it. */
 export function useIsRevertPending(invoiceId: string | undefined): boolean {
   const { data: status } = useInvoiceRevertStatusQuery(invoiceId);
-  return status?.requests.some((request) => request.status === 'Pending') ?? false;
+  return hasPendingRequest(status);
 }
 
 export function useRevertRequestsQuery(query: InvoiceRevertRequestListQuery) {
@@ -30,6 +48,7 @@ export function useRevertRequestsQuery(query: InvoiceRevertRequestListQuery) {
     queryKey: revertRequestsQueryKey(query),
     queryFn: () => billingApi.getRevertRequests(query),
     placeholderData: (previous) => previous,
+    refetchInterval: REQUESTS_POLL_MS,
   });
 }
 
@@ -38,6 +57,7 @@ export function usePendingRevertCountQuery(enabled = true) {
     queryKey: pendingRevertCountQueryKey,
     queryFn: () => billingApi.getPendingRevertRequestCount(),
     enabled,
+    refetchInterval: REQUESTS_POLL_MS,
   });
 }
 

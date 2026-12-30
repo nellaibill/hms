@@ -28,6 +28,32 @@ interface SearchableSelectProps {
    * catalog-grows-as-you-use-it pattern (e.g. the OPD consultation's diagnosis picker). */
   onCreate?: (query: string) => void;
   createLabel?: (query: string) => string;
+  /** ADR-248: typing a letter or number while the closed box has focus opens the list with that
+   * text already in its search, so a list can be picked from without the mouse: type, Enter, and
+   * the cursor is back in the box for the next one. Enter, Space and clicking still open it too. */
+  openOnType?: boolean;
+  /** ADR-248: lists the options whose label starts with the typed text first, then those with a
+   * word starting with it, then any other match, each group in its own order, so Enter picks
+   * what was meant more often. Which options match is unchanged. */
+  rankMatches?: boolean;
+}
+
+/** How well a label matches the typed text, for rankMatches: 0 starts with it, 1 a word in it
+ * starts with it, 2 it only appears inside a word (or only in the keywords). */
+function matchRank(label: string, query: string): number {
+  const text = label.toLowerCase();
+  if (text.startsWith(query)) return 0;
+  for (let i = text.indexOf(query); i > 0; i = text.indexOf(query, i + 1)) {
+    if (!/[a-z0-9]/.test(text[i - 1])) return 1;
+  }
+  return 2;
+}
+
+function rankByMatch(matches: SearchableSelectOption[], query: string): SearchableSelectOption[] {
+  return matches
+    .map((option, index) => ({ option, index, rank: matchRank(option.label, query) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((match) => match.option);
 }
 
 /**
@@ -50,6 +76,8 @@ export function SearchableSelect({
   isLoading,
   onCreate,
   createLabel = (q) => `Add "${q}"`,
+  openOnType,
+  rankMatches,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
@@ -59,8 +87,9 @@ export function SearchableSelect({
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(q) || o.keywords?.toLowerCase().includes(q));
-  }, [options, query]);
+    const matches = options.filter((o) => o.label.toLowerCase().includes(q) || o.keywords?.toLowerCase().includes(q));
+    return rankMatches ? rankByMatch(matches, q) : matches;
+  }, [options, query, rankMatches]);
 
   const selected = options.find((o) => o.value === value);
   const trimmedQuery = query.trim();
@@ -87,6 +116,26 @@ export function SearchableSelect({
       // Popover content mounts on the next tick — focus once it's actually in the DOM.
       requestAnimationFrame(() => inputRef.current?.focus());
     }
+  }
+
+  /** openOnType: the closed box opens with the typed character already searched for. A key that
+   * arrives before the search box has taken focus (fast typing) is added to the search. */
+  function handleTriggerKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (!openOnType || disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length !== 1 || e.key === ' ') return;
+    e.preventDefault();
+    if (open) {
+      updateQuery(query + e.key);
+      return;
+    }
+    setOpen(true);
+    updateQuery(e.key);
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
   }
 
   function selectOption(option: SearchableSelectOption) {
@@ -117,6 +166,7 @@ export function SearchableSelect({
           id={id}
           aria-label={ariaLabel}
           disabled={disabled}
+          onKeyDown={handleTriggerKeyDown}
           className={cn(
             'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
             className,

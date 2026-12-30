@@ -1,8 +1,8 @@
 import { type Admission, ApiError, type CounterItemResponse } from '@hms/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BedDouble, Loader2, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, BedDouble, Loader2, Send, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast-context';
@@ -38,6 +38,13 @@ export default function IndentEntryPage() {
   const { hasPermission } = useAuth();
   const [params] = useSearchParams();
   const admissionId = params.get('admission');
+  // ADR-261: ward staff get no pharmacy menu here, so Back returns to the admission the indent was
+  // opened from; the pharmacy, opening it from its own list, goes back to that list.
+  const back = admissionId
+    ? { to: `/clinical/ipd/admissions/${admissionId}`, label: 'Back to admission' }
+    : hasPermission('pharmacy.view')
+      ? { to: '/pharmacy/indents', label: 'All indents' }
+      : undefined;
 
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [lines, setLines] = useState<IndentLine[]>([]);
@@ -104,10 +111,20 @@ export default function IndentEntryPage() {
       title="New indent"
       subtitle="Ask the pharmacy for an admitted patient's medicines."
       actions={
-        <Button size="sm" onClick={submit} disabled={mutation.isPending}>
-          {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send to pharmacy
-        </Button>
+        <>
+          {back && (
+            <Button size="sm" variant="outline" asChild>
+              <Link to={back.to}>
+                <ArrowLeft className="h-4 w-4" />
+                {back.label}
+              </Link>
+            </Button>
+          )}
+          <Button size="sm" onClick={submit} disabled={mutation.isPending}>
+            {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            Send to pharmacy
+          </Button>
+        </>
       }
     >
       <section className="grid gap-3 rounded-lg border border-border bg-background p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto]">

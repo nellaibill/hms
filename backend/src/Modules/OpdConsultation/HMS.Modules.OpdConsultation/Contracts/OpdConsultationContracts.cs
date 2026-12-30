@@ -1,3 +1,5 @@
+using HMS.Modules.Patients.Contracts;
+
 namespace HMS.Modules.OpdConsultation.Contracts;
 
 /// <summary>One diagnosis line, as submitted on SaveDraft/Complete. The full list is replaced
@@ -184,6 +186,10 @@ public record OpdConsultationHeader
     /// InConsultation/Completed/Cancelled/NoShow) — distinct from OpdConsultationNoteResponse.
     /// Status above, which only ever tracks this note's own Draft/Completed state.</summary>
     public string ConsultationStatus { get; init; } = string.Empty;
+    /// <summary>The patient's OPD token for this doctor ("R-3" / "P-1", ADR-199) and its queue
+    /// ("Regular" / "Priority"); null until the consultation fee is paid.</summary>
+    public string? TokenLabel { get; init; }
+    public string? TokenQueue { get; init; }
 }
 
 /// <summary>The form's one "give me everything I need to render" response — the note (or an
@@ -253,6 +259,32 @@ public record BillableInvestigationResponse
     public string Name { get; init; } = string.Empty;
     public OpdInvestigationDepartment Department { get; init; }
     public OpdInvestigationPriority Priority { get; init; }
+}
+
+/// <summary>
+/// What an "OP test done" label prints about the patient and the visit a scan or lab test was
+/// billed on (ADR-273) — GET /api/v1/opd-consultations/visit-label. Every field is left unset
+/// when it isn't known: VisitNumber and TokenLabel until the consultation fee is paid, Case until
+/// the doctor has entered a diagnosis or a complaint, and all of the visit's fields for a bill
+/// with no visit behind it.
+/// </summary>
+public record VisitLabelResponse
+{
+    /// <summary>First and last name, without the title.</summary>
+    public string? PatientName { get; init; }
+    public int? Age { get; init; }
+    public Gender? Gender { get; init; }
+    /// <summary>Tells an OP No from an IP No: a scan or test may also be billed on an IP visit.</summary>
+    public VisitType? VisitType { get; init; }
+    public string? VisitNumber { get; init; }
+    /// <summary>"R-3" / "P-1" (ADR-199).</summary>
+    public string? TokenLabel { get; init; }
+    /// <summary>When the patient sees the doctor, or when the visit was recorded if it has no
+    /// consultation.</summary>
+    public DateTime? VisitedAt { get; init; }
+    public string? ConsultantName { get; init; }
+    /// <summary>The doctor's main diagnosis, or the presenting complaints when there is none.</summary>
+    public string? Case { get; init; }
 }
 
 /// <summary>

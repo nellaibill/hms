@@ -12,6 +12,8 @@ export interface CollectionReportRow {
   method: string;
   invoiceId: string;
   invoiceNumber?: string;
+  /** An IP advance on the day it was taken (ADR-257): money with no bill yet. */
+  ipAdvance: boolean;
   patientId: string;
   patientName: string;
   billingType: BillingType;
@@ -61,9 +63,12 @@ export function paymentsForEncounterTypes(payments: CollectionPayment[], encount
  * each, so the consultant's and hospital's amounts always add up to what was collected. A
  * Laboratory, Radiology, Injection or File line pays the billed consultant nothing
  * (ADR-141/166): all of it is the hospital's, except a scan's or an injection's doctor's share,
- * which is its own row (ADR-167/172). */
+ * which is its own row (ADR-167/172).
+ *
+ * An IP advance counts on the day it was taken (ADR-257); a final-bill line it later paid is
+ * left out, so that money isn't counted twice. */
 export function getCollectionRows(payments: CollectionPayment[]): CollectionReportRow[] {
-  return payments.flatMap((payment): CollectionReportRow[] => {
+  return payments.filter((payment) => payment.source !== 'FromIpAdvance').flatMap((payment): CollectionReportRow[] => {
     const { item } = payment;
     const row: CollectionReportRow = {
       id: payment.paymentId,
@@ -73,6 +78,7 @@ export function getCollectionRows(payments: CollectionPayment[]): CollectionRepo
       method: payment.method,
       invoiceId: payment.invoiceId,
       invoiceNumber: payment.invoiceNumber,
+      ipAdvance: payment.source === 'IpAdvance',
       patientId: payment.patientId,
       patientName: payment.patientName,
       billingType: item.billingType as BillingType,
@@ -124,12 +130,16 @@ export interface CollectionTotals {
   payments: number;
   /** Distinct bills the money came from - what the counter thinks of as payments. */
   bills: number;
+  /** IP advances taken (ADR-257) - money with no bill yet, so not among `bills`. */
+  ipAdvances: number;
 }
 
 export function sumCollections(rows: CollectionReportRow[]): CollectionTotals {
   // A scan's or injection's doctor's part is a second row (ADR-167/172), not a second payment.
   const payments = rows.filter((row) => !row.performingDoctor).length;
-  const totals: CollectionTotals = { collected: 0, consultantAmount: 0, hospitalAmount: 0, collectedWithUnknownCost: 0, payments, bills: new Set(rows.map((row) => row.invoiceId)).size };
+  const bills = new Set(rows.filter((row) => !row.ipAdvance).map((row) => row.invoiceId)).size;
+  const ipAdvances = rows.filter((row) => row.ipAdvance && !row.performingDoctor).length;
+  const totals: CollectionTotals = { collected: 0, consultantAmount: 0, hospitalAmount: 0, collectedWithUnknownCost: 0, payments, bills, ipAdvances };
   for (const row of rows) {
     totals.collected += row.amount;
     if (row.consultantAmount === null || row.hospitalAmount === null) totals.collectedWithUnknownCost += row.amount;

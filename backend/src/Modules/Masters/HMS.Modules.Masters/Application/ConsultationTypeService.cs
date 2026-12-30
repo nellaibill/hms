@@ -45,7 +45,7 @@ internal class ConsultationTypeService : IConsultationTypeService
             return Result<ConsultationTypeResponse>.Failure(MastersErrorCodes.DuplicateCode, $"Consultation type name '{request.Name}' is already in use.");
         }
 
-        var consultationType = ConsultationType.Create(request.Name, request.ShortName, request.Amount, request.IsActive, actorId);
+        var consultationType = ConsultationType.Create(request.Name, request.ShortName, request.Amount, request.IsActive, actorId, request.TokenQueue ?? ConsultationTokenQueue.Regular);
 
         await _repository.AddAsync(consultationType, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -73,7 +73,7 @@ internal class ConsultationTypeService : IConsultationTypeService
         }
 
         var before = consultationType.ToResponse();
-        consultationType.Update(request.Name, request.ShortName, request.Amount, request.IsActive, actorId);
+        consultationType.Update(request.Name, request.ShortName, request.Amount, request.IsActive, actorId, request.TokenQueue);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = consultationType.ToResponse();
@@ -81,6 +81,7 @@ internal class ConsultationTypeService : IConsultationTypeService
         var amount = MastersActivityLog.Changes(("hospital charge", before.Amount, after.Amount));
         if (amount.Length > 0) changes.Add(amount[3..]);
         if (before.Name != after.Name) changes.Add($"renamed from '{before.Name}'");
+        if (before.TokenQueue != after.TokenQueue) changes.Add($"token queue {before.TokenQueue} → {after.TokenQueue}");
         changes.Add(MastersActivityLog.Status(before.IsActive, after.IsActive));
         await _activityLog.LogAsync(MastersActivityLog.Request(ActivityLogActions.Update, "ConsultationType", after.Id, after.Name,
             $"Updated consultation type '{after.Name}'" + MastersActivityLog.Join(changes), before, after, actorId), cancellationToken);

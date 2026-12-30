@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/features/patients/components/FormSection';
 import { isSimpleServiceEntryActive } from '../billingActivity';
 import { formatCurrency } from '../billingCalculations';
@@ -187,6 +186,7 @@ function SimpleServiceBillingRow({
     ...(allowsOthers ? [othersServiceOption] : []),
   ];
   const rowErrors = errors[category]?.[index];
+  const consultantOptions = (consultants ?? []).map((c) => ({ value: c.id, label: c.name }));
 
   return (
     <div className={showRemove || !isLast ? 'flex flex-col gap-4 border-b border-dashed border-border pb-4' : 'flex flex-col gap-4'}>
@@ -225,24 +225,18 @@ function SimpleServiceBillingRow({
               name={`${basePath}.consultantId`}
               control={control}
               render={({ field }) => (
-                <Select
-                  value={field.value || undefined}
+                <SearchableSelect
+                  id={`${basePath}-consultant`}
+                  ariaLabel="Consultant"
+                  value={field.value ?? ''}
                   onValueChange={(value) => {
                     field.onChange(value);
                     onConsultantSelected?.(value);
                   }}
-                >
-                  <SelectTrigger id={`${basePath}-consultant`} aria-label="Consultant">
-                    <SelectValue placeholder="Select consultant" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {consultants.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={consultantOptions}
+                  placeholder="Select consultant"
+                  searchPlaceholder="Search consultants…"
+                />
               )}
             />
           </Field>

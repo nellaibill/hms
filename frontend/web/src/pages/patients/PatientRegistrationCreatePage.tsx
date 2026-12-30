@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { RequirePermission } from '../../features/auth/RequirePermission';
 import {
   PatientRegistrationForm,
+  TodaysRegistrations,
   useAddPatientAllergyMutation,
   useCreatePatientMutation,
   useCreatePatientVisitMutation,
@@ -321,6 +322,7 @@ export default function PatientRegistrationCreatePage() {
             Loading form…
           </div>
         )}
+        {hasPermission('patient-management.view') && <TodaysRegistrations />}
       </RequirePermission>
       </div>
 

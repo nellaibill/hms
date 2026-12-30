@@ -22,7 +22,9 @@ import type {
 import type { BillingItem, BillingType, PaymentStatus } from './types';
 
 export function formatCurrency(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  // A refund (ADR-224) reads "-₹300", not "₹-300".
+  const rounded = Math.round(amount);
+  return `${rounded < 0 ? '-' : ''}₹${Math.abs(rounded).toLocaleString('en-IN')}`;
 }
 
 /** "INV-2026-255" → "255" for report tables and printouts (ADR-127). The number comes from one
@@ -414,11 +416,18 @@ export function quantitySuffix(item: Pick<BillingItem, 'quantity'>): string {
 export function describeReportService(item: BillingItem): string {
   if (item.billingType === 'Consultation') {
     if (!item.serviceId) return 'Consultation';
-    const name = resolveRecordLabel('consultationType', item.serviceId);
-    const shortName = resolveRecordShortLabel('consultationType', item.serviceId);
-    return shortName !== name ? shortName : shortConsultationTypeLabel(name);
+    return consultationTypeReportLabel(item.serviceId);
   }
   return describeBillingItem(item).serviceLabel;
+}
+
+/** A consultation type as reports name it (ADR-127/194): its short name, or else the part of its
+ * name after the last " - " ("Regular", "Priority"). The Consultation OP Report's Service filter
+ * (ADR-242) lists its choices by the same name. */
+export function consultationTypeReportLabel(consultationTypeId: string): string {
+  const name = resolveRecordLabel('consultationType', consultationTypeId);
+  const shortName = resolveRecordShortLabel('consultationType', consultationTypeId);
+  return shortName !== name ? shortName : shortConsultationTypeLabel(name);
 }
 
 /**

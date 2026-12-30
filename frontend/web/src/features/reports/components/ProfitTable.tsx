@@ -1,9 +1,12 @@
-import { Fragment } from 'react';
+import { Fragment, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatShortInvoiceNumber } from '@/features/billing';
 import { resolveRecordLabel } from '@/features/masters';
 import { formatReportDate } from '@/lib/reportDateRange';
+import { cn } from '@/lib/utils';
 import { CHARGE_TEXT_CLASS } from '../chargeStyle';
+import { consultantLabel } from '../consultantLabel';
+import { REPORT_SCROLL_BOX_CLASS } from '../reportScrollBox';
 import {
   DEFAULT_PROFIT_LABELS,
   displayedCost,
@@ -11,6 +14,7 @@ import {
   displayedProfit,
   displayedTotalCost,
   displayedTotalProfit,
+  grandAmount,
   profitTableColumnCounts,
   roundToPaise,
   type HiddenProfitColumns,
@@ -20,6 +24,7 @@ import {
   type ProfitTotals,
 } from '../profitReport';
 import { PatientNameLink } from '@/components/PatientNameLink';
+import { OpdTokenBadge } from '@/features/opd/components/OpdTokenBadge';
 
 interface ProfitTableProps {
   rows: ProfitReportRow[];
@@ -29,13 +34,20 @@ interface ProfitTableProps {
   hidden?: HiddenProfitColumns;
   /** Show the doctor's share and running cost that make up the cost (the Radiology report, ADR-140). */
   showCostSplit?: boolean;
+  /** The Token column after Consultant: each consultation's OPD token (Consultation OP Report, ADR-200). */
+  showToken?: boolean;
   /** OP Report puts Discount after the shares (ADR-165): Charge = the shares + the discount. */
   discountLast?: boolean;
   /** OP Report's All Services (ADR-171): every head of the whole report, in order. `rows` (one
    * page of them) then get a heading row where a head starts and its subtotal where it ends. */
   headGroups?: ProfitHeadGroup[];
-  /** A Grand total row under the table — OP Report passes it on the last page (ADR-171). */
+  /** The Total Amount row under the table, then the Grand Amount (Total Amount − Discount,
+   * ADR-202). OP Report passes it on the last page (ADR-171). */
   grandTotal?: { totals: ProfitTotals; lineCount: number };
+  /** OP Report (ADR-269): the table scrolls inside its own box, about a screen high, with the
+   * column headings pinned at the top. `scrollRef` is that box. */
+  scrollable?: boolean;
+  scrollRef?: Ref<HTMLDivElement>;
 }
 
 /** "—" in the Discount column means none was given; "—" for cost/profit/margin means unknown (Pharmacy, a Laboratory package, or a service
@@ -53,12 +65,15 @@ export function ProfitTable({
   labels = DEFAULT_PROFIT_LABELS,
   hidden = {},
   showCostSplit = false,
+  showToken = false,
   discountLast = false,
   headGroups,
   grandTotal,
+  scrollable = false,
+  scrollRef,
 }: ProfitTableProps) {
   const discountHeader = <th className="px-4 py-2.5 text-right">Discount</th>;
-  const columns = profitTableColumnCounts(hidden, showCostSplit);
+  const columns = profitTableColumnCounts(hidden, showCostSplit, showToken);
   const groupOfRow = new Map<string, ProfitHeadGroup>();
   for (const group of headGroups ?? []) for (const row of group.rows) groupOfRow.set(row.id, group);
 
@@ -85,10 +100,10 @@ export function ProfitTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div ref={scrollRef} className={cn('overflow-x-auto rounded-lg border border-border', scrollable && REPORT_SCROLL_BOX_CLASS)}>
       {/* 1250px with every column; each hidden one frees about 100px. */}
-      <table className="w-full text-sm" style={{ minWidth: 1250 + (showCostSplit ? 200 : 0) - 100 * Object.values(hidden).filter(Boolean).length }}>
-        <thead className="bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground">
+      <table className="w-full text-sm" style={{ minWidth: 1250 + (showCostSplit ? 200 : 0) + (showToken ? 80 : 0) - 100 * Object.values(hidden).filter(Boolean).length }}>
+        <thead className={cn('bg-sidebar-active text-left text-xs font-medium uppercase tracking-wide text-sidebar-active-foreground', scrollable && 'sticky top-0 z-10')}>
           <tr>
             {!hidden.date && <th className="px-4 py-2.5">Date</th>}
             <th className="px-4 py-2.5">Invoice</th>
@@ -97,6 +112,7 @@ export function ProfitTable({
             <th className="px-4 py-2.5">Service</th>
             {!hidden.department && <th className="px-4 py-2.5">Department</th>}
             {!hidden.consultant && <th className="px-4 py-2.5">Consultant</th>}
+            {showToken && <th className="px-4 py-2.5 text-center">Token</th>}
             <th className="px-4 py-2.5 text-right">Qty</th>
             <th className="px-4 py-2.5 text-right">Charge</th>
             {!discountLast && discountHeader}
@@ -123,7 +139,7 @@ export function ProfitTable({
             return (
             <Fragment key={row.id}>
             {startsHead && (
-              <tr className="bg-muted/60">
+              <tr className="bg-muted/60" data-head={group.billingType}>
                 <td colSpan={columns.total} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-foreground">
                   {group.label}
                   <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">
@@ -154,7 +170,12 @@ export function ProfitTable({
               {!hidden.type && <td className="px-4 py-3 text-muted-foreground">{row.billingType}</td>}
               <td className="px-4 py-3 text-muted-foreground">{row.serviceLabel}</td>
               {!hidden.department && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('department', row.departmentId)}</td>}
-              {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{resolveRecordLabel('consultant', row.billedConsultantId)}</td>}
+              {!hidden.consultant && <td className="px-4 py-3 text-muted-foreground">{consultantLabel(row.billedConsultantId)}</td>}
+              {showToken && (
+                <td className="px-4 py-3 text-center">
+                  <OpdTokenBadge label={row.tokenLabel} queue={row.tokenQueue} />
+                </td>
+              )}
               <td className="px-4 py-3 text-right text-muted-foreground">{row.quantity}</td>
               <td className={`px-4 py-3 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(row.charge)}</td>
               {!discountLast && discountCell}
@@ -204,9 +225,16 @@ export function ProfitTable({
           <tfoot>
             <tr className="border-t-2 border-border bg-muted/60 font-bold">
               <td colSpan={columns.leading} className="px-4 py-3 text-foreground">
-                Grand total <span className="font-normal text-muted-foreground">· {lineItems(grandTotal.lineCount)}</span>
+                Total Amount <span className="font-normal text-muted-foreground">· {lineItems(grandTotal.lineCount)}</span>
               </td>
               {totalsCells(grandTotal.totals, displayedTotalCost(grandTotal.totals, labels))}
+            </tr>
+            <tr className="border-t border-border bg-muted/60 font-bold">
+              <td colSpan={columns.leading} className="px-4 py-3 text-foreground">
+                Grand Amount <span className="font-normal text-muted-foreground">· Total Amount − Discount</span>
+              </td>
+              <td className={`px-4 py-3 text-right ${CHARGE_TEXT_CLASS}`}>{formatCurrency(grandAmount(grandTotal.totals))}</td>
+              <td colSpan={columns.total - columns.leading - 1} />
             </tr>
           </tfoot>
         )}

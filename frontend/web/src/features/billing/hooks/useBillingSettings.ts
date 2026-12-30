@@ -1,6 +1,7 @@
 import { DEFAULT_BILLING_APPROVAL_SETTINGS, type BillingApprovalSettings } from '@hms/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { billingApi } from '@/services/apiClient';
 
 /** Under 'billings' like the other billing keys, so it refreshes with them. */
@@ -28,12 +29,13 @@ export interface BillingApprovalRules extends BillingApprovalSettings {
  * this only decides what the screens show.
  */
 export function useBillingApprovalRules(): BillingApprovalRules {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const { data } = useBillingSettingsQuery();
   const settings = data ?? DEFAULT_BILLING_APPROVAL_SETTINGS;
   return {
     ...settings,
-    discountAppliesAtOnce: user?.role === 'superAdmin' || !settings.discountsNeedApproval,
+    // ADR-236: a Super Admin's, or a role's allowed to approve discounts.
+    discountAppliesAtOnce: hasPermission(BILLING_PERMISSIONS.approveDiscounts) || !settings.discountsNeedApproval,
   };
 }
 

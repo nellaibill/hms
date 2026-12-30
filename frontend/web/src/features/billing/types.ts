@@ -1,4 +1,4 @@
-import type { InvoiceDiscountRequestStatus } from '@hms/shared';
+import type { CollectionSource, InvoiceDiscountRequestStatus, OpdToken, OpdTokenQueue } from '@hms/shared';
 
 export const BILLING_TYPES = ['Consultation', 'Radiology', 'Laboratory', 'Procedure', 'Injection', 'File'] as const;
 export type BillingType = (typeof BILLING_TYPES)[number];
@@ -82,6 +82,10 @@ export interface BillingItem {
   discountApprovedBy?: string;
   paymentStatus: PaymentStatus;
   total: number;
+  /** ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199), as the bill list and a
+   * single bill read it from the visit. Unset on other lines and until the fee is paid. */
+  tokenLabel?: string;
+  tokenQueue?: OpdTokenQueue;
 }
 
 /** One department/consultant pairing on the visit behind a recent bill. */
@@ -141,6 +145,8 @@ export interface CollectionPayment {
   encounterType?: string;
   /** The bill line this payment was for. */
   item: BillingItem;
+  /** Counter, IP advance, or a bill line paid from an IP advance (ADR-257). */
+  source: CollectionSource;
 }
 
 /** The bill for one visit — totals are always derived from `items`, never stored independently. */
@@ -174,7 +180,13 @@ export interface Billing {
   /** The visit's OP No, present only on the create/record-payment result that paid its
    * consultation fee (ADR-103) — never on an invoice read back later. */
   opNumber?: string;
+  /** The visit's OPD tokens ("R-3" / "P-1", ADR-199), present only on a save/record-payment/edit
+   * result once a consultation fee is paid — never on an invoice read back later. */
+  tokens?: OpdToken[];
   /** The visit's encounter type (OP/IP/Emergency/DayCare/Observation) — set on invoices read
    * from the paged list only (ADR-121), which is what every Finance report loads. */
   encounterType?: string;
+  /** Name of the staff member who made the bill, printed as "Billed by" (ADR-264) — set when one
+   * bill is read or saved, not on lists. */
+  billedByName?: string;
 }

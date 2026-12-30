@@ -1,3 +1,4 @@
+using HMS.Modules.Masters.Contracts;
 using HMS.Modules.Masters.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,8 @@ internal class ConsultationTypeConfiguration : IEntityTypeConfiguration<Consulta
         builder.Property(c => c.ShortName).HasColumnName("short_name").HasMaxLength(40);
         builder.Property(c => c.Amount).HasColumnName("amount").HasColumnType("numeric(10,2)");
         builder.Property(c => c.IsActive).HasColumnName("is_active").IsRequired().HasDefaultValue(true);
+        builder.Property(c => c.TokenQueue).HasColumnName("token_queue").HasConversion<string>().HasMaxLength(20)
+            .IsRequired().HasDefaultValue(ConsultationTokenQueue.Regular);
 
         builder.Property(c => c.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(c => c.CreatedBy).HasColumnName("created_by");

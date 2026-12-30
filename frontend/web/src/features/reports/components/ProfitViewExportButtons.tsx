@@ -1,5 +1,5 @@
 import { formatDateRangeLabel } from '@/lib/reportDateRange';
-import { resolveRecordLabel } from '@/features/masters';
+import { consultantLabel } from '../consultantLabel';
 import {
   exportReportToCsv,
   exportReportToExcel,
@@ -76,7 +76,7 @@ function buildSections({
     { header: 'Service', cell: (row) => row.serviceLabel, show: true },
     {
       header: 'Consultant',
-      cell: (row) => resolveRecordLabel('consultant', row.billedConsultantId),
+      cell: (row) => consultantLabel(row.billedConsultantId),
       show: !hidden.consultant,
     },
     { header: 'Qty', cell: (row) => row.quantity, show: true },

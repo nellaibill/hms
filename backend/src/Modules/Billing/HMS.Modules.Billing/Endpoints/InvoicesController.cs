@@ -28,6 +28,9 @@ public class InvoicesController : ControllerBase
     private readonly IValidator<VoidInvoiceRequest> _voidValidator;
     private readonly IValidator<PayInvoiceRequest> _payValidator;
 
+    /// <summary>ADR-270: the most bills GetLabReportTimes answers for at once.</summary>
+    private const int MaxLabReportTimeBills = 200;
+
     public InvoicesController(
         IInvoiceService service,
         IValidator<CreateInvoiceRequest> createValidator,
@@ -46,11 +49,14 @@ public class InvoicesController : ControllerBase
     /// discount request (ADR-109): applied straight away when the caller is signed in as a
     /// Super Admin, otherwise saved for a Super Admin to decide — the bill is then saved
     /// unpaid, so it must come without Payments.</summary>
+    /// <response code="409">A consultant's consultation is already on a live bill for this visit,
+    /// or twice on this one (ADR-229).</response>
     [Authorize]
     [RequirePermission("finance-billing.create")]
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<InvoiceResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateInvoiceRequest request, CancellationToken cancellationToken)
     {
         if (request is null) return BadRequest(BuildRequestRequiredError());
@@ -58,13 +64,19 @@ public class InvoicesController : ControllerBase
         var validation = await _createValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
+        // ADR-232: Roles → Billing says which services this role may bill.
+        if (BillingPermissions.FirstNotAllowed(User, request.Items.Select(i => i.BillingType)) is { } notAllowed)
+        {
+            return NotPermitted($"Your role can't bill {BillingPermissions.Describe(notAllowed)}. Ask a Super Admin to turn it on in Roles → Billing.");
+        }
+
         var result = await _service.CreateAsync(request, User.GetBillingActor(), cancellationToken);
         return !result.IsSuccess
             ? MapFailure(result.ErrorCode!, result.Error!)
             : CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, Envelope(result.Value));
     }
 
-    /// <summary>Lists invoices with paging, search, sorting, and payment-status and OP/IP/Lab category filtering — the Unified Invoice Ledger.</summary>
+    /// <summary>Lists invoices with paging, search, sorting, and payment-status, OP/IP/Lab category and bill-date filtering — the Unified Invoice Ledger and the profit reports.</summary>
     [Authorize]
     [RequirePermission("finance-billing.view")]
     [HttpGet]
@@ -77,6 +89,12 @@ public class InvoicesController : ControllerBase
         if (ScopedConsultantId() is { } scoped)
         {
             query = query with { ConsultantId = scoped };
+        }
+
+        // ADR-280: only an Admin or a Super Admin sees earlier days' bills.
+        if (User.GetEarliestVisible() is { } earliest && (query.CreatedFrom is null || query.CreatedFrom < earliest))
+        {
+            query = query with { CreatedFrom = earliest };
         }
 
         var paged = await _service.GetPagedAsync(query, cancellationToken);
@@ -122,7 +140,7 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RecentPatientBillResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRecent([FromQuery] int count, [FromQuery] AccountCategory? category, CancellationToken cancellationToken)
     {
-        var result = await _service.GetRecentAsync(count <= 0 ? 10 : count, category, ScopedConsultantId(), cancellationToken);
+        var result = await _service.GetRecentAsync(count <= 0 ? 10 : count, category, ScopedConsultantId(), User.GetEarliestVisible(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
 
@@ -136,6 +154,37 @@ public class InvoicesController : ControllerBase
     {
         var summary = await _service.GetDashboardSummaryAsync(months, ScopedConsultantId(), cancellationToken);
         return Ok(new ApiResponse<BillingDashboardSummaryResponse> { Data = summary });
+    }
+
+    /// <summary>ADR-270: the lab report time of each listed bill — when results were last saved
+    /// on its lab order — for the Lab OP Report's Report Generation Time column. invoiceIds is a
+    /// comma-separated list of at most 200 bill ids (the report asks for one page). Bills with no
+    /// lab order, or no results saved yet, are left out.</summary>
+    [Authorize]
+    [RequirePermission("finance-billing.view")]
+    [HttpGet("lab-report-times")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetLabReportTimes([FromQuery] string? invoiceIds, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var part in (invoiceIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(part, out var id))
+            {
+                return MapFailure("VALIDATION.FAILED", $"'{part}' is not a bill id.");
+            }
+
+            ids.Add(id);
+        }
+
+        if (ids.Count > MaxLabReportTimeBills)
+        {
+            return MapFailure("VALIDATION.FAILED", $"Ask for at most {MaxLabReportTimeBills} bills at a time.");
+        }
+
+        var times = await _service.GetLabReportTimesAsync(ids, cancellationToken);
+        return Ok(new ApiResponse<IReadOnlyList<InvoiceLabReportTimeResponse>> { Data = times });
     }
 
     /// <summary>Lists every invoice for one patient, newest first — used by the patient detail page's Billing tab.</summary>
@@ -185,10 +234,52 @@ public class InvoicesController : ControllerBase
         return Ok(new ApiResponse<IReadOnlyList<ProcedureListItem>> { Data = paged.Items, Meta = meta });
     }
 
+    /// <summary>The Radiology page's list (ADR-210): one row per billed scan (BillingType.Radiology
+    /// line), latest first, with its patient and where its bill stands — narrowed by
+    /// <c>search</c> (patient name, UHID or phone, bill number, scan name), <c>categoryId</c>
+    /// (a Diagnostic Category: Digital X-ray, Cardiology, Ultrasound…) and <c>consultantId</c>.
+    /// Gated like the Radiology page itself (diagnostics.view), not by finance-billing.view: the
+    /// scan room needs it, and it carries no amounts. Not cut down to a consultant's own lines —
+    /// the doctor doing the scans needs the scans every doctor sent.</summary>
+    /// <response code="200">One page of scans.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("radiology")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RadiologyListItem>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRadiology([FromQuery] RadiologyListQuery query, CancellationToken cancellationToken)
+    {
+        var paged = await _service.GetRadiologyLineItemsAsync(query, cancellationToken);
+        var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
+
+        return Ok(new ApiResponse<IReadOnlyList<RadiologyListItem>> { Data = paged.Items, Meta = meta });
+    }
+
+    /// <summary>ADR-211: the scan room's "Complete scan" — marks one billed scan done as its
+    /// label is printed, and returns it as the Radiology list shows it (with its completion
+    /// time, which the label prints). Needs diagnostics.create, like the lab's day-to-day steps
+    /// (collecting a sample, entering a result).</summary>
+    /// <response code="200">The scan is now done.</response>
+    /// <response code="400">The line isn't a scan.</response>
+    /// <response code="404">No such line on that bill.</response>
+    /// <response code="409">The scan isn't paid for, its bill was cancelled, or it's already done.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.create")]
+    [HttpPost("{id:guid}/items/{itemId:guid}/scan-complete")]
+    [ProducesResponseType(typeof(ApiResponse<RadiologyListItem>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CompleteScan(Guid id, Guid itemId, CancellationToken cancellationToken)
+    {
+        var result = await _service.CompleteScanAsync(id, itemId, actorId: User.GetUserId(), cancellationToken);
+        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
     /// <summary>Money received in a period (ADR-125): every payment taken between
     /// <c>from</c> (inclusive) and <c>to</c> (exclusive), with its bill line and the visit's
     /// encounter type — backs the Collection Summary. Payments on voided bills are left out. A
-    /// consultant's own login sees only payments for their lines, like the Procedures List.</summary>
+    /// consultant's own login sees only payments for their lines, like the Procedures List. Only
+    /// an Admin or a Super Admin sees earlier days (ADR-280), except for one bill's own payments
+    /// (<c>invoiceId</c>).</summary>
     /// <response code="200">The payments, oldest first.</response>
     /// <response code="400">From/To missing, To not after From, or more than 366 days apart.</response>
     [Authorize]
@@ -197,6 +288,12 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<CollectionPaymentResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCollections([FromQuery] CollectionListQuery query, CancellationToken cancellationToken)
     {
+        if (query.InvoiceId is null && User.GetEarliestVisible() is { } earliest && query.From < earliest)
+        {
+            if (query.To <= earliest) return Ok(Envelope<IReadOnlyList<CollectionPaymentResponse>>([]));
+            query = query with { From = earliest };
+        }
+
         var result = await _service.GetCollectionsAsync(query, User.GetScopedConsultantId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
@@ -260,6 +357,18 @@ public class InvoicesController : ControllerBase
         var validation = await _updateValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
+        // ADR-232: Edit Bill is its own switch on the Roles page, and a line added in the edit
+        // needs its service's switch, like a new bill.
+        if (!User.CanEditBills())
+        {
+            return NotPermitted(CannotEditMessage);
+        }
+
+        if (BillingPermissions.FirstNotAllowed(User, request.Items.Where(i => i.Id is null).Select(i => i.BillingType)) is { } notAllowed)
+        {
+            return NotPermitted($"Your role can't bill {BillingPermissions.Describe(notAllowed)}. Ask a Super Admin to turn it on in Roles → Billing.");
+        }
+
         var result = await _service.UpdateAsync(id, request, User.GetBillingActor(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
@@ -273,9 +382,25 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetEditStatus(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _service.GetEditStatusAsync(id, cancellationToken);
-        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+        var result = await _service.GetEditStatusAsync(id, User.CanEditBillsAnyDay(), cancellationToken);
+        if (!result.IsSuccess) return MapFailure(result.ErrorCode!, result.Error!);
+
+        // ADR-232: without Edit Bill the button stays hidden, as for any other reason it can't be edited.
+        return Ok(Envelope(User.CanEditBills()
+            ? result.Value
+            : result.Value! with { CanEdit = false, Reason = CannotEditMessage, LockedByCompletedScan = false, LabStartedLineIds = [] }));
     }
+
+    private const string CannotEditMessage = "Your role can't edit bills. Ask a Super Admin to turn on Edit Bill in Roles → Billing.";
+
+    /// <summary>ADR-232: a 403 for a Billing action the caller's role isn't allowed (Roles → Billing).</summary>
+    private ObjectResult NotPermitted(string message) => StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse
+    {
+        ErrorCode = BillingErrorCodes.NotPermitted,
+        Message = message,
+        CorrelationId = HttpContext.GetCorrelationId(),
+        Timestamp = DateTime.UtcNow,
+    });
 
     /// <summary>Cancels an invoice that hasn't had any payment recorded against it — see
     /// Domain/Invoice.cs's Void for why a paid invoice is rejected instead. Requires the
@@ -321,9 +446,12 @@ public class InvoicesController : ControllerBase
             BillingErrorCodes.DiscountApprovalPending => StatusCodes.Status409Conflict,
             BillingErrorCodes.NothingToPay => StatusCodes.Status409Conflict,
             BillingErrorCodes.RevertPending => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ConsultationAlreadyBilled => StatusCodes.Status409Conflict,
             BillingErrorCodes.EditNotAllowed => StatusCodes.Status409Conflict,
             BillingErrorCodes.PaidAmountsLocked => StatusCodes.Status409Conflict,
             BillingErrorCodes.LabAlreadyStarted => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ScanNotPaid => StatusCodes.Status409Conflict,
+            BillingErrorCodes.ScanAlreadyCompleted => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
 

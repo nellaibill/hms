@@ -1,11 +1,13 @@
 import { ArrowLeft, Loader2, Package, Pencil } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { ProductDetails, useProductQuery } from '@/features/products';
+import { ProductDetails, useProductQuery, useProductsOrigin } from '@/features/products';
 
 export default function ProductViewPage() {
   const { id } = useParams<{ id: string }>();
   const { data: product, isPending, isError } = useProductQuery(id);
+  // ADR-261: carried back to the list so its Back still returns to Pharmacy Setup.
+  const origin = useProductsOrigin();
 
   if (isPending) {
     return (
@@ -29,7 +31,7 @@ export default function ProductViewPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-4 lg:px-8">
-        <Link to="/support/inventory" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link to="/support/inventory" state={origin} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
           Back to products
         </Link>
@@ -41,7 +43,7 @@ export default function ProductViewPage() {
           variant="outline"
           className="absolute right-6 top-1/2 -translate-y-1/2 gap-1.5 border-page-banner-foreground/30 bg-page-banner-foreground/10 text-page-banner-foreground hover:bg-page-banner-foreground/20"
         >
-          <Link to={`/support/inventory/${product.id}/edit`}>
+          <Link to={`/support/inventory/${product.id}/edit`} state={origin}>
             <Pencil className="h-4 w-4" />
             Edit
           </Link>

@@ -11,12 +11,13 @@ import { formatCurrency, useCancelledBillsQuery } from '@/features/billing';
 import { PrintPageStyle } from '@/features/branding/components/PrintPageStyle';
 import { REPORT_PRINT_STYLE } from '@/features/branding/reportPrintStyle';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
-import { resolveRecordLabel, useMasterOptionsQuery } from '@/features/masters';
+import { useMasterOptionsQuery } from '@/features/masters';
 import {
   AccountsNavTabs,
   buildCancelledBillsExportSection,
   cancelledByLabel,
   CHARGE_TEXT_CLASS,
+  consultantLabel,
   exportReportToCsv,
   exportReportToExcel,
   exportReportToPdf,
@@ -51,9 +52,9 @@ function formatDate(iso: string | null | undefined): string {
   return formatReportDateFromIso(iso ?? undefined) || '—';
 }
 
-/** The bill's doctors, each by name — "—" for a bill with no consultant (a file-only bill, say). */
+/** The bill's doctors, each by short name — "—" for a bill with no consultant (a file-only bill, say). */
 function doctorLabel(bill: CancelledBillResponse): string {
-  return bill.consultantIds.length === 0 ? '—' : bill.consultantIds.map((id) => resolveRecordLabel('consultant', id)).join(', ');
+  return bill.consultantIds.length === 0 ? '—' : bill.consultantIds.map((id) => consultantLabel(id)).join(', ');
 }
 
 /** Same look as Collection Summary's tables (CollectionSummarySections): a framed table on
@@ -179,7 +180,7 @@ export default function CancelledBillsReportPage() {
   const totals = useMemo(() => sumCancelledBills(rows), [rows]);
 
   const filterSummary = [
-    appliedFilters.consultantId && `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+    appliedFilters.consultantId && `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
   const periodLine = [formatDateRangeLabel(appliedRange.from, appliedRange.to), ...filterSummary].join(' · ');

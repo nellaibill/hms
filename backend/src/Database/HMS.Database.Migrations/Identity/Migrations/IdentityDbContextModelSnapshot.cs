@@ -698,6 +698,390 @@ namespace HMS.Database.Migrations.Identity.Migrations
                             Key = "discharge-summary.finalize",
                             Label = "Finalize",
                             Module = "discharge-summary"
+                        },
+                        new
+                        {
+                            Id = new Guid("27f071d7-97ea-4772-b491-76ff6b4d009f"),
+                            Action = "create",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 13,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "laboratory.create",
+                            Label = "Create",
+                            Module = "laboratory"
+                        },
+                        new
+                        {
+                            Id = new Guid("ce76989d-1a4b-463b-bd4e-46b54a246b65"),
+                            Action = "edit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 13,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "laboratory.edit",
+                            Label = "Edit",
+                            Module = "laboratory"
+                        },
+                        new
+                        {
+                            Id = new Guid("4190a817-c216-4ad8-a548-723a319b184f"),
+                            Action = "bill-consultation",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-consultation",
+                            Label = "Bill Consultation",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("b1be24c6-b8e5-46de-ba98-a02e1cbb41bd"),
+                            Action = "bill-file",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-file",
+                            Label = "Bill File",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("ca46b44e-db3d-4a6f-8248-8094d0a8a5c6"),
+                            Action = "bill-radiology",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-radiology",
+                            Label = "Bill Radiology",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("1527d3dd-7f12-4c5c-b9b7-c5e8cb3f1f57"),
+                            Action = "bill-laboratory",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-laboratory",
+                            Label = "Bill Laboratory",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("673041f7-d372-4cf2-845a-b06b18c152ed"),
+                            Action = "bill-procedure",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-procedure",
+                            Label = "Bill Procedure",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("00ca7126-0eb7-4e72-bbd7-01d315260095"),
+                            Action = "bill-injection",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-injection",
+                            Label = "Bill Injection",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("b9007fa0-1671-4591-a209-c4690737570f"),
+                            Action = "bill-edit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-edit",
+                            Label = "Edit Today's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("6ab25382-6998-4b91-a8bb-36827a28e797"),
+                            Action = "bill-edit-any-day",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-edit-any-day",
+                            Label = "Edit Any Day's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("5264331c-9c4a-4a93-bbf8-a1cdccb58756"),
+                            Action = "bill-cancel",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-cancel",
+                            Label = "Cancel Today's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("32e3aab8-96c0-42ef-a7f5-ea285d67daec"),
+                            Action = "bill-cancel-any-day",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.bill-cancel-any-day",
+                            Label = "Cancel Any Day's Bills",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("013d04c8-4672-4615-b7b6-bdde4892fb38"),
+                            Action = "cancel-approve",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.cancel-approve",
+                            Label = "Approve Cancellations",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("fb78f16a-f1e3-45e6-85a4-f2f68c5edd2c"),
+                            Action = "view-profit",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "finance-billing.view-profit",
+                            Label = "See Profit",
+                            Module = "finance-billing"
+                        },
+                        new
+                        {
+                            Id = new Guid("a46ac64f-d2dd-4ad8-963b-9cd7c930bdca"),
+                            Action = "ref-departments",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-departments",
+                            Label = "Reference Data: Departments",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("be92654b-bf62-43ee-afb4-3bb135754984"),
+                            Action = "ref-consultants",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-consultants",
+                            Label = "Reference Data: Consultants",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("d14bfe22-974c-4d01-99b0-b9f99fa914e5"),
+                            Action = "ref-appointment-types",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-appointment-types",
+                            Label = "Reference Data: Appointment Types",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("02d30576-d125-4ce1-9172-27f424db303b"),
+                            Action = "ref-consultation-types",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-consultation-types",
+                            Label = "Reference Data: Consultation Types",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("3e8ed89e-8426-4cb1-b372-341d189e1cba"),
+                            Action = "ref-diagnoses",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-diagnoses",
+                            Label = "Reference Data: Diagnoses",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("560bcb3d-d567-49f6-8607-a98ce5ebc353"),
+                            Action = "ref-price-list",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-price-list",
+                            Label = "Reference Data: Price List",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("eba439cc-9386-4cbf-8ab3-fcbabf3c923b"),
+                            Action = "ref-diagnostic-categories",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-diagnostic-categories",
+                            Label = "Reference Data: Diagnostic Categories",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("c731bb44-3e78-437a-9d8d-f67592559459"),
+                            Action = "ref-external-labs",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-external-labs",
+                            Label = "Reference Data: External Labs",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f54a73cb-9266-4a0d-89b6-4096522b1a3a"),
+                            Action = "ref-employees",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-employees",
+                            Label = "Reference Data: Employees",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("61ea513d-9bbd-4b95-8bc0-7779c77d0e4b"),
+                            Action = "ref-designations",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-designations",
+                            Label = "Reference Data: Designations",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("52e6d1fb-339c-4435-9e43-af75a285a6cc"),
+                            Action = "ref-pharmacy-inventory",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-pharmacy-inventory",
+                            Label = "Reference Data: Pharmacy & Inventory",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("e9e2c428-e9eb-4689-9417-98e40df7aaa7"),
+                            Action = "ref-finance",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.ref-finance",
+                            Label = "Reference Data: Finance",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f65b83d8-1140-4a1d-a2e4-75dbf96aa347"),
+                            Action = "branding",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.branding",
+                            Label = "Theme & Branding",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("aec3480d-e25f-411f-9b25-5ac0f1c91655"),
+                            Action = "reports-visibility",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.reports-visibility",
+                            Label = "Reports Visibility",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("38b8e51d-900d-4ee7-ba9c-aab97e5d1f18"),
+                            Action = "patient-fields",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.patient-fields",
+                            Label = "Patient Registration Fields",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("dbef28d9-dabc-4f47-9a8e-3dc88b1d5bfe"),
+                            Action = "billing-approvals",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.billing-approvals",
+                            Label = "Billing Approvals",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("4f77ae46-1e81-477c-b573-38fe90a8cdf8"),
+                            Action = "backup",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.backup",
+                            Label = "Backup",
+                            Module = "identity-administration"
+                        },
+                        new
+                        {
+                            Id = new Guid("f12a1348-dce5-452e-aadf-059e0f82250c"),
+                            Action = "activity-log",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayOrder = 6,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Key = "identity-administration.activity-log",
+                            Label = "Activity Log",
+                            Module = "identity-administration"
                         });
                 });
 

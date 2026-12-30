@@ -12,5 +12,9 @@ internal interface IAdmissionAdvanceRepository
 
     Task<IReadOnlyList<AdmissionAdvance>> GetByAdmissionIdAsync(Guid admissionId, CancellationToken cancellationToken);
 
+    /// <summary>Advances taken in [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), oldest
+    /// first, each with its admission's number and patient — collections (ADR-257).</summary>
+    Task<IReadOnlyList<(AdmissionAdvance Advance, string AdmissionNumber, Guid PatientId)>> GetTakenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

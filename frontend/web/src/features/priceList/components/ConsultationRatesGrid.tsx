@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { formatRupees } from '@/features/diagnostics/tariff';
+import { CONSULTATIONS_TAB_BACK } from '../priceListBackLink';
 import type { ConsultantRow, ConsultationTypeColumn } from '../priceListRows';
 
 interface ConsultationRatesGridProps {
@@ -62,7 +63,7 @@ export function ConsultationRatesGrid({ columns, rows, canEdit, showHospitalShar
                   <tr key={row.id} className="border-b border-border align-top last:border-0">
                     <th scope="row" className="px-4 py-2.5 text-left font-medium">
                       {canEdit ? (
-                        <Link to={`/admin/masters/consultant/${row.id}/edit`} className="text-primary hover:underline">
+                        <Link to={`/admin/masters/consultant/${row.id}/edit`} state={CONSULTATIONS_TAB_BACK} className="text-primary hover:underline">
                           {row.name}
                         </Link>
                       ) : (
@@ -85,6 +86,11 @@ export function ConsultationRatesGrid({ columns, rows, canEdit, showHospitalShar
                         ) : (
                           <>
                             <span className="block font-semibold tabular-nums">{formatRupees(cell.doctorCharge)}</span>
+                            {cell.ownHospitalCharge !== null && (
+                              <span className="block text-xs tabular-nums text-muted-foreground" title="This doctor's own hospital charge for this type (ADR-201)">
+                                Fee {formatRupees(cell.ownHospitalCharge)}
+                              </span>
+                            )}
                             {showHospitalShare && cell.hospitalKeeps !== null && (
                               <span className="block text-xs tabular-nums text-blue-900 dark:text-blue-200">
                                 Hospital {formatRupees(cell.hospitalKeeps)}

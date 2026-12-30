@@ -11,6 +11,7 @@ export * from './components/OpdPatientListTable';
 export * from './components/OpdProceduresListTable';
 export * from './components/OpdScheduledVisitsTable';
 export * from './components/OpdStatusBadge';
+export * from './components/OpdTokenBadge';
 export * from './components/RequestAdmissionDialog';
 export * from './hooks/useOpdConsultationSummaryQuery';
 export * from './hooks/useOpdInvestigationsQuery';

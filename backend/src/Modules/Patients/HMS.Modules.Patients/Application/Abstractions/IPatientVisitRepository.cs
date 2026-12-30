@@ -21,6 +21,13 @@ internal interface IPatientVisitRepository
     /// drawing an OP No. Null (and <paramref name="update"/> not run) if the visit doesn't exist.</summary>
     Task<PatientVisit?> LockAndUpdateAsync(Guid visitId, Func<PatientVisit, Task> update, CancellationToken cancellationToken);
 
+    /// <summary>The next OPD token number for <paramref name="consultantId"/>'s
+    /// <paramref name="queue"/> on <paramref name="tokenDate"/> (ADR-199), starting at 1 — taken
+    /// in one atomic statement, so two desks asking at once get different numbers. Call it inside
+    /// <see cref="LockAndUpdateAsync"/>'s update: it joins that transaction, so a number is only
+    /// used up if the token is saved.</summary>
+    Task<int> NextTokenNumberAsync(DateOnly tokenDate, Guid consultantId, OpdTokenQueue queue, CancellationToken cancellationToken);
+
     /// <summary>Every visit for a patient, newest first, each with its Consultations included.</summary>
     Task<IReadOnlyList<PatientVisit>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken);
 
@@ -57,6 +64,10 @@ internal interface IPatientVisitRepository
 
     /// <summary>Each visit's type, in one query. Ids that match no visit are left out.</summary>
     Task<IReadOnlyDictionary<Guid, VisitType>> GetVisitTypesAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
+
+    /// <summary>The consultation lines of these visits that hold an OPD token (ADR-199), in one
+    /// query, untracked. Lines without a token are left out.</summary>
+    Task<IReadOnlyList<PatientVisitConsultation>> GetTokenedConsultationsAsync(IReadOnlyCollection<Guid> visitIds, CancellationToken cancellationToken);
 
     /// <summary>Up to <paramref name="take"/> OP visits (Consultations included) that still have
     /// a Waiting/CheckedIn/InConsultation line whose AppointmentTime is before

@@ -62,6 +62,8 @@ function fromItemDto(item: InvoiceResponseDto['items'][number]): BillingItem {
     discountApprovedBy: item.discountApprovedBy ?? undefined,
     paymentStatus: item.paymentStatus,
     total: item.total,
+    tokenLabel: item.tokenLabel ?? undefined,
+    tokenQueue: item.tokenQueue ?? undefined,
   };
 }
 
@@ -84,7 +86,9 @@ function fromDto(dto: InvoiceResponseDto): Billing {
     isReverted: dto.isReverted ?? false,
     discountStatus: dto.discountStatus ?? undefined,
     opNumber: dto.opNumber ?? undefined,
+    tokens: dto.tokens ?? undefined,
     encounterType: dto.encounterType ?? undefined,
+    billedByName: dto.billedByName ?? undefined,
   };
 }
 
@@ -183,6 +187,19 @@ export async function getRecentBills(count = 10, category?: AccountCategory): Pr
   return dtos.map(fromRecentBillDto);
 }
 
+/** Under the API's limit of 200 bills a request, and short enough for a web address. */
+const LAB_REPORT_TIMES_PER_REQUEST = 150;
+
+/** ADR-270: each listed bill's lab report time, by bill id. A long list is asked for in parts. */
+export async function getLabReportTimes(invoiceIds: string[]): Promise<Map<string, string>> {
+  const requests: ReturnType<typeof billingApi.getLabReportTimes>[] = [];
+  for (let start = 0; start < invoiceIds.length; start += LAB_REPORT_TIMES_PER_REQUEST) {
+    requests.push(billingApi.getLabReportTimes(invoiceIds.slice(start, start + LAB_REPORT_TIMES_PER_REQUEST)));
+  }
+  const times = (await Promise.all(requests)).flat();
+  return new Map(times.map((time) => [time.invoiceId, time.reportGeneratedAt]));
+}
+
 export async function getInvoiceById(id: string): Promise<Billing> {
   const dto = await billingApi.getInvoiceById(id);
   return fromDto(dto);
@@ -250,8 +267,8 @@ export async function getInvoicesByPatientId(patientId: string): Promise<Billing
  * already applied elsewhere (masterStoreFactory.ts's getAll()). */
 /** Payments taken in [from, to) — ISO instants (ADR-125). Each keeps its bill line in the same
  * BillingItem shape every other report uses, so cost lookups work unchanged. */
-export async function getCollections(from: string, to: string): Promise<CollectionPayment[]> {
-  const rows = await billingApi.getCollections(from, to);
+export async function getCollections(from: string, to: string, invoiceId?: string): Promise<CollectionPayment[]> {
+  const rows = await billingApi.getCollections(from, to, invoiceId);
   return rows.map((row) => ({
     paymentId: row.paymentId,
     paidAt: row.paidAt,
@@ -265,15 +282,19 @@ export async function getCollections(from: string, to: string): Promise<Collecti
     patientUhid: row.patientUhid,
     encounterType: row.encounterType ?? undefined,
     item: fromItemDto(row.lineItem),
+    source: row.source ?? 'Counter',
   }));
 }
 
-export async function getAllInvoicesForReport(): Promise<Billing[]> {
+/** Every bill made from `createdFrom` (inclusive) to `createdTo` (exclusive), both ISO instants —
+ * the profit reports' date range (ADR-268), fetched 100 at a time. It used to fetch every bill
+ * the hospital had, whatever the dates. */
+export async function getInvoicesForReport(createdFrom: string, createdTo: string): Promise<Billing[]> {
   const all: Billing[] = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const paged = await billingApi.getInvoices({ page, pageSize: 100 });
+    const paged = await billingApi.getInvoices({ page, pageSize: 100, createdFrom, createdTo });
     all.push(...paged.items.map(fromDto));
     totalPages = paged.meta.totalPages;
     page++;

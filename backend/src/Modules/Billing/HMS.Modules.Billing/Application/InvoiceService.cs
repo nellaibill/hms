@@ -4,6 +4,7 @@ using HMS.Modules.Billing.Application.Abstractions;
 using HMS.Modules.Billing.Application.Mapping;
 using HMS.Modules.Billing.Contracts;
 using HMS.Modules.Billing.Domain;
+using HMS.Modules.Identity.Contracts;
 using HMS.Modules.Laboratory.Application;
 using HMS.Modules.Laboratory.Contracts;
 using HMS.Modules.Masters.Application;
@@ -48,10 +49,17 @@ public interface IInvoiceService
 
     /// <summary>As above, held to one consultant's lines when <paramref name="consultantId"/> is
     /// set (a consultant's own login, ADR-148): only bills with a line billed to them, with the
-    /// discount and net amount of those lines alone.</summary>
-    Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, CancellationToken cancellationToken);
+    /// discount and net amount of those lines alone. Only bills made from
+    /// <paramref name="createdFrom"/> on when it is set (a role held to today's, ADR-280).</summary>
+    Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, DateTimeOffset? createdFrom, CancellationToken cancellationToken);
 
     Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-257: pays one line of an IPD final bill, in full, from an IP advance — by the
+    /// advance's own mode and linked to it, so collections count that money once, on the day the
+    /// advance was taken. The same checks as <see cref="RecordPaymentAsync"/>. Not an endpoint:
+    /// only IPD calls it.</summary>
+    Task<Result<InvoiceResponse>> PayLineFromAdvanceAsync(Guid invoiceId, Guid itemId, AdvancePaymentRequest request, Guid? actorId, CancellationToken cancellationToken);
 
     /// <summary>Collects everything still owed on a bill in one go — the counter's Collect
     /// Payment for a bill saved unpaid, e.g. once its discount request is decided (ADR-109).</summary>
@@ -64,14 +72,26 @@ public interface IInvoiceService
     /// the bill's lab order follows it.</summary>
     Task<Result<InvoiceResponse>> UpdateAsync(Guid id, UpdateInvoiceRequest request, BillingActor actor, CancellationToken cancellationToken);
 
-    /// <summary>Whether the bill can be edited now, and how far (ADR-193).</summary>
-    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>Whether the bill can be edited now, and how far (ADR-193). An Admin or a Super
+    /// Admin can edit any day's bill (ADR-223, ADR-228), and a completed scan on the bill stops
+    /// everyone but them (ADR-212).</summary>
+    Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isAdminOrSuperAdmin, CancellationToken cancellationToken);
 
     /// <summary>The Procedures List — every BillingType.Procedure invoice line item, paged/
     /// filtered, with PaymentStatus doubling as this line's status column (there's no
     /// dedicated procedure-order entity to base a richer status on — see
     /// ProcedureListItem's own doc comment).</summary>
     Task<PagedResult<ProcedureListItem>> GetProcedureLineItemsAsync(ProcedureListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The Radiology page's list (ADR-210): every billed scan (BillingType.Radiology
+    /// line), latest first, narrowed by search, scan category and consultant, each with its
+    /// patient's details and where its bill stands.</summary>
+    Task<PagedResult<RadiologyListItem>> GetRadiologyLineItemsAsync(RadiologyListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>ADR-211: marks one scan done (its label printed) — the scan room's "Complete
+    /// scan". Only a Radiology line, only once it's paid and its bill isn't cancelled, and only
+    /// once. Returns the scan as the Radiology list shows it, with its completion time.</summary>
+    Task<Result<RadiologyListItem>> CompleteScanAsync(Guid invoiceId, Guid lineItemId, Guid? actorId, CancellationToken cancellationToken);
 
     /// <summary>Money received in a period (ADR-125): every payment taken in
     /// [<paramref name="query"/>.From, .To), oldest first, with its bill line and the visit's
@@ -89,6 +109,11 @@ public interface IInvoiceService
     /// <summary>As above, counting only lines billed to <paramref name="consultantId"/> when it
     /// is set (a consultant's own login, ADR-148).</summary>
     Task<BillingDashboardSummaryResponse> GetDashboardSummaryAsync(int months, string? consultantId, CancellationToken cancellationToken);
+
+    /// <summary>ADR-270: the lab report time of each of these bills (when results were last saved
+    /// on its lab order), for the Lab OP Report. Bills with none are left out. Best-effort: if
+    /// the Laboratory module can't be asked, none.</summary>
+    Task<IReadOnlyList<InvoiceLabReportTimeResponse>> GetLabReportTimesAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken);
 }
 
 internal partial class InvoiceService : IInvoiceService
@@ -109,8 +134,10 @@ internal partial class InvoiceService : IInvoiceService
     private readonly IConsultationTypeService _consultationTypeService;
     private readonly IActivityLogService _activityLog;
     private readonly IBillingSettingsService _billingSettings;
+    private readonly IUserNameLookup _userNames;
     private readonly ILogger<InvoiceService> _logger;
     private readonly TimeProvider _clock;
+    private readonly IIpAdvanceReceipts? _ipAdvances;
 
     /// <summary>Shared with InvoiceDiscountService.</summary>
     internal const string DiscountsDisabledMessage = "Discounts are switched off for this hospital.";
@@ -132,8 +159,10 @@ internal partial class InvoiceService : IInvoiceService
         IConsultationTypeService consultationTypeService,
         IActivityLogService activityLog,
         IBillingSettingsService billingSettings,
+        IUserNameLookup userNames,
         ILogger<InvoiceService> logger,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IIpAdvanceReceipts? ipAdvances = null)
     {
         _repository = repository;
         _paymentRepository = paymentRepository;
@@ -151,8 +180,10 @@ internal partial class InvoiceService : IInvoiceService
         _consultationTypeService = consultationTypeService;
         _activityLog = activityLog;
         _billingSettings = billingSettings;
+        _userNames = userNames;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
+        _ipAdvances = ipAdvances;
     }
 
     /// <summary>"Created invoice INV-2026-000288 for Ramesh Anandh (P-2026-040148) — ₹1,300.00, paid"
@@ -180,12 +211,13 @@ internal partial class InvoiceService : IInvoiceService
         }, cancellationToken);
 
     /// <summary>
-    /// A Consultation line's ServiceId is its Masters ConsultationType id. When that type has a
-    /// fixed master fee, the line must be billed at exactly that fee — the UI locks the field to
-    /// it, so any other price means the client sent a stale or wrong value. This is the server-
-    /// side backstop for regression report BIL-01, where a prefill race sent ₹0 and the
-    /// consultation was saved (and marked Paid) for free. Types without a fixed fee ("Amount to
-    /// be filled") and ServiceIds that aren't a known type id are left to the client, as before.
+    /// A Consultation line's ServiceId is its Masters ConsultationType id. When the line's
+    /// consultant has a hospital charge of their own for that type (ADR-201), or else the type
+    /// has a fixed master fee, the line must be billed at exactly that fee — the UI locks the
+    /// field to it, so any other price means the client sent a stale or wrong value. This is the
+    /// server-side backstop for regression report BIL-01, where a prefill race sent ₹0 and the
+    /// consultation was saved (and marked Paid) for free. With neither ("Amount to be filled"),
+    /// and for ServiceIds that aren't a known type id, the price is left to the client, as before.
     /// </summary>
     private async Task<Result> ValidateConsultationChargesAsync(IReadOnlyCollection<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
     {
@@ -197,18 +229,55 @@ internal partial class InvoiceService : IInvoiceService
             }
 
             var consultationType = await _consultationTypeService.GetByIdAsync(consultationTypeId, cancellationToken);
-            if (consultationType is not { IsSuccess: true, Value.Amount: decimal fee } || item.UnitPrice == fee)
+            var typeFee = consultationType is { IsSuccess: true } ? consultationType.Value!.Amount : null;
+            var consultantFee = await ConsultantHospitalChargeAsync(item.ConsultantId, consultationTypeId, cancellationToken);
+            if ((consultantFee ?? typeFee) is not decimal fee || item.UnitPrice == fee)
             {
                 continue;
             }
 
+            var typeName = consultationType is { IsSuccess: true } ? consultationType.Value!.Name : item.ServiceId;
+            var whose = consultantFee is null ? "the fee" : "the consultant's own fee";
             return Result.Failure(
                 BillingErrorCodes.ConsultationChargeMismatch,
-                $"The consultation charge ({item.UnitPrice:C}) doesn't match the fee for '{consultationType.Value.Name}' ({fee:C}). Reload the bill and try again.");
+                $"The consultation charge ({item.UnitPrice:C}) doesn't match {whose} for '{typeName}' ({fee:C}). Reload the bill and try again.");
         }
 
         return Result.Success();
     }
+
+    /// <summary>ADR-201: the consultant's own hospital charge for a consultation type (Masters →
+    /// Consultant → Consultation Types), or null when they have none, the id isn't a consultant,
+    /// or the lookup fails — the type's fee then applies.</summary>
+    private async Task<decimal?> ConsultantHospitalChargeAsync(string? consultantId, Guid consultationTypeId, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(consultantId, out var id))
+        {
+            return null;
+        }
+
+        var consultant = await _consultantService.GetByIdAsync(id, cancellationToken);
+        return consultant is { IsSuccess: true, Value: { } found }
+            ? found.ConsultationTypeCharges.FirstOrDefault(c => c.ConsultationTypeId == consultationTypeId)?.HospitalCharge
+            : null;
+    }
+
+    /// <summary>ADR-204: the bill's consultation lines as visit lines (one per consultant), for
+    /// EnsureCounterConsultationsAsync. A line without a readable consultant or department can't
+    /// go on a visit and is left out.</summary>
+    private static List<VisitConsultationRequest> CounterConsultations(IEnumerable<CreateInvoiceLineItemRequest> items)
+        => items
+            .Where(i => i.BillingType == BillingType.Consultation)
+            .Select(i => (Item: i, Consultant: Guid.TryParse(i.ConsultantId, out var consultantId) ? consultantId : (Guid?)null, Department: Guid.TryParse(i.DepartmentId, out var departmentId) ? departmentId : (Guid?)null))
+            .Where(x => x.Consultant is not null && x.Department is not null)
+            .DistinctBy(x => x.Consultant)
+            .Select(x => new VisitConsultationRequest
+            {
+                DepartmentId = x.Department!.Value,
+                ConsultantId = x.Consultant!.Value,
+                ConsultationTypeId = Guid.TryParse(x.Item.ServiceId, out var typeId) ? typeId : null,
+            })
+            .ToList();
 
     /// <summary>
     /// A Consultation line's type must be one its consultant offers (Masters → Consultant Edit →
@@ -216,6 +285,7 @@ internal partial class InvoiceService : IInvoiceService
     /// in the UI. Lines whose ConsultantId/ServiceId aren't ids, or whose consultant can't be
     /// found, are left alone, same as ValidateConsultationChargesAsync above.
     /// </summary>
+
     private async Task<Result> ValidateConsultationTypesOfferedAsync(IReadOnlyCollection<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
     {
         foreach (var item in items.Where(i => i.BillingType == BillingType.Consultation))
@@ -549,18 +619,22 @@ internal partial class InvoiceService : IInvoiceService
     /// number changes nothing, which also means any later payment on the invoice retries one
     /// that failed. Best-effort like the lab-order hook in CreateAsync: the payment is already
     /// committed and must never fail because of this, so a failure is logged instead. Returns
-    /// the visit's OP No, or null if it has none (not an OP visit, fee not paid, or failed).
+    /// the visit's OP No (null if it has none: not an OP visit, fee not paid, or failed) and the
+    /// OPD tokens of its paid consultations (ADR-199), given at the same moment.
     /// </summary>
-    private async Task<string?> IssueOpNumberIfConsultationPaidAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
+    private async Task<(string? OpNumber, IReadOnlyList<OpdTokenResponse>? Tokens)> IssueOpNumberIfConsultationPaidAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
     {
         // A bill with no registered visit carries the patient's own id as its VisitId (see
         // CreateInvoiceRequest.VisitId) — there's no visit to number.
-        if (invoice.VisitId == invoice.PatientId
-            || !invoice.Items.Any(i => i.BillingType == BillingType.Consultation && (i.PaymentStatus == Contracts.PaymentStatus.Paid || i.Total == 0m)))
+        var paidConsultations = invoice.Items
+            .Where(i => i.BillingType == BillingType.Consultation && (i.PaymentStatus == Contracts.PaymentStatus.Paid || i.Total == 0m))
+            .ToList();
+        if (invoice.VisitId == invoice.PatientId || paidConsultations.Count == 0)
         {
-            return null;
+            return (null, null);
         }
 
+        string? opNumber;
         try
         {
             var result = await _patientVisitService.AssignOpNumberAsync(invoice.PatientId, invoice.VisitId, actorId, cancellationToken);
@@ -569,14 +643,60 @@ internal partial class InvoiceService : IInvoiceService
                 _logger.LogWarning(
                     "Patients: could not issue an OP No for visit '{VisitId}' after invoice '{InvoiceId}' paid its consultation — {ErrorCode}: {Error}",
                     invoice.VisitId, invoice.Id, result?.ErrorCode, result?.Error);
-                return null;
+                return (null, null);
             }
 
-            return visit.VisitType == VisitType.OP ? visit.VisitNumber : null;
+            if (visit.VisitType != VisitType.OP)
+            {
+                return (null, null);
+            }
+
+            opNumber = visit.VisitNumber;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Patients: issuing an OP No for visit '{VisitId}' after invoice '{InvoiceId}' threw unexpectedly — the payment itself still succeeded.", invoice.VisitId, invoice.Id);
+            return (null, null);
+        }
+
+        return (opNumber, await IssueTokensAsync(invoice, paidConsultations, actorId, cancellationToken));
+    }
+
+    /// <summary>
+    /// ADR-199: each paid consultation's line on the visit gets its OPD token — the consultant
+    /// billed (a paid line keeps it in BilledConsultantId, ADR-048) and the consultation type
+    /// billed, which decides Regular or Priority. Best-effort, like the OP No above: the payment
+    /// is committed and never fails because of a token, and a later payment or edit retries.
+    /// </summary>
+    private async Task<IReadOnlyList<OpdTokenResponse>?> IssueTokensAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> paidConsultations, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var paid = paidConsultations
+            .Select(i => (Consultant: Guid.TryParse(i.BilledConsultantId ?? i.ConsultantId, out var consultantId) ? consultantId : (Guid?)null,
+                Type: Guid.TryParse(i.ServiceId, out var typeId) ? typeId : (Guid?)null))
+            .Where(p => p.Consultant is not null)
+            .Select(p => new PaidConsultation(p.Consultant!.Value, p.Type))
+            .ToList();
+        if (paid.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var result = await _patientVisitService.AssignOpTokensAsync(invoice.PatientId, invoice.VisitId, paid, actorId, cancellationToken);
+            if (result is not { IsSuccess: true, Value: { } tokens })
+            {
+                _logger.LogWarning(
+                    "Patients: could not issue OPD tokens for visit '{VisitId}' after invoice '{InvoiceId}' paid its consultation — {ErrorCode}: {Error}",
+                    invoice.VisitId, invoice.Id, result?.ErrorCode, result?.Error);
+                return null;
+            }
+
+            return tokens;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Patients: issuing OPD tokens for visit '{VisitId}' after invoice '{InvoiceId}' threw unexpectedly — the payment itself still succeeded.", invoice.VisitId, invoice.Id);
             return null;
         }
     }
@@ -664,7 +784,7 @@ internal partial class InvoiceService : IInvoiceService
         // while it waits there is no settled amount to collect, so no payment is taken. Settings →
         // Billing Approvals (ADR-136) can switch discounts off, or apply everyone's at once.
         var hasDiscount = request.Items.Any(i => i.Discount > 0);
-        var discountAppliesAtOnce = actor.IsSuperAdmin;
+        var discountAppliesAtOnce = actor.DecidesDiscounts;
         if (hasDiscount)
         {
             var settings = await _billingSettings.GetAsync(cancellationToken);
@@ -678,7 +798,7 @@ internal partial class InvoiceService : IInvoiceService
                 return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges (consultation, radiology, laboratory, procedure, injection, file) can be discounted.");
             }
 
-            discountAppliesAtOnce = actor.IsSuperAdmin || !settings.DiscountsNeedApproval;
+            discountAppliesAtOnce = actor.DecidesDiscounts || !settings.DiscountsNeedApproval;
             if (!discountAppliesAtOnce && request.Payments is { Count: > 0 })
             {
                 return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountApprovalPending, "A discount needs approval first — send the bill for approval without collecting payment.");
@@ -686,6 +806,63 @@ internal partial class InvoiceService : IInvoiceService
         }
 
         var lineCosts = await ResolveLineCostsAsync(request.Items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
+
+        // ADR-204: a consultation billed at the counter must be on a visit with its doctor, or its
+        // paid fee gets no token, no OP No and no place in the doctor's OPD list. Patients adds
+        // the doctor to the bill's visit when it is a current OP visit, or records today's OP
+        // visit when there is none (or only an earlier day's). Done after every check above, so a
+        // refused bill records nothing. Not for an IPD final bill, nor a non-OP visit.
+        var billedVisitId = request.VisitId;
+        var counterConsultations = CounterConsultations(request.Items);
+        var isCounterBill = counterConsultations.Count > 0
+            && visitType is null or VisitType.OP
+            && !request.Items.Any(i => i.BillingType == BillingType.InpatientCharge);
+
+        // ADR-229: a consultant's consultation is billed once per visit. Checked on the visit the
+        // bill will be saved on — for a counter bill, the one EnsureCounterConsultationsAsync
+        // picks below — and before it records anything. An Emergency visit is checked as it is;
+        // IP bills aren't, since an admission can bill a consultant more than once.
+        if (isCounterBill || visitType is VisitType.Emergency)
+        {
+            Guid? checkedVisitId = request.VisitId;
+            if (isCounterBill)
+            {
+                var found = await _patientVisitService.FindCounterVisitAsync(
+                    request.PatientId,
+                    request.VisitId == request.PatientId ? null : request.VisitId,
+                    counterConsultations,
+                    cancellationToken);
+                if (!found.IsSuccess)
+                {
+                    return Result<InvoiceResponse>.Failure(found.ErrorCode!, found.Error!);
+                }
+
+                checkedVisitId = found.Value;
+            }
+
+            var once = await EnsureConsultationsNotBilledAsync(request.PatientId, checkedVisitId, request.Items, exceptInvoiceId: null, consultantsToCheck: null, cancellationToken);
+            if (!once.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(once.ErrorCode!, once.Error!);
+            }
+        }
+
+        if (isCounterBill)
+        {
+            var ensured = await _patientVisitService.EnsureCounterConsultationsAsync(
+                request.PatientId,
+                request.VisitId == request.PatientId ? null : request.VisitId,
+                counterConsultations,
+                actorId,
+                cancellationToken);
+            if (!ensured.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(ensured.ErrorCode!, ensured.Error!);
+            }
+
+            billedVisitId = ensured.Value;
+            visitType = VisitType.OP;
+        }
 
         var invoiceNumber = await _numberGenerator.NextInvoiceNumberAsync(cancellationToken);
 
@@ -715,7 +892,7 @@ internal partial class InvoiceService : IInvoiceService
         var invoice = Invoice.Create(
             invoiceNumber,
             request.PatientId,
-            request.VisitId,
+            billedVisitId,
             request.PatientName,
             request.PatientUhid,
             itemSpecs,
@@ -774,7 +951,7 @@ internal partial class InvoiceService : IInvoiceService
             await LogAsync(ActivityLogActions.Update, invoice, $"{verb} a discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} on invoice {invoice.InvoiceNumber}: {discountRequest.Reason}", null, discountRequest.ToResponse(), actorId, cancellationToken);
         }
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
         // Best-effort, not part of this invoice's atomic commit — mirrors ADR-028's Pharmacy
         // dispense billing precedent (stock/ledger commits first, billing is attempted only
@@ -785,17 +962,15 @@ internal partial class InvoiceService : IInvoiceService
         // the invoice itself always still succeeds; lab/radiology staff have no path to act on
         // an un-raised order today (no manual "create lab order" screen, by design, see
         // HMS.Modules.Laboratory's own doc comments), so this is logged as a warning for
-        // operational visibility rather than silently swallowed. Radiology lines are raised
-        // through this same hook — both service types already live on the shared LabOrder
-        // aggregate (Masters' DiagnosticService/DiagnosticPackage model both via ServiceType),
-        // so one invoice with both a Laboratory and a Radiology line produces a single LabOrder
-        // with mixed items rather than two separate orders.
-        if (invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        // operational visibility rather than silently swallowed. Only Laboratory lines raise
+        // it (ADR-216): radiology scans are worked on the Radiology page straight from the bill
+        // line (ADR-210, ADR-211), so they stay off the Laboratory Workflow.
+        if (invoice.Items.Any(RaisesLabOrder))
         {
             try
             {
                 string? source = null;
-                var visitResult = await _patientVisitService.GetByIdAsync(request.PatientId, request.VisitId, cancellationToken);
+                var visitResult = await _patientVisitService.GetByIdAsync(request.PatientId, invoice.VisitId, cancellationToken);
                 if (visitResult.IsSuccess)
                 {
                     source = visitResult.Value!.VisitType.ToString();
@@ -833,21 +1008,25 @@ internal partial class InvoiceService : IInvoiceService
             }
         }
 
-        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(invoice.ToResponse() with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
-    /// <summary>The bill's Laboratory/Radiology lines as lab order lines — what the lab order
-    /// raised from it (CreateAsync) or kept in step with it (UpdateAsync) should hold.</summary>
+    /// <summary>ADR-216: only a Laboratory line goes on the bill's lab order. A Radiology line
+    /// is a scan, done and labelled on the Radiology page from the bill line itself.</summary>
+    private static bool RaisesLabOrder(InvoiceLineItem line) => line.BillingType == BillingType.Laboratory;
+
+    /// <summary>The bill's Laboratory lines as lab order lines — what the lab order raised from
+    /// it (CreateAsync) or kept in step with it (UpdateAsync) should hold.</summary>
     private static List<CreateLabOrderLineRequest> LabOrderLines(Invoice invoice)
         => invoice.Items
-            .Where(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology)
+            .Where(RaisesLabOrder)
             .Select(i =>
             {
                 Guid.TryParse(i.ServiceId, out var serviceId);
                 Guid.TryParse(i.DepartmentId, out var departmentId);
                 // ConsultantId is cleared once the line is paid (and the invoice is paid
                 // in this same request), so fall back to BilledConsultantId — otherwise
-                // every lab/radiology order raised from a paid invoice loses its consultant.
+                // every lab order raised from a paid invoice loses its consultant.
                 Guid.TryParse(i.ConsultantId ?? i.BilledConsultantId, out var consultantId);
 
                 return new CreateLabOrderLineRequest
@@ -870,7 +1049,83 @@ internal partial class InvoiceService : IInvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        return Result<InvoiceResponse>.Success(invoice.ToResponse());
+        var withTokens = await WithOpdTokensAsync([invoice.ToResponse()], cancellationToken);
+        return Result<InvoiceResponse>.Success(withTokens[0] with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
+    }
+
+    /// <summary>
+    /// ADR-264: the name of whoever made the bill. Best-effort: a failed lookup leaves the name
+    /// out rather than failing a bill already saved, or its read.
+    /// </summary>
+    private async Task<string?> BilledByNameAsync(Invoice invoice, CancellationToken cancellationToken)
+    {
+        if (invoice.CreatedBy is not { } makerId)
+        {
+            return null;
+        }
+
+        try
+        {
+            var names = await _userNames.GetNamesAsync([makerId], cancellationToken);
+            return names.TryGetValue(makerId, out var name) && name.Length > 0 ? name : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Identity: reading the name of who made invoice '{InvoiceId}' failed — the bill is shown without it.", invoice.Id);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// ADR-200: each Consultation line gets its OPD token (ADR-199) from the visit's line for the
+    /// consultant billed — one lookup for the whole page, like the encounter types below. A bill
+    /// with no registered visit (VisitId = PatientId) or no consultation is skipped. Best-effort:
+    /// a failed lookup leaves the tokens out rather than failing the read.
+    /// </summary>
+    private async Task<IReadOnlyList<InvoiceResponse>> WithOpdTokensAsync(IReadOnlyList<InvoiceResponse> invoices, CancellationToken cancellationToken)
+    {
+        var visitIds = invoices
+            .Where(i => i.VisitId != i.PatientId && i.Items.Any(item => item.BillingType == BillingType.Consultation))
+            .Select(i => i.VisitId)
+            .Distinct()
+            .ToList();
+        if (visitIds.Count == 0)
+        {
+            return invoices;
+        }
+
+        IReadOnlyDictionary<Guid, IReadOnlyList<OpdTokenResponse>> tokensByVisit;
+        try
+        {
+            tokensByVisit = await _patientVisitService.GetOpdTokensAsync(visitIds, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Patients: reading the OPD tokens of {Count} visits for a page of bills failed — the bills are shown without tokens.", visitIds.Count);
+            return invoices;
+        }
+
+        if (tokensByVisit is null || tokensByVisit.Count == 0)
+        {
+            return invoices;
+        }
+
+        return invoices
+            .Select(invoice => tokensByVisit.TryGetValue(invoice.VisitId, out var tokens)
+                ? invoice with { Items = invoice.Items.Select(item => WithOpdToken(item, tokens)).ToList() }
+                : invoice)
+            .ToList();
+    }
+
+    private static InvoiceLineItemResponse WithOpdToken(InvoiceLineItemResponse item, IReadOnlyList<OpdTokenResponse> tokens)
+    {
+        if (item.BillingType != BillingType.Consultation || !Guid.TryParse(item.BilledConsultantId ?? item.ConsultantId, out var consultantId))
+        {
+            return item;
+        }
+
+        var token = tokens.FirstOrDefault(t => t.ConsultantId == consultantId);
+        return token is null ? item : item with { TokenLabel = token.TokenLabel, TokenQueue = token.TokenQueue };
     }
 
     public async Task<PagedResult<InvoiceResponse>> GetPagedAsync(InvoiceListQuery query, CancellationToken cancellationToken)
@@ -886,7 +1141,7 @@ internal partial class InvoiceService : IInvoiceService
         var responses = items
             .Select(i => i.ToResponse() with { EncounterType = i.EncounterType ?? (visitTypes.TryGetValue(i.VisitId, out var visitType) ? visitType : null) })
             .ToList();
-        return new PagedResult<InvoiceResponse>(responses, query.Page, query.PageSize, totalCount);
+        return new PagedResult<InvoiceResponse>(await WithOpdTokensAsync(responses, cancellationToken), query.Page, query.PageSize, totalCount);
     }
 
     public async Task<Result<IReadOnlyList<InvoiceResponse>>> GetByPatientIdAsync(Guid patientId, CancellationToken cancellationToken)
@@ -901,13 +1156,13 @@ internal partial class InvoiceService : IInvoiceService
     }
 
     public Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, CancellationToken cancellationToken)
-        => GetRecentAsync(count, category, consultantId: null, cancellationToken);
+        => GetRecentAsync(count, category, consultantId: null, createdFrom: null, cancellationToken);
 
-    public async Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<RecentPatientBillResponse>>> GetRecentAsync(int count, AccountCategory? category, string? consultantId, DateTimeOffset? createdFrom, CancellationToken cancellationToken)
     {
         var boundedCount = Math.Clamp(count, 1, 50);
         var (invoices, _) = await _repository.GetPagedAsync(
-            new InvoiceListQuery { Page = 1, PageSize = boundedCount, Sort = "-createdAt", Category = category, ConsultantId = consultantId },
+            new InvoiceListQuery { Page = 1, PageSize = boundedCount, Sort = "-createdAt", Category = category, ConsultantId = consultantId, CreatedFrom = createdFrom },
             cancellationToken);
 
         // Each invoice's patient/visit context is fetched via the other module's public
@@ -962,7 +1217,13 @@ internal partial class InvoiceService : IInvoiceService
         return Result<IReadOnlyList<RecentPatientBillResponse>>.Success(rows);
     }
 
-    public async Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+    public Task<Result<InvoiceResponse>> RecordPaymentAsync(Guid invoiceId, Guid itemId, RecordPaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+        => PayLineAsync(invoiceId, itemId, request.Method, null, actorId, cancellationToken);
+
+    public Task<Result<InvoiceResponse>> PayLineFromAdvanceAsync(Guid invoiceId, Guid itemId, AdvancePaymentRequest request, Guid? actorId, CancellationToken cancellationToken)
+        => PayLineAsync(invoiceId, itemId, request.Method, request, actorId, cancellationToken);
+
+    private async Task<Result<InvoiceResponse>> PayLineAsync(Guid invoiceId, Guid itemId, PaymentMethod method, AdvancePaymentRequest? advance, Guid? actorId, CancellationToken cancellationToken)
     {
         var invoice = await _repository.GetByIdAsync(invoiceId, cancellationToken);
         if (invoice is null)
@@ -999,17 +1260,21 @@ internal partial class InvoiceService : IInvoiceService
         var before = invoice.ToResponse();
 
         var paidItem = invoice.MarkItemPaid(itemId, actorId);
-        var payment = Payment.Create(invoice.Id, paidItem.Id, paidItem.Total, request.Method, null, actorId);
+        var reference = advance?.ReferenceNumber?.Trim();
+        var payment = Payment.Create(invoice.Id, paidItem.Id, paidItem.Total, method, reference is { Length: > 100 } ? reference[..100] : reference, actorId, advance?.AdvanceId);
 
         await _paymentRepository.AddAsync(payment, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = invoice.ToResponse();
-        await LogAsync(ActivityLogActions.Payment, invoice, $"Recorded {request.Method} payment of {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber}", before, after, actorId, cancellationToken);
+        var summary = advance is null
+            ? $"Recorded {method} payment of {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber}"
+            : $"Paid {ActivityLogMoney.Format(paidItem.Total)} on invoice {invoice.InvoiceNumber} from the IP advance ({method})";
+        await LogAsync(ActivityLogActions.Payment, invoice, summary, before, after, actorId, cancellationToken);
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     private const string DiscountPendingMessage = "This bill has a discount waiting for approval — collect payment once every part of it is approved or rejected.";
@@ -1068,9 +1333,9 @@ internal partial class InvoiceService : IInvoiceService
         var methods = string.Join(" + ", request.Payments.Select(p => p.Method).Distinct());
         await LogAsync(ActivityLogActions.Payment, invoice, $"Collected {ActivityLogMoney.Format(unpaid.Sum(i => i.Total))} on invoice {invoice.InvoiceNumber}{(methods.Length > 0 ? $" ({methods})" : string.Empty)}", before, after, actorId, cancellationToken);
 
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     public async Task<Result<InvoiceResponse>> VoidAsync(Guid id, VoidInvoiceRequest request, Guid? actorId, CancellationToken cancellationToken)
@@ -1111,7 +1376,7 @@ internal partial class InvoiceService : IInvoiceService
         var after = invoice.ToResponse();
         await LogAsync(ActivityLogActions.Void, invoice, $"Voided invoice {invoice.InvoiceNumber}", before, after, actorId, cancellationToken);
 
-        return Result<InvoiceResponse>.Success(after);
+        return Result<InvoiceResponse>.Success(after with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
     }
 
     public async Task<PagedResult<ProcedureListItem>> GetProcedureLineItemsAsync(ProcedureListQuery query, CancellationToken cancellationToken)
@@ -1154,6 +1419,218 @@ internal partial class InvoiceService : IInvoiceService
         return new PagedResult<ProcedureListItem>(items, query.Page, query.PageSize, totalCount);
     }
 
+    /// <summary>Fewest digits a Radiology list search needs before it's also tried as a phone
+    /// number: more than a UHID's number has (41032), so a UHID typed on its own doesn't also
+    /// bring in everyone whose phone holds those digits.</summary>
+    private const int MinPhoneSearchDigits = 6;
+
+    public async Task<PagedResult<RadiologyListItem>> GetRadiologyLineItemsAsync(RadiologyListQuery query, CancellationToken cancellationToken)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = query.PageSize is < 1 or > PagedRequest.MaxPageSize ? PagedRequest.DefaultPageSize : query.PageSize;
+
+        // Every scan in Masters, inactive ones too (a scan billed before it was switched off is
+        // still on its bill): names the lines and turns a category or a search into service ids.
+        var scans = await GetAllRadiologyServicesAsync(cancellationToken);
+        var scansById = new Dictionary<string, DiagnosticServiceResponse>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scan in scans) scansById[scan.Id.ToString()] = scan;
+
+        IReadOnlyCollection<string>? categoryServiceIds = query.CategoryId is { } categoryId
+            ? scans.Where(s => s.CategoryId == categoryId).Select(s => s.Id.ToString()).ToList()
+            : null;
+
+        var term = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
+        IReadOnlyCollection<string> searchServiceIds = [];
+        IReadOnlyCollection<Guid> searchPatientIds = [];
+        if (term is not null)
+        {
+            searchServiceIds = scans.Where(s => s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id.ToString()).ToList();
+            if (PhoneDigits(term) is { } phone)
+            {
+                var patients = await _patientService.GetPagedAsync(new PatientListQuery { Phone = phone, PageSize = PagedRequest.MaxPageSize }, cancellationToken);
+                searchPatientIds = patients.Items.Select(p => p.Id).ToList();
+            }
+        }
+
+        var consultantId = string.IsNullOrWhiteSpace(query.ConsultantId) ? null : query.ConsultantId.Trim();
+        var (rows, totalCount) = await _repository.GetRadiologyLineItemsPagedAsync(
+            new RadiologyLineFilter(page, pageSize, categoryServiceIds, consultantId, term, searchServiceIds, searchPatientIds),
+            cancellationToken);
+
+        var items = await ToRadiologyListItemsAsync(rows, scansById, cancellationToken);
+
+        return new PagedResult<RadiologyListItem>(items, page, pageSize, totalCount);
+    }
+
+    /// <summary>The Radiology list's rows as the page shows them: each with its patient's
+    /// details, the scan's name and category, the consultant's and department's names, and where
+    /// its bill stands. A page holds 20 lines, often several for one patient or doctor, so each
+    /// is read once.</summary>
+    private async Task<List<RadiologyListItem>> ToRadiologyListItemsAsync(
+        IReadOnlyList<RadiologyLineItemRow> rows,
+        IReadOnlyDictionary<string, DiagnosticServiceResponse> scansById,
+        CancellationToken cancellationToken)
+    {
+        var patientsById = new Dictionary<Guid, PatientResponse?>();
+        var consultantNames = new Dictionary<string, string?>();
+        var departmentNames = new Dictionary<(string?, string?), string?>();
+        var packageNames = new Dictionary<Guid, string?>();
+
+        var items = new List<RadiologyListItem>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (!patientsById.TryGetValue(r.PatientId, out var patient))
+            {
+                var patientResult = await _patientService.GetByIdAsync(r.PatientId, cancellationToken);
+                patient = patientResult.IsSuccess ? patientResult.Value : null;
+                patientsById[r.PatientId] = patient;
+            }
+
+            if (r.ConsultantId is { } lineConsultantId && !consultantNames.ContainsKey(lineConsultantId))
+            {
+                consultantNames[lineConsultantId] = await ResolveConsultantNameAsync(lineConsultantId, cancellationToken);
+            }
+
+            if (!departmentNames.ContainsKey((r.DepartmentId, r.ConsultantId)))
+            {
+                departmentNames[(r.DepartmentId, r.ConsultantId)] = await ResolveProcedureDepartmentNameAsync(r.DepartmentId, r.ConsultantId, cancellationToken);
+            }
+
+            string? packageName = null;
+            if (r.PackageId is { } packageId)
+            {
+                if (!packageNames.TryGetValue(packageId, out packageName))
+                {
+                    var package = await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken);
+                    packageName = package.IsSuccess ? package.Value!.Name : null;
+                    packageNames[packageId] = packageName;
+                }
+            }
+
+            var scan = r.ServiceId is not null && scansById.TryGetValue(r.ServiceId, out var found) ? found : null;
+            items.Add(new RadiologyListItem
+            {
+                InvoiceId = r.InvoiceId,
+                InvoiceLineItemId = r.InvoiceLineItemId,
+                InvoiceNumber = r.InvoiceNumber,
+                VisitId = r.VisitId,
+                PatientId = r.PatientId,
+                PatientName = r.PatientName,
+                PatientUhid = r.PatientUhid,
+                PatientTitle = patient?.Title,
+                PatientFirstName = patient?.FirstName,
+                PatientLastName = patient?.LastName,
+                PatientAge = patient?.Age,
+                PatientGender = patient?.Gender,
+                PatientPhone = patient?.PrimaryPhone,
+                ServiceId = r.ServiceId,
+                ServiceName = RadiologyScanLabel(r, scan?.Name, packageName),
+                CategoryId = r.CustomServiceName is null ? scan?.CategoryId : null,
+                ConsultantId = r.ConsultantId,
+                ConsultantName = r.ConsultantId is null ? null : consultantNames[r.ConsultantId],
+                DepartmentId = r.DepartmentId,
+                DepartmentName = departmentNames[(r.DepartmentId, r.ConsultantId)],
+                CreatedAt = r.CreatedAt,
+                BillingStatus = RadiologyBillingStatusOf(r.PaymentStatus, r.IsVoided, r.DiscountStatus),
+                ScanCompletedAt = r.ScanCompletedAt,
+            });
+        }
+
+        return items;
+    }
+
+    public async Task<Result<RadiologyListItem>> CompleteScanAsync(Guid invoiceId, Guid lineItemId, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var invoice = await _repository.GetByIdAsync(invoiceId, cancellationToken);
+        var line = invoice?.Items.FirstOrDefault(i => i.Id == lineItemId);
+        if (invoice is null || line is null)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.LineItemNotFound, "This scan was not found on the bill. Reload the list.");
+        }
+
+        if (line.BillingType != BillingType.Radiology)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.NotAScan, "Only a scan (a Radiology line) can be marked done.");
+        }
+
+        if (invoice.IsVoided)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.InvoiceVoided, "This scan's bill was cancelled, so the scan can't be marked done.");
+        }
+
+        if (line.PaymentStatus != PaymentStatus.Paid)
+        {
+            return Result<RadiologyListItem>.Failure(BillingErrorCodes.ScanNotPaid, "This scan isn't paid for yet. Collect the payment at the counter first.");
+        }
+
+        if (line.ScanCompletedAt is { } doneAt)
+        {
+            return Result<RadiologyListItem>.Failure(
+                BillingErrorCodes.ScanAlreadyCompleted,
+                $"This scan was already marked done at {CompletedScanLock.FormatIndiaTime(doneAt)}.");
+        }
+
+        line.CompleteScan(_clock.GetUtcNow().UtcDateTime, actorId);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var row = new RadiologyLineItemRow(
+            invoice.Id, line.Id, invoice.InvoiceNumber, invoice.PatientId, invoice.PatientName, invoice.PatientUhid,
+            line.ServiceId, line.PackageId, line.CustomServiceName, line.RateOptionName, line.IsBedside,
+            line.BilledConsultantId, line.DepartmentId, invoice.CreatedAt, line.PaymentStatus, invoice.IsVoided,
+            invoice.DiscountStatus, line.ScanCompletedAt, invoice.VisitId);
+        var scans = await GetAllRadiologyServicesAsync(cancellationToken);
+        var scansById = new Dictionary<string, DiagnosticServiceResponse>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scan in scans) scansById[scan.Id.ToString()] = scan;
+        var items = await ToRadiologyListItemsAsync([row], scansById, cancellationToken);
+        return Result<RadiologyListItem>.Success(items[0]);
+    }
+
+    /// <summary>Where a scan's bill stands (ADR-210): a voided or reverted bill is Cancelled
+    /// whatever was paid on it; a paid line is Paid; an unpaid one is OnHold while a discount on
+    /// its bill waits for approval (it can't be paid until then, ADR-109), NotPaid otherwise.</summary>
+    internal static RadiologyBillingStatus RadiologyBillingStatusOf(PaymentStatus paymentStatus, bool isVoided, InvoiceDiscountRequestStatus? discountStatus)
+    {
+        if (isVoided) return RadiologyBillingStatus.Cancelled;
+        if (paymentStatus == PaymentStatus.Paid) return RadiologyBillingStatus.Paid;
+        return discountStatus == InvoiceDiscountRequestStatus.Pending ? RadiologyBillingStatus.OnHold : RadiologyBillingStatus.NotPaid;
+    }
+
+    /// <summary>A scan line as the Radiology list names it — the way the bill does
+    /// (describeBillingItem's withRateDetails): "Others - …" for a scan typed at the counter,
+    /// else the package's or the Masters scan's name, followed by its rate option and "bedside"
+    /// in brackets when it has them.</summary>
+    internal static string? RadiologyScanLabel(RadiologyLineItemRow row, string? scanName, string? packageName)
+    {
+        if (row.CustomServiceName is { } custom) return $"Others - {custom}";
+        var name = packageName ?? scanName ?? row.ServiceId;
+        if (name is null) return null;
+        var details = new[] { row.RateOptionName, row.IsBedside ? "bedside" : null }.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
+        return details.Count > 0 ? $"{name} ({string.Join(", ", details)})" : name;
+    }
+
+    /// <summary>The digits of a search that reads as (part of) a phone number — digits, with any
+    /// spaces, dashes or a leading +, at least <see cref="MinPhoneSearchDigits"/> of them — or
+    /// null for any other search.</summary>
+    internal static string? PhoneDigits(string term)
+    {
+        var digits = new string(term.Where(char.IsAsciiDigit).ToArray());
+        var onlyPhoneCharacters = term.All(c => char.IsAsciiDigit(c) || c is ' ' or '-' or '+');
+        return onlyPhoneCharacters && digits.Length >= MinPhoneSearchDigits ? digits : null;
+    }
+
+    private async Task<IReadOnlyList<DiagnosticServiceResponse>> GetAllRadiologyServicesAsync(CancellationToken cancellationToken)
+    {
+        var all = new List<DiagnosticServiceResponse>();
+        for (var page = 1; ; page++)
+        {
+            var result = await _diagnosticServiceService.GetPagedAsync(
+                new DiagnosticServiceListQuery { ServiceType = DiagnosticTestServiceType.Radiology, Page = page, PageSize = PagedRequest.MaxPageSize },
+                cancellationToken);
+            all.AddRange(result.Items);
+            if (result.Items.Count == 0 || page >= result.TotalPages) return all;
+        }
+    }
+
     /// <summary>Longest period one Collection Summary request may cover — a year, leap day included.</summary>
     private const int MaxCollectionRangeDays = 366;
 
@@ -1171,7 +1648,10 @@ internal partial class InvoiceService : IInvoiceService
         var rows = new List<(Payment Payment, Invoice Invoice, InvoiceLineItem Line)>(taken.Count);
         foreach (var (payment, invoice) in taken)
         {
-            var line = invoice.Items.FirstOrDefault(item => item.Id == payment.InvoiceLineItemId);
+            if (query.InvoiceId is { } invoiceId && invoice.Id != invoiceId) continue;
+            // A lab test taken off a paid bill (ADR-224) keeps its payment on the day it was paid
+            // and its refund on the day it was taken off, so the line is looked up removed or not.
+            var line = invoice.FindLineIncludingRemoved(payment.InvoiceLineItemId);
             if (line is null) continue;
             // Same rule as the Procedures List: a consultant's own login sees only their lines.
             if (scopedConsultantId is { } consultantId && line.BilledConsultantId != consultantId.ToString()) continue;
@@ -1199,11 +1679,47 @@ internal partial class InvoiceService : IInvoiceService
                 PatientUhid = r.Invoice.PatientUhid,
                 EncounterType = r.Invoice.EncounterType ?? (visitTypes.TryGetValue(r.Invoice.VisitId, out var visitType) ? visitType : null),
                 LineItem = r.Line.ToResponse(),
+                Source = r.Payment.AdvanceId is null ? CollectionSource.Counter : CollectionSource.FromIpAdvance,
             })
             .ToList();
 
+        // ADR-257: an IP advance is money taken on the day it's taken, so it's listed then, before
+        // there's a bill; the final-bill lines it later pays are FromIpAdvance, not counted again.
+        // It names no consultant, so a consultant's own login doesn't see it, and it is on no bill.
+        if (_ipAdvances is not null && scopedConsultantId is null && query.InvoiceId is null)
+        {
+            var advances = await _ipAdvances.GetTakenAsync(from.UtcDateTime, to.UtcDateTime, cancellationToken);
+            responses.AddRange(advances.Select(ToCollection));
+            responses = [.. responses.OrderBy(r => r.PaidAt)];
+        }
+
         return Result<IReadOnlyList<CollectionPaymentResponse>>.Success(responses);
     }
+
+    private static CollectionPaymentResponse ToCollection(IpAdvanceReceipt advance) => new()
+    {
+        PaymentId = advance.AdvanceId,
+        PaidAt = advance.TakenAt,
+        Amount = advance.Amount,
+        Method = advance.Method,
+        ReferenceNumber = advance.ReferenceNumber,
+        InvoiceNumber = advance.AdmissionNumber,
+        PatientId = advance.PatientId,
+        PatientName = advance.PatientName,
+        PatientUhid = advance.PatientUhid,
+        EncounterType = VisitType.IP,
+        LineItem = new InvoiceLineItemResponse
+        {
+            Id = advance.AdvanceId,
+            BillingType = BillingType.InpatientCharge,
+            ServiceId = "IP advance",
+            Quantity = 1,
+            UnitPrice = advance.Amount,
+            Total = advance.Amount,
+            PaymentStatus = Contracts.PaymentStatus.Paid,
+        },
+        Source = CollectionSource.IpAdvance,
+    };
 
     private async Task<string?> ResolveServiceNameAsync(string? serviceId, CancellationToken cancellationToken)
     {

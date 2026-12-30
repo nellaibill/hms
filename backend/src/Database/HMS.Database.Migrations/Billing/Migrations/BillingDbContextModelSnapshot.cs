@@ -397,6 +397,16 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reason");
 
+                    b.Property<string>("RefundMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("refund_method");
+
+                    b.Property<string>("RefundReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("refund_reference");
+
                     b.Property<string>("RequestedByName")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
@@ -635,6 +645,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_deleted");
 
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
                     b.Property<Guid?>("PackageId")
                         .HasColumnType("uuid")
                         .HasColumnName("package_id");
@@ -657,6 +671,14 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("rate_option_name");
+
+                    b.Property<DateTime?>("ScanCompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scan_completed_at");
+
+                    b.Property<Guid?>("ScanCompletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scan_completed_by");
 
                     b.Property<string>("ServiceId")
                         .HasMaxLength(100)
@@ -835,6 +857,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("AdvanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("advance_id");
 
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric(12,2)")

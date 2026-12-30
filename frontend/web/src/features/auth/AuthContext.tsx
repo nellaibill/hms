@@ -5,6 +5,7 @@ import { brandingQueryKey } from '../branding/hooks/useBrandingQuery';
 import { authApi, setAuthToken, setUnauthorizedHandler } from '../../services/apiClient';
 import { markSessionExpired } from '../../lib/sessionExpiry';
 import { isConsultantRoleName } from '../../lib/isConsultantRoleName';
+import { effectivePermissionKeys } from './billingPermissions';
 import type { AuthUser, Role } from './types';
 
 const STORAGE_KEY = 'hms-session';
@@ -20,7 +21,8 @@ interface StoredSession {
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
-  login: (hospitalCode: string, role: Role, username: string, password: string) => Promise<void>;
+  /** `roleId` is the role chosen under "Sign in as" — one of the hospital's active roles (ADR-213). */
+  login: (hospitalCode: string, roleId: string, username: string, password: string) => Promise<void>;
   logout: () => void;
   /** UI-only hint mirroring the backend's [RequirePermission(key)] checks — hides/disables
    * actions the user's role doesn't have, so they don't fill in a form only to hit a 403. */
@@ -70,6 +72,7 @@ function toAuthUser(response: LoginResponse): AuthUser {
     permissionKeys: user.permissionKeys,
     featureKeys: user.featureKeys,
     hiddenMenus: user.hiddenMenus ?? [],
+    permissionsVersion: user.permissionsVersion,
     mustChangePassword: user.mustChangePassword,
     consultantId: user.consultantId,
   };
@@ -90,8 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(initialSession?.user ?? null);
   const queryClient = useQueryClient();
 
-  const login = async (hospitalCode: string, role: Role, username: string, password: string) => {
-    const response = await authApi.login(hospitalCode, { loginType: role, username, password });
+  const login = async (hospitalCode: string, roleId: string, username: string, password: string) => {
+    const response = await authApi.login(hospitalCode, { roleId, username, password });
     const session: StoredSession = { token: response.token, user: toAuthUser(response) };
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     setAuthToken(session.token);
@@ -157,7 +160,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [liveFeatures.data]);
 
-  const hasPermission = (key: string) => user?.permissionKeys.includes(key) ?? false;
+  // ADR-232: a Super Admin always holds Billing's detail keys, and a session from before they
+  // existed holds what its old keys allowed — the same reading the API makes.
+  const permissionKeys = useMemo(() => (user ? effectivePermissionKeys(user) : new Set<string>()), [user]);
+  const hasPermission = (key: string) => permissionKeys.has(key);
   const hasFeature = (key: string) => user?.featureKeys.includes(key) ?? false;
 
   const clearMustChangePassword = () => {
@@ -177,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({ user, isAuthenticated: user !== null, login, logout, hasPermission, hasFeature, clearMustChangePassword, scopedConsultantId }),
-    [user, scopedConsultantId],
+    [user, permissionKeys, scopedConsultantId],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

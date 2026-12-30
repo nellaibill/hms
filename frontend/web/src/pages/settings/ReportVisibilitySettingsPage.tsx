@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 import { useUpdateReportVisibilityMutation } from '@/features/branding/hooks/useBrandingMutations';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
 import { ACCOUNTS_REPORT_LABELS, ACCOUNTS_REPORTS, type AccountsReport } from '@/features/branding/types';
@@ -20,7 +21,8 @@ import { ACCOUNTS_REPORT_LABELS, ACCOUNTS_REPORTS, type AccountsReport } from '@
  */
 export default function ReportVisibilitySettingsPage() {
   const { hasPermission } = useAuth();
-  const canEdit = hasPermission('identity-administration.edit');
+  // ADR-236: or the role's own switch for this page.
+  const canEdit = hasPermission('identity-administration.edit') || hasPermission(SETTINGS_SWITCHES.reportsVisibility);
   const { toast } = useToast();
   const { data: branding, isPending } = useBrandingQuery();
   const mutation = useUpdateReportVisibilityMutation();

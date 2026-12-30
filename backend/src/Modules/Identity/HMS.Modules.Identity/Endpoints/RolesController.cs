@@ -15,7 +15,9 @@ namespace HMS.Modules.Identity.Endpoints;
 /// HMS.Shared.Infrastructure.PermissionAuthorization): reads require ".view", mutations
 /// require the matching ".create"/".edit"/".delete" — a bare Hospital token is not enough
 /// on its own for any action here, since role/permission data is itself sensitive.
-/// </summary>
+/// <remarks>ADR-236: Roles are changed by the hospital's Super Admin alone — every save here also needs
+/// the Super Admin sign-in (HospitalPolicies.SuperAdmin), whatever permissions a role is given.
+/// Reading stays permission-based.</remarks>
 [ApiController]
 [Route("api/v1/roles")]
 public sealed class RolesController : ControllerBase
@@ -74,7 +76,7 @@ public sealed class RolesController : ControllerBase
         return Ok(Envelope(result.Value));
     }
 
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.create")]
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<RoleResponse>), StatusCodes.Status201Created)]
@@ -106,7 +108,7 @@ public sealed class RolesController : ControllerBase
             Envelope(result.Value));
     }
 
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<RoleResponse>), StatusCodes.Status200OK)]
@@ -134,7 +136,7 @@ public sealed class RolesController : ControllerBase
         return Ok(Envelope(result.Value));
     }
 
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.delete")]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -154,7 +156,7 @@ public sealed class RolesController : ControllerBase
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/activate")]
     public async Task<IActionResult> Activate(
@@ -173,7 +175,7 @@ public sealed class RolesController : ControllerBase
         return Ok(Envelope(result.Value));
     }
 
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(

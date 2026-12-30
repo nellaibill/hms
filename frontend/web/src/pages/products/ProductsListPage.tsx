@@ -2,10 +2,12 @@ import { Boxes, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageBanner } from '@/components/PageBanner';
-import { Pagination, ProductListToolbar, ProductTable, useProductsQuery } from '@/features/products';
+import { Pagination, ProductListToolbar, ProductTable, useProductsOrigin, useProductsQuery } from '@/features/products';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
 export default function ProductsListPage() {
+  // ADR-261: a sidebar page, so no Back, unless opened from Pharmacy Setup's Products card.
+  const origin = useProductsOrigin();
   const [search, setSearch] = useState('');
   const [isActive, setIsActive] = useState<boolean | undefined>(undefined);
   const [page, setPage] = useState(1);
@@ -42,6 +44,8 @@ export default function ProductsListPage() {
         icon={Boxes}
         title="Products"
         subtitle="Item master — the Products reference module, connected live to the HMS.Api backend."
+        backTo={origin?.backTo}
+        backLabel={origin?.backLabel}
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
@@ -50,6 +54,7 @@ export default function ProductsListPage() {
           onSearchChange={handleSearchChange}
           isActive={isActive}
           onIsActiveChange={handleIsActiveChange}
+          linkState={origin}
         />
 
         {isPending && (
@@ -78,7 +83,7 @@ export default function ProductsListPage() {
 
         {!isPending && !isError && data && data.items.length > 0 && (
           <div className="flex flex-col gap-3">
-            <ProductTable products={data.items} sort={sort} onSortChange={handleSortChange} />
+            <ProductTable products={data.items} sort={sort} onSortChange={handleSortChange} linkState={origin} />
             <Pagination meta={data.meta} onPageChange={setPage} />
           </div>
         )}

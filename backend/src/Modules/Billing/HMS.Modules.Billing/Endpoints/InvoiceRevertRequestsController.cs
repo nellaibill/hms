@@ -13,17 +13,16 @@ namespace HMS.Modules.Billing.Endpoints;
 /// <summary>
 /// OP bill revert requests (ADR-106). Anyone who can make bills ("finance-billing.create" — the
 /// front desk's Receptionist role has create but not edit) raises a request with a reason; only a
-/// Super Admin can approve or reject it, and approving reverts the bill.
-/// "Super Admin" is the caller's login type — the login page only lets a user sign in as
-/// superAdmin when their role is the Super Admin role (HMS.Modules.Identity's LoginTypes), the
-/// same claim OpdConsultationsController's list gates read.
+/// Super Admin can approve or reject it, and approving reverts the bill. An Admin or a Super Admin
+/// raising one cancels the bill at once, whatever its day (ADR-228).
+/// Since ADR-232 the Roles page decides each part: Cancel Bill (today's / any day's, the latter
+/// at once) and "Approve cancellation requests"; a Super Admin always has all three
+/// (BillingClaims.HasBillingPermission).
 /// </summary>
 [ApiController]
 [Route("api/v1/billing")]
 public class InvoiceRevertRequestsController : ControllerBase
 {
-    private const string SuperAdminLoginType = "superAdmin";
-
     private readonly IInvoiceRevertService _service;
     private readonly IValidator<CreateInvoiceRevertRequest> _createValidator;
     private readonly IValidator<ApproveInvoiceRevertRequest> _approveValidator;
@@ -41,8 +40,6 @@ public class InvoiceRevertRequestsController : ControllerBase
         _rejectValidator = rejectValidator;
     }
 
-    private bool IsSuperAdmin => string.Equals(User.FindFirst("LoginType")?.Value, SuperAdminLoginType, StringComparison.OrdinalIgnoreCase);
-
     private string? ActorName => User.FindFirst("Username")?.Value;
 
     /// <summary>Whether a revert can be requested for this invoice, and every request raised on it.</summary>
@@ -55,12 +52,19 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetForInvoice(Guid invoiceId, CancellationToken cancellationToken)
     {
-        var result = await _service.GetForInvoiceAsync(invoiceId, cancellationToken);
-        return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
+        var result = await _service.GetForInvoiceAsync(invoiceId, User.CanCancelBillsAnyDay(), cancellationToken);
+        if (!result.IsSuccess) return MapFailure(result.ErrorCode!, result.Error!);
+
+        // ADR-232: without Cancel Bill the button stays hidden, as for any other reason it can't be cancelled.
+        return Ok(Envelope(User.CanCancelBills()
+            ? result.Value
+            : result.Value! with { CanRequest = false, IneligibleReason = CannotCancelMessage, LockedByCompletedScan = false }));
     }
 
-    /// <summary>Asks a Super Admin to revert an OP bill — a reason is required.</summary>
-    /// <response code="201">The revert request was raised and is waiting for approval.</response>
+    /// <summary>Asks a Super Admin to revert an OP bill — a reason is required. An Admin's or a
+    /// Super Admin's own request cancels the bill straight away (ADR-228).</summary>
+    /// <response code="201">The revert request was raised and is waiting for approval, or was
+    /// approved at once.</response>
     /// <response code="400">No reason given, or the bill isn't an OP bill that can be reverted.</response>
     /// <response code="404">No invoice was found for the given id.</response>
     /// <response code="409">A cancellation request for this bill is already pending.</response>
@@ -78,7 +82,9 @@ public class InvoiceRevertRequestsController : ControllerBase
         var validation = await _createValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
 
-        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, cancellationToken);
+        if (!User.CanCancelBills()) return NotPermitted(CannotCancelMessage);
+
+        var result = await _service.CreateAsync(invoiceId, request, User.GetUserId(), ActorName, User.CanCancelBillsAnyDay(), cancellationToken);
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, Envelope(result.Value))
             : MapFailure(result.ErrorCode!, result.Error!);
@@ -92,7 +98,8 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<InvoiceRevertRequestResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaged([FromQuery] InvoiceRevertRequestListQuery query, CancellationToken cancellationToken)
     {
-        var paged = await _service.GetPagedAsync(query, cancellationToken);
+        // ADR-280: a role held to today's data sees today's requests and the ones still waiting.
+        var paged = await _service.GetPagedAsync(query with { HistoryFrom = User.GetEarliestVisible() }, cancellationToken);
         var meta = new PaginationMeta { Page = paged.Page, PageSize = paged.PageSize, TotalCount = paged.TotalCount, TotalPages = paged.TotalPages };
 
         return Ok(new ApiResponse<IReadOnlyList<InvoiceRevertRequestResponse>> { Data = paged.Items, Meta = meta });
@@ -109,6 +116,13 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetCancelledBills([FromQuery] CancelledBillListQuery query, CancellationToken cancellationToken)
     {
+        // ADR-280: only an Admin or a Super Admin sees earlier days.
+        if (User.GetEarliestVisible() is { } earliest && query.From < earliest)
+        {
+            if (query.To <= earliest) return Ok(Envelope<IReadOnlyList<CancelledBillResponse>>([]));
+            query = query with { From = earliest };
+        }
+
         var result = await _service.GetCancelledBillsAsync(query, User.GetScopedConsultantId(), cancellationToken);
         return result.IsSuccess ? Ok(Envelope(result.Value)) : MapFailure(result.ErrorCode!, result.Error!);
     }
@@ -147,7 +161,7 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Approve(Guid id, [FromBody] ApproveInvoiceRevertRequest? request, CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin) return SuperAdminOnly();
+        if (!User.CanApproveCancellations()) return SuperAdminOnly();
 
         request ??= new ApproveInvoiceRevertRequest();
         var validation = await _approveValidator.ValidateAsync(request, cancellationToken);
@@ -173,7 +187,7 @@ public class InvoiceRevertRequestsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reject(Guid id, [FromBody] RejectInvoiceRevertRequest request, CancellationToken cancellationToken)
     {
-        if (!IsSuperAdmin) return SuperAdminOnly();
+        if (!User.CanApproveCancellations()) return SuperAdminOnly();
         if (request is null) return BadRequest(BuildRequestRequiredError());
 
         var validation = await _rejectValidator.ValidateAsync(request, cancellationToken);
@@ -185,10 +199,22 @@ public class InvoiceRevertRequestsController : ControllerBase
 
     private static ApiResponse<T> Envelope<T>(T? data) => new() { Data = data };
 
+    private const string CannotCancelMessage = "Your role can't cancel bills. Ask a Super Admin to turn on Cancel Bill in Roles → Billing.";
+
+    /// <summary>ADR-232: a 403 for a cancellation the caller's role isn't allowed (Roles → Billing).</summary>
+    private ObjectResult NotPermitted(string message) => StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse
+    {
+        ErrorCode = BillingErrorCodes.NotPermitted,
+        Message = message,
+        CorrelationId = HttpContext.GetCorrelationId(),
+        Timestamp = DateTime.UtcNow,
+    });
+
+    /// <summary>ADR-232: a Super Admin, or a role with "Approve cancellation requests".</summary>
     private IActionResult SuperAdminOnly() => StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse
     {
         ErrorCode = BillingErrorCodes.RevertSuperAdminOnly,
-        Message = "Only a Super Admin can approve or reject a bill cancellation request.",
+        Message = "Your role can't approve or reject bill cancellation requests. A Super Admin can turn it on in Roles → Billing.",
         CorrelationId = HttpContext.GetCorrelationId(),
         Timestamp = DateTime.UtcNow,
     });

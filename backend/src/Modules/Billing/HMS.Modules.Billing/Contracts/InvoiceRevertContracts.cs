@@ -66,6 +66,20 @@ public record InvoiceRevertStatusResponse
     /// already pending); null when it's true.</summary>
     public string? IneligibleReason { get; init; }
 
+    /// <summary>The only thing stopping a request is a completed scan on the bill (ADR-212):
+    /// the page keeps its Cancel button and shows <see cref="IneligibleReason"/> in a popup
+    /// instead.</summary>
+    public bool LockedByCompletedScan { get; init; }
+
+    /// <summary>The only thing stopping a request is a lab test the lab has completed (ADR-250):
+    /// as with a completed scan, the page keeps its Cancel button and shows
+    /// <see cref="IneligibleReason"/> in a popup.</summary>
+    public bool LockedByCompletedLab { get; init; }
+
+    /// <summary>The caller is an Admin or a Super Admin (ADR-228): their cancellation applies at
+    /// once, with no approval asked for, whatever Settings → Billing Approvals says.</summary>
+    public bool CancelsWithoutApproval { get; init; }
+
     /// <summary>Every revert request raised on this invoice, newest first.</summary>
     public IReadOnlyList<InvoiceRevertRequestResponse> Requests { get; init; } = [];
 }
@@ -76,6 +90,10 @@ public record InvoiceRevertRequestListQuery
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
     public InvoiceRevertRequestStatus? Status { get; init; }
+
+    /// <summary>ADR-280: set by the API for a role held to today's data. Requests still waiting for a
+    /// decision are listed whatever their day; the others only if raised or decided from here on.</summary>
+    public DateTimeOffset? HistoryFrom { get; init; }
 }
 
 /// <summary>The Cancelled Bills report's period (ADR-188): bills whose cancellation was approved

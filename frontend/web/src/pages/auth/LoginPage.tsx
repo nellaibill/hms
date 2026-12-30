@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ApiError, NetworkError } from '@hms/shared';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, NetworkError, type SignInRoleResponse } from '@hms/shared';
 import { consumeSessionExpiredFlag } from '@/lib/sessionExpiry';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,27 +14,37 @@ import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { branding } from '@/config/branding';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useBrandingQuery } from '@/features/branding/hooks/useBrandingQuery';
-import { roleDefinitions } from '@/features/auth/roleDefinitions';
-import type { Role } from '@/features/auth/types';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { authApi } from '@/services/apiClient';
 
 interface LocationState {
   from?: string;
 }
 
-// Remembers the last hospital code someone actually signed in with on this browser, so
-// repeat visits (the common case) still get a helpful default without ever guessing at a
-// specific tenant. Previously hardcoded to 'lhs' (the original seed tenant) — after creating
-// a *different* hospital, that stale default silently resolved login against the wrong
-// tenant's database unless someone remembered to clear it, producing the exact "works
-// sometimes, fails other times" symptom depending on whether they noticed and retyped it.
+// Remembers the last hospital code someone actually signed in with on this browser, so a
+// desk that signs in to another hospital keeps getting that one. A browser that has never
+// signed in starts with 'lhs', Lakshmi Hospitals' code — the hospital this system is
+// installed for. It's only the box's starting text: whatever code is typed is what's used.
 const LAST_HOSPITAL_CODE_KEY = 'hms.lastHospitalCode';
+const DEFAULT_HOSPITAL_CODE = 'lhs';
 
 function readLastHospitalCode(): string {
   try {
-    return localStorage.getItem(LAST_HOSPITAL_CODE_KEY) ?? '';
+    return localStorage.getItem(LAST_HOSPITAL_CODE_KEY) || DEFAULT_HOSPITAL_CODE;
   } catch {
-    return '';
+    return DEFAULT_HOSPITAL_CODE;
   }
+}
+
+/** "Sign in as" starts on the Super Admin role, as the old fixed list did, or else the first role. */
+function defaultRole(roles: SignInRoleResponse[]): SignInRoleResponse | undefined {
+  return roles.find((role) => role.name.trim().toLowerCase() === 'super admin') ?? roles[0];
+}
+
+function rolesLoadErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof NetworkError) return 'Can’t reach the HMS server to load the roles.';
+  return 'Couldn’t load the roles. Check the hospital code.';
 }
 
 export default function LoginPage() {
@@ -44,7 +55,7 @@ export default function LoginPage() {
   const appTitle = brandingConfig?.appTitle ?? branding.systemName;
 
   const [hospitalCode, setHospitalCode] = useState(readLastHospitalCode);
-  const [role, setRole] = useState<Role>('superAdmin');
+  const [roleId, setRoleId] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   // Lazy initializer — reads (and clears) the flag the global 401 handler sets exactly once,
@@ -55,21 +66,47 @@ export default function LoginPage() {
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // ADR-213: "Sign in as" lists the hospital's own active roles (Roles Management), loaded
+  // for the hospital code as it's typed. The chosen role's id is what sign-in sends.
+  const trimmedCode = hospitalCode.trim();
+  const rolesCode = useDebouncedValue(trimmedCode, 400);
+  const rolesQuery = useQuery({
+    queryKey: ['auth', 'sign-in-roles', rolesCode.toLowerCase()],
+    queryFn: ({ signal }) => authApi.getSignInRoles(rolesCode, signal),
+    enabled: rolesCode.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+  // Roles only count once they're for the code in the box, not one still being typed over.
+  const roles = rolesCode === trimmedCode ? (rolesQuery.data ?? []) : [];
+  const selectedRole = roles.find((role) => role.id === roleId) ?? defaultRole(roles);
+  const isLoadingRoles = trimmedCode.length > 0 && (rolesCode !== trimmedCode || rolesQuery.isLoading);
+
+  let roleHint: { text: string; isError: boolean } | null = null;
+  if (!trimmedCode) roleHint = { text: 'Enter your hospital code to see its roles.', isError: false };
+  else if (isLoadingRoles) roleHint = { text: 'Loading roles…', isError: false };
+  else if (rolesQuery.isError) roleHint = { text: rolesLoadErrorMessage(rolesQuery.error), isError: true };
+  else if (roles.length === 0) roleHint = { text: 'This hospital has no active roles. Ask your hospital administrator.', isError: true };
+  else if (selectedRole?.description) roleHint = { text: selectedRole.description, isError: false };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!hospitalCode.trim() || !username.trim() || !password.trim()) {
+    if (!trimmedCode || !username.trim() || !password.trim()) {
       setError('Enter your hospital code, username, and password to continue.');
+      return;
+    }
+    if (!selectedRole) {
+      setError(isLoadingRoles ? 'Wait a moment for the roles to load, then sign in.' : 'Choose who you are signing in as.');
       return;
     }
 
     setError(null);
     setIsSubmitting(true);
     try {
-      const trimmedHospitalCode = hospitalCode.trim();
-      await login(trimmedHospitalCode, role, username.trim(), password);
+      await login(trimmedCode, selectedRole.id, username.trim(), password);
       try {
-        localStorage.setItem(LAST_HOSPITAL_CODE_KEY, trimmedHospitalCode);
+        localStorage.setItem(LAST_HOSPITAL_CODE_KEY, trimmedCode);
       } catch {
         // Best-effort convenience only — a blocked/full localStorage shouldn't fail a
         // successful login.
@@ -129,21 +166,27 @@ export default function LoginPage() {
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="role">Sign in as</Label>
-              <Select value={role} onValueChange={(value) => setRole(value as Role)}>
+              {/* Ignores the empty value the Select reports when its options go away while the
+                  code is retyped, so the role chosen comes back with the roles. */}
+              <Select
+                value={selectedRole?.id ?? ''}
+                onValueChange={(value) => value && setRoleId(value)}
+                disabled={roles.length === 0}
+              >
                 <SelectTrigger id="role">
-                  <SelectValue placeholder="Select your role" />
+                  <SelectValue placeholder={isLoadingRoles ? 'Loading roles…' : 'Select your role'} />
                 </SelectTrigger>
                 <SelectContent>
-                  {roleDefinitions.map((definition) => (
-                    <SelectItem key={definition.id} value={definition.id}>
-                      {definition.label}
+                  {roles.map((role) => (
+                    <SelectItem key={role.id} value={role.id}>
+                      {role.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                {roleDefinitions.find((definition) => definition.id === role)?.description}
-              </p>
+              {roleHint && (
+                <p className={roleHint.isError ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{roleHint.text}</p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">

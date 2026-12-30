@@ -139,9 +139,12 @@ public record UpdateInvoiceLineItemRequest : CreateInvoiceLineItemRequest
 /// bill made today (hospital time) that isn't cancelled, has no discount and no cancellation
 /// waiting can be edited. While nothing on it is paid, its lines can be changed, added and
 /// removed, priced as at creation. Once anything is paid the amounts are locked: every saved line
-/// must come back as it was, except for its consultant and department. Either way the bill can
-/// be moved to another patient or visit. The bill number stays the same; no payment is taken
-/// here and a discount can't be added.
+/// must come back as it was, except for its consultant and department — but on a fully paid bill
+/// its lab tests can still be changed, added and removed (ADR-224), the difference settled on the
+/// spot: a test added is paid, a test removed is refunded, both dated the edit. Either way the
+/// bill can be moved to another patient or visit. The bill number stays the same. A discount can
+/// be given in the edit (ADR-238): each row's Discount, as on a new bill — a paid line's discount
+/// is refunded by <see cref="SettlementMethod"/> when it is applied.
 /// </summary>
 public record UpdateInvoiceRequest
 {
@@ -155,6 +158,22 @@ public record UpdateInvoiceRequest
     public string PatientUhid { get; init; } = string.Empty;
 
     public IReadOnlyList<UpdateInvoiceLineItemRequest> Items { get; init; } = [];
+
+    /// <summary>ADR-224: how the difference is settled when a paid bill's lab tests change — the
+    /// method the added tests are paid by and the removed ones refunded by. Cash when left out.
+    /// Ignored when no paid lab test changes.</summary>
+    public PaymentMethod? SettlementMethod { get; init; }
+
+    /// <summary>The UPI reference, card slip or transfer number for <see cref="SettlementMethod"/>.</summary>
+    public string? SettlementReference { get; init; }
+
+    /// <summary>ADR-238: how the discount was entered — required, with <see cref="DiscountValue"/>
+    /// and <see cref="DiscountReason"/>, when any row has a Discount. As
+    /// <see cref="CreateInvoiceRequest.DiscountType"/>.</summary>
+    public InvoiceDiscountType DiscountType { get; init; }
+
+    public decimal DiscountValue { get; init; }
+    public string? DiscountReason { get; init; }
 }
 
 /// <summary>Whether a bill can be edited now (ADR-193), and how far — backs the bill's Edit
@@ -166,18 +185,55 @@ public record InvoiceEditStatusResponse
     /// <summary>Why not, when <see cref="CanEdit"/> is false.</summary>
     public string? Reason { get; init; }
 
-    /// <summary>Something on the bill is paid: only consultants and the patient can change.</summary>
+    /// <summary>The only thing stopping the edit is a completed scan on the bill (ADR-212): the
+    /// page keeps its Edit button and shows <see cref="Reason"/> in a popup instead.</summary>
+    public bool LockedByCompletedScan { get; init; }
+
+    /// <summary>The only thing stopping the edit is a lab test the lab has completed (ADR-250):
+    /// as with a completed scan, the page keeps its Edit button and shows <see cref="Reason"/> in
+    /// a popup.</summary>
+    public bool LockedByCompletedLab { get; init; }
+
+    /// <summary>Something on the bill is paid: only consultants and the patient can change —
+    /// except as <see cref="PaidLabTestsEditable"/> says.</summary>
     public bool AmountsLocked { get; init; }
+
+    /// <summary>ADR-224: the whole bill is paid, so its lab tests can still be changed, added and
+    /// removed, the difference collected or refunded on the spot — and its File charges added and
+    /// removed the same way (ADR-229).</summary>
+    public bool PaidLabTestsEditable { get; init; }
 
     /// <summary>Lines whose tests the lab has started on (a sample collected or later): they
     /// can't be changed or removed, and while there are any the bill can't move to another
     /// patient. Their consultant can still change.</summary>
     public IReadOnlyList<Guid> LabStartedLineIds { get; init; } = [];
+
+    /// <summary>ADR-262: the caller edits any day's bill (a Super Admin, or a role with "Edit any
+    /// day's bills", as an Admin's), so the lines in <see cref="LabStartedLineIds"/> can still be
+    /// changed and removed: their tests come off the lab's list too, results and all. The bill
+    /// still can't move to another patient while any are there.</summary>
+    public bool StartedLabLinesEditable { get; init; }
 }
 
 public record RecordPaymentRequest
 {
     public PaymentMethod Method { get; init; }
+}
+
+/// <summary>
+/// One line of an IPD final bill paid from an IP advance (ADR-257) — no endpoint takes this;
+/// only IPD sends it, when it generates the final bill.
+/// </summary>
+public record AdvancePaymentRequest
+{
+    /// <summary>The IPD advance (AdmissionAdvance) the money came from.</summary>
+    public Guid AdvanceId { get; init; }
+
+    /// <summary>The advance's own mode.</summary>
+    public PaymentMethod Method { get; init; }
+
+    /// <summary>"IP advance {date}", kept to the column's 100 characters.</summary>
+    public string? ReferenceNumber { get; init; }
 }
 
 public record VoidInvoiceRequest
@@ -229,6 +285,12 @@ public record InvoiceLineItemResponse
     public string? DiscountApprovedBy { get; init; }
     public PaymentStatus PaymentStatus { get; init; }
     public decimal Total { get; init; }
+
+    /// <summary>ADR-200: a Consultation line's OPD token ("R-3" / "P-1", ADR-199), read from the
+    /// visit's line for the consultant billed. Filled on the bill list and a single bill; null on
+    /// every other line, and until the consultation fee is paid.</summary>
+    public string? TokenLabel { get; init; }
+    public PatientsContracts.OpdTokenQueue? TokenQueue { get; init; }
 }
 
 public record InvoiceResponse
@@ -265,11 +327,21 @@ public record InvoiceResponse
     /// so reception can quote it straight away. Null everywhere else, including every read.</summary>
     public string? OpNumber { get; init; }
 
+    /// <summary>The OPD tokens of the visit's paid consultations ("R-3", "P-1"; ADR-199) — set,
+    /// like OpNumber, only on the responses that pay or edit a bill, so reception can tell the
+    /// patient straight away. Null everywhere else; reads take a token from the visit.</summary>
+    public IReadOnlyList<PatientsContracts.OpdTokenResponse>? Tokens { get; init; }
+
     /// <summary>The visit's encounter type (OP/IP/Emergency/Day Care/Observation), so the OP
     /// Report can keep only OP visits' bills (ADR-121). Saved on the bill when it is made
     /// (ADR-134; IP for an IPD final bill). On the paged list (<c>GET invoices</c>) a bill saved
     /// without one falls back to its visit's current type. Null when neither is known.</summary>
     public PatientsContracts.VisitType? EncounterType { get; init; }
+
+    /// <summary>Name of the staff member who made the bill — its print's "Billed by" (ADR-264),
+    /// whoever prints, edits or is paid later. Set on every response for a single bill; null on
+    /// lists, and when the bill has no recorded maker.</summary>
+    public string? BilledByName { get; init; }
 }
 
 /// <summary>Standard pagination/sort/search shape (docs/ApiStandards.md §6), plus the
@@ -289,6 +361,22 @@ public record InvoiceListQuery
     /// each cut down to those lines. A consultant's own login is always held to their own id,
     /// whatever it asks for (ADR-148).</summary>
     public string? ConsultantId { get; init; }
+
+    /// <summary>Only bills made at or after this instant (ADR-268): the profit reports send the
+    /// start of their From date in India, so they fetch just the bills they show.</summary>
+    public DateTimeOffset? CreatedFrom { get; init; }
+
+    /// <summary>Only bills made before this instant, exclusive (ADR-268): the start of the day after
+    /// the report's To date.</summary>
+    public DateTimeOffset? CreatedTo { get; init; }
+}
+
+/// <summary>ADR-270: a bill's lab report time — when results were last saved on its lab order —
+/// for the Lab OP Report's Report Generation Time column.</summary>
+public record InvoiceLabReportTimeResponse
+{
+    public Guid InvoiceId { get; init; }
+    public DateTime ReportGeneratedAt { get; init; }
 }
 
 /// <summary>One department/consultant pairing on the visit behind a recent bill — mirrors

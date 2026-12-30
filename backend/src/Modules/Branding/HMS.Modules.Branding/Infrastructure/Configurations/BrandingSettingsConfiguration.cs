@@ -23,7 +23,7 @@ internal class BrandingSettingsConfiguration : IEntityTypeConfiguration<Branding
         builder.Property(b => b.HospitalName).HasColumnName("hospital_name").HasMaxLength(200).IsRequired();
         builder.Property(b => b.AppTitle).HasColumnName("app_title").HasMaxLength(200).IsRequired();
         builder.Property(b => b.Address).HasColumnName("address").HasMaxLength(500);
-        builder.Property(b => b.PhoneNumber).HasColumnName("phone_number").HasMaxLength(20);
+        builder.Property(b => b.PhoneNumber).HasColumnName("phone_number").HasMaxLength(100);
         builder.Property(b => b.LogoPath).HasColumnName("logo_path").HasMaxLength(500);
         builder.Property(b => b.CompactLogoPath).HasColumnName("compact_logo_path").HasMaxLength(500);
         builder.Property(b => b.LoginLogoPath).HasColumnName("login_logo_path").HasMaxLength(500);

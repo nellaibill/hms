@@ -28,7 +28,7 @@ public class StorageLocationsController : ControllerBase
 
     /// <summary>Creates a new storage location.</summary>
     [Authorize]
-    [RequirePermission("identity-administration.create")]
+    [RequireAnyPermission("identity-administration.create", "identity-administration.ref-pharmacy-inventory")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateStorageLocationRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +46,7 @@ public class StorageLocationsController : ControllerBase
 
     /// <summary>Updates a storage location (Warehouse is immutable — create a new location instead).</summary>
     [Authorize]
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.ref-pharmacy-inventory")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateStorageLocationRequest request, CancellationToken cancellationToken)
     {

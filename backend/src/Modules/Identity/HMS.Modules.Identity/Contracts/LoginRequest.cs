@@ -1,9 +1,12 @@
 namespace HMS.Modules.Identity.Contracts;
 
 /// <summary>
-/// LoginType is the web login page's "Sign In As" dropdown value (e.g. "doctor",
-/// "superAdmin") — a fixed set unrelated to the freeform Role names created via the Roles
-/// module. AuthenticationService maps it to an expected Role name; see LoginTypes.cs.
+/// RoleId is the role chosen under the login page's "Sign in as", which lists the hospital's
+/// active roles (GET /api/v1/auth/sign-in-roles, ADR-213). It must be the user's own role.
+///
+/// LoginType is the older fixed "Sign in as" value (e.g. "doctor", "superAdmin"), still
+/// accepted when RoleId is absent so scripts and the mobile app keep working;
+/// AuthenticationService maps it to an expected Role name (see LoginTypes.cs).
 /// </summary>
 /// <summary>
 /// HMS Multi-Tenancy Phase C: the hospital (tenant) itself is identified by the
@@ -13,6 +16,7 @@ namespace HMS.Modules.Identity.Contracts;
 /// </summary>
 public record LoginRequest
 {
+    public Guid? RoleId { get; init; }
     public string LoginType { get; init; } = string.Empty;
     public string Username { get; init; } = string.Empty;
     public string Password { get; init; } = string.Empty;

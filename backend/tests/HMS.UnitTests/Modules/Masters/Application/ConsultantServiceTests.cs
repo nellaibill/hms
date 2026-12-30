@@ -15,11 +15,12 @@ public class ConsultantServiceTests
     private readonly IDepartmentRepository _departmentRepository = Substitute.For<IDepartmentRepository>();
     private readonly IConsultationTypeRepository _consultationTypeRepository = Substitute.For<IConsultationTypeRepository>();
     private readonly IConsultantFileStorage _fileStorage = Substitute.For<IConsultantFileStorage>();
+    private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly ConsultantService _sut;
 
     public ConsultantServiceTests()
     {
-        _sut = new ConsultantService(_repository, _departmentRepository, _consultationTypeRepository, _fileStorage, Substitute.For<IActivityLogService>());
+        _sut = new ConsultantService(_repository, _departmentRepository, _consultationTypeRepository, _fileStorage, _activityLog);
     }
 
     private static CreateConsultantRequest NewCreateRequest(int? priority = null) => new()
@@ -73,6 +74,46 @@ public class ConsultantServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Priority.Should().Be(1);
         consultant.Priority.Should().Be(1);
+    }
+
+    private static Consultant NewConsultant(string name, string? shortName = null) => Consultant.Create(
+        name, null, null, isActive: true, priority: null, availableDays: [], visitStartTime: null, visitEndTime: null,
+        consultationTypes: [], createdBy: null, shortName: shortName);
+
+    [Theory]
+    [InlineData(" Dr. Meena ", "Dr. Meena", "Dr. Meena")]
+    [InlineData("SM", "SM", null)]
+    [InlineData("   ", "SM", null)]
+    [InlineData(null, "SM", null)]
+    public async Task CreateAsync_KeepsATypedShortName_AndGivesTheDefaultForABlankOne(string? typed, string shown, string? stored)
+    {
+        Consultant? saved = null;
+        await _repository.AddAsync(Arg.Do<Consultant>(c => saved = c), Arg.Any<CancellationToken>());
+
+        var result = await _sut.CreateAsync(NewCreateRequest() with { Name = "Dr. S. Meena, M.D (OBG)", ShortName = typed }, actorId: null, CancellationToken.None);
+
+        result.Value!.ShortName.Should().Be(shown);
+        saved!.ShortName.Should().Be(stored);
+    }
+
+    [Theory]
+    // The form sends back the default it showed: it follows the corrected name.
+    [InlineData(null, "Dr. S. Meena", "ME", "SM")]
+    // A typed one stays, whatever the name becomes.
+    [InlineData("Dr. Meena", "Dr. S. Meena", "Dr. Meena", "Dr. Meena")]
+    [InlineData(null, "Dr. Meena", "Meena OBG", "Meena OBG")]
+    // Clearing it brings the default back.
+    [InlineData("Dr. Meena", "Dr. Meena", "", "ME")]
+    public async Task UpdateAsync_KeepsATypedShortName_AndLetsTheDefaultFollowTheName(string? before, string newName, string sent, string shown)
+    {
+        var consultant = NewConsultant("Dr. Meena", before);
+        _repository.GetByIdAsync(consultant.Id, Arg.Any<CancellationToken>()).Returns(consultant);
+
+        var result = await _sut.UpdateAsync(
+            consultant.Id, new UpdateConsultantRequest { Name = newName, ShortName = sent, IsActive = true }, actorId: null, CancellationToken.None);
+
+        result.Value!.ShortName.Should().Be(shown);
+        result.Value.Name.Should().Be(newName);
     }
 
     [Fact]
@@ -170,6 +211,56 @@ public class ConsultantServiceTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.ConsultationTypeCharges.Should().ContainSingle().Which.ConsultantCharge.Should().Be(200m);
+    }
+
+    // ADR-201: a consultant's own hospital charge for a type, set on their form.
+    [Fact]
+    public async Task UpdateAsync_SavesTheConsultantsOwnHospitalCharge_AndLogsTheChange()
+    {
+        var visitingRegular = ConsultationType.Create("Doctor's Consultation (Visiting) - Regular", null, 250m, isActive: true, createdBy: null);
+        _consultationTypeRepository.ExistsAsync(visitingRegular.Id, Arg.Any<CancellationToken>()).Returns(true);
+        _consultationTypeRepository.GetByIdAsync(visitingRegular.Id, Arg.Any<CancellationToken>()).Returns(visitingRegular);
+        var consultant = Consultant.Create(
+            "Dr. K. Parimalam",
+            departmentId: null,
+            specialization: null,
+            isActive: true,
+            priority: null,
+            availableDays: [],
+            visitStartTime: null,
+            visitEndTime: null,
+            consultationTypes: [new ConsultationTypeSelection(visitingRegular.Id, 200m)],
+            createdBy: null);
+        _repository.GetByIdAsync(consultant.Id, Arg.Any<CancellationToken>()).Returns(consultant);
+
+        var result = await _sut.UpdateAsync(
+            consultant.Id,
+            new UpdateConsultantRequest { Name = "Dr. K. Parimalam", IsActive = true, ConsultationTypeCharges = [new ConsultationTypeChargeDto(visitingRegular.Id, 200m, 300m)] },
+            actorId: null,
+            CancellationToken.None);
+
+        var charge = result.Value!.ConsultationTypeCharges.Should().ContainSingle().Subject;
+        charge.HospitalCharge.Should().Be(300m);
+        charge.EffectiveFee(250m).Should().Be(300m);
+        consultant.ConsultationTypes.Single().HospitalCharge.Should().Be(300m);
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<HMS.Modules.ActivityLog.Contracts.ActivityLogRequest>(r => r.Description != null && r.Description.EndsWith("Doctor's Consultation (Visiting) - Regular hospital charge type's fee → ₹300")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void EffectiveFee_WithNoHospitalChargeOfTheirOwn_IsTheTypesFee()
+    {
+        new ConsultationTypeChargeDto(Guid.NewGuid(), 200m).EffectiveFee(250m).Should().Be(250m);
+        new ConsultationTypeChargeDto(Guid.NewGuid(), null).EffectiveFee(null).Should().BeNull();
+    }
+
+    [Fact]
+    public void ConsultantConsultationType_RejectsANegativeHospitalCharge()
+    {
+        var act = () => ConsultantConsultationType.Create(Guid.NewGuid(), Guid.NewGuid(), 200m, -1m);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

@@ -8,6 +8,7 @@ import {
   displayedTotalCost,
   displayedTotalProfit,
   DEFAULT_PROFIT_LABELS,
+  grandAmount,
   type HiddenProfitColumns,
   type ProfitHeadGroup,
   type ProfitLabels,
@@ -30,6 +31,8 @@ interface ProfitExportButtonsProps {
   hidden?: HiddenProfitColumns;
   /** Adds the doctor's share and running cost columns (Radiology OP Report, ADR-155). */
   showCostSplit?: boolean;
+  /** Adds the Token column after Service (Consultation OP Report, ADR-200). */
+  showToken?: boolean;
   /** Discount after the shares, as on screen (OP Report, ADR-165). */
   discountLast?: boolean;
   /** OP Report's All Services (ADR-171): the lines head by head, each followed by a subtotal line. */
@@ -51,6 +54,7 @@ function buildSections(
   hideMargin: boolean,
   hidden: HiddenProfitColumns,
   showCostSplit: boolean,
+  showToken: boolean,
   discountLast: boolean,
   headGroups: ProfitHeadGroup[] | undefined,
   totals: ProfitTotals | undefined,
@@ -64,6 +68,7 @@ function buildSections(
     { header: 'Patient', cell: (row) => row.patientName, show: true },
     { header: 'Type', cell: (row) => row.billingType, show: !hidden.type },
     { header: 'Service', cell: (row) => row.serviceLabel, show: true },
+    { header: 'Token', cell: (row) => row.tokenLabel ?? '—', show: showToken },
     { header: 'Qty', cell: (row) => row.quantity, show: true },
     { header: 'Charge', cell: (row) => row.charge, total: (sums) => sums.totalCharge, show: true },
     { header: 'Discount', cell: (row) => row.discount, total: (sums) => sums.totalDiscount, show: !discountLast },
@@ -88,7 +93,11 @@ function buildSections(
   const lines: Cell[][] = headGroups
     ? headGroups.flatMap((group) => [...group.rows.map(lineOf), totalLineOf(`${group.label} subtotal`, group.totals, displayedGroupCost(group, labels))])
     : rows.map(lineOf);
-  if (totals) lines.push(totalLineOf(headGroups ? 'Grand total' : 'Total', totals, displayedTotalCost(totals, labels)));
+  if (totals) {
+    lines.push(totalLineOf('Total Amount', totals, displayedTotalCost(totals, labels)));
+    // ADR-202: the Total Amount less the discount, under the Charge column.
+    lines.push(shown.map((column, index) => (index === 0 ? 'Grand Amount (Total Amount - Discount)' : column.header === 'Charge' ? grandAmount(totals) : '')));
+  }
 
   return [
     {
@@ -107,6 +116,7 @@ export function ProfitExportButtons({
   hideMargin = false,
   hidden = {},
   showCostSplit = false,
+  showToken = false,
   discountLast = false,
   headGroups,
   totals,
@@ -114,7 +124,7 @@ export function ProfitExportButtons({
   const filenameBase = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_${range.from}_to_${range.to}`;
 
   async function handleExport(format: ExportFormatOption) {
-    const sections = buildSections(rows, labels, hideMargin, hidden, showCostSplit, discountLast, headGroups, totals);
+    const sections = buildSections(rows, labels, hideMargin, hidden, showCostSplit, showToken, discountLast, headGroups, totals);
     if (format === 'csv') exportReportToCsv(`${filenameBase}.csv`, sections);
     else if (format === 'excel') await exportReportToExcel(`${filenameBase}.xlsx`, sections);
     else exportReportToPdf(`${filenameBase}.pdf`, `${title} (${formatDateRangeLabel(range.from, range.to)})`, sections);

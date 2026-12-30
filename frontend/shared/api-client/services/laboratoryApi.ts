@@ -2,10 +2,14 @@ import { API_ROUTES } from '../../constants';
 import type {
   CollectSampleRequest,
   LabDashboardSummaryResponse,
+  LabReferenceRangesRequest,
+  LabReferenceRangesResponse,
+  LabOrderBillResponse,
   LabOrderListQuery,
   LabOrderResponse,
   RejectForCorrectionRequest,
   RejectSampleRequest,
+  SaveOrderResultsRequest,
   SaveResultDraftRequest,
 } from '../../dtos';
 import type { PaginationMeta } from '../../types';
@@ -39,6 +43,8 @@ export class LaboratoryApi {
         source: query.source,
         departmentId: query.departmentId,
         consultantId: query.consultantId,
+        paymentStatus: query.paymentStatus,
+        resultsEntered: query.resultsEntered,
       },
     });
 
@@ -55,6 +61,12 @@ export class LaboratoryApi {
 
   async getOrderById(id: string): Promise<LabOrderResponse> {
     const response = await this.client.get<LabOrderResponse>(API_ROUTES.laboratory.orders.byId(id));
+    return response.data;
+  }
+
+  /** ADR-219: the order's bill as the lab sees it — its lab tests, amounts and payment. */
+  async getOrderBill(id: string): Promise<LabOrderBillResponse> {
+    const response = await this.client.get<LabOrderBillResponse>(API_ROUTES.laboratory.orders.bill(id));
     return response.data;
   }
 
@@ -90,6 +102,24 @@ export class LaboratoryApi {
 
   async saveResultDraft(itemId: string, request: SaveResultDraftRequest): Promise<LabOrderResponse> {
     const response = await this.client.put<LabOrderResponse>(API_ROUTES.laboratory.orders.resultDraft(itemId), request);
+    return response.data;
+  }
+
+  /** Result-entry-only save (ADR-206): several items of one order in one go. */
+  async saveOrderResults(orderId: string, request: SaveOrderResultsRequest): Promise<LabOrderResponse> {
+    const response = await this.client.put<LabOrderResponse>(API_ROUTES.laboratory.orders.results(orderId), request);
+    return response.data;
+  }
+
+  /** Laboratory Workflow → Reference Ranges (ADR-208): the ranges the lab has saved. */
+  async getReferenceRanges(): Promise<LabReferenceRangesResponse> {
+    const response = await this.client.get<LabReferenceRangesResponse>(API_ROUTES.laboratory.referenceRanges);
+    return response.data;
+  }
+
+  /** Replaces the saved reference ranges. */
+  async saveReferenceRanges(request: LabReferenceRangesRequest): Promise<LabReferenceRangesResponse> {
+    const response = await this.client.put<LabReferenceRangesResponse>(API_ROUTES.laboratory.referenceRanges, request);
     return response.data;
   }
 

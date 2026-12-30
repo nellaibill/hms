@@ -17,6 +17,10 @@ internal interface IRoleRepository
 
     Task<IReadOnlyList<Role>> GetManyByIdsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>Active roles without their permissions, system roles (Super Admin) first, then
+    /// by name as Roles Management lists them — the login page's "Sign in as" list (ADR-213).</summary>
+    Task<IReadOnlyList<Role>> GetActiveForSignInAsync(CancellationToken cancellationToken);
+
     Task<(IReadOnlyList<Role> Items, int TotalCount)> GetPagedAsync(
         RoleListQuery query,
         CancellationToken cancellationToken);

@@ -7,6 +7,7 @@ import { PatientNameLink } from '@/components/PatientNameLink';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BILLING_PERMISSIONS } from '@/features/auth/billingPermissions';
 import { AccountsNavTabs } from '@/features/reports';
 import { cn } from '@/lib/utils';
 import { Pagination, RevertDecisionButtons, formatCurrency, useRevertRequestsQuery } from '../../features/billing';
@@ -44,8 +45,9 @@ function Decision({ request }: { request: InvoiceRevertRequestResponse }) {
  * requests are the Super Admin's approval queue (oldest first); anyone with billing access can
  * read the list, but only a Super Admin sees Approve/Reject. */
 export default function RevertRequestsPage() {
-  const { user } = useAuth();
-  const isSuperAdmin = user?.role === 'superAdmin';
+  const { hasPermission } = useAuth();
+  // ADR-232: a Super Admin, or a role with "Approve cancellation requests".
+  const canApprove = hasPermission(BILLING_PERMISSIONS.approveCancellations);
   const [status, setStatus] = useState<InvoiceRevertRequestStatus | undefined>('Pending');
   const [page, setPage] = useState(1);
 
@@ -84,7 +86,7 @@ export default function RevertRequestsPage() {
               </button>
             ))}
           </div>
-          {!isSuperAdmin && <p className="text-sm text-muted-foreground">Only a Super Admin can approve or reject these requests.</p>}
+          {!canApprove && <p className="text-sm text-muted-foreground">Only a Super Admin can approve or reject these requests.</p>}
         </div>
 
         {isPending && (

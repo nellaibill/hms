@@ -120,6 +120,25 @@ public class OpdQueryServiceTests
     }
 
     [Fact]
+    public async Task GetConsultationSummaryAsync_GivesEachQueuesLastToken()
+    {
+        var query = new OpdConsultationSummaryQuery();
+        _repository.GetOpdConsultationSummaryRowsAsync(query, Arg.Any<CancellationToken>()).Returns(new List<OpdPatientListRow>
+        {
+            NewRow() with { TokenQueue = OpdTokenQueue.Regular, TokenNumber = 1 },
+            NewRow() with { TokenQueue = OpdTokenQueue.Regular, TokenNumber = 3 },
+            NewRow() with { TokenQueue = OpdTokenQueue.Regular, TokenNumber = 2 },
+            NewRow(),
+        });
+
+        var result = await _sut.GetConsultationSummaryAsync(query, CancellationToken.None);
+
+        var item = result.Value!.Should().ContainSingle().Subject;
+        item.LastRegularTokenLabel.Should().Be("R-3");
+        item.LastPriorityTokenLabel.Should().BeNull("no Priority patient has paid yet");
+    }
+
+    [Fact]
     public async Task TransitionAsync_WhenConsultationNotFound_ReturnsFailure()
     {
         _repository.GetByConsultationIdAsync(ConsultationId, Arg.Any<CancellationToken>()).Returns((PatientVisit?)null);

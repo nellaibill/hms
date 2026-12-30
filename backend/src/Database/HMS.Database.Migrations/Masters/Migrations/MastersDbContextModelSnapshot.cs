@@ -370,6 +370,11 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("priority");
 
+                    b.Property<string>("ShortName")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("short_name");
+
                     b.Property<string>("Specialization")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
@@ -432,6 +437,10 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("consultation_type_id");
 
+                    b.Property<decimal?>("HospitalCharge")
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("hospital_charge");
+
                     b.HasKey("Id")
                         .HasName("pk_consultant_consultation_types");
 
@@ -492,6 +501,14 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("short_name");
+
+                    b.Property<string>("TokenQueue")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Regular")
+                        .HasColumnName("token_queue");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

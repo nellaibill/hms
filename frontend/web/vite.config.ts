@@ -11,6 +11,13 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    // ADR-254: the lock file installs @radix-ui/react-popover with its own nested copy of
+    // react-focus-scope (same version as the hoisted one Dialog uses). Two copies mean two focus
+    // stacks, so an open Dialog's focus trap never learns a Popover (portaled to <body>) has
+    // opened and pulls focus straight back: a SearchableSelect inside a Dialog (Edit Invoice's
+    // test/consultant/file boxes, Upload Document, New Leave Request) showed its search box but
+    // could not be typed into. One copy for the whole app fixes that.
+    dedupe: ['@radix-ui/react-focus-scope'],
   },
   server: {
     port: Number(process.env.PORT) || 5173,

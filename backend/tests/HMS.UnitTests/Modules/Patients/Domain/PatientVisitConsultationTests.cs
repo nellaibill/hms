@@ -274,4 +274,58 @@ public class PatientVisitConsultationTests
                 throw new ArgumentOutOfRangeException(nameof(status));
         }
     }
+
+    // ADR-199: the OPD token.
+    [Fact]
+    public void AssignToken_SetsDayQueueAndNumber_AndHasTokenMatchesOnlyThatDayAndQueue()
+    {
+        var consultation = NewConsultation();
+        var day = new DateOnly(2026, 12, 6);
+
+        consultation.AssignToken(day, OpdTokenQueue.Priority, 2);
+
+        consultation.TokenDate.Should().Be(day);
+        consultation.TokenQueue.Should().Be(OpdTokenQueue.Priority);
+        consultation.TokenNumber.Should().Be(2);
+        consultation.HasToken(day, OpdTokenQueue.Priority).Should().BeTrue();
+        consultation.HasToken(day, OpdTokenQueue.Regular).Should().BeFalse();
+        consultation.HasToken(day.AddDays(1), OpdTokenQueue.Priority).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AssignToken_RefusesANumberBelowOne()
+    {
+        var act = () => NewConsultation().AssignToken(new DateOnly(2026, 12, 6), OpdTokenQueue.Regular, 0);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void ChangeConsultant_MovesAWaitingLine_AndGivesUpItsToken()
+    {
+        var consultation = NewConsultation();
+        consultation.AssignToken(new DateOnly(2026, 12, 6), OpdTokenQueue.Regular, 4);
+        var newDepartment = Guid.NewGuid();
+        var newConsultant = Guid.NewGuid();
+
+        consultation.ChangeConsultant(newDepartment, newConsultant);
+
+        consultation.DepartmentId.Should().Be(newDepartment);
+        consultation.ConsultantId.Should().Be(newConsultant);
+        consultation.TokenNumber.Should().BeNull();
+        consultation.TokenQueue.Should().BeNull();
+        consultation.TokenDate.Should().BeNull();
+    }
+
+    [Fact]
+    public void ChangeConsultant_RefusesALineAlreadyInConsultation()
+    {
+        var consultation = NewConsultation();
+        consultation.StartConsultation();
+
+        var act = () => consultation.ChangeConsultant(Guid.NewGuid(), Guid.NewGuid());
+
+        consultation.CanChangeConsultant.Should().BeFalse();
+        act.Should().Throw<InvalidOperationException>();
+    }
 }

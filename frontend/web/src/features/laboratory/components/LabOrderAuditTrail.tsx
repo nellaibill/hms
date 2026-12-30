@@ -1,7 +1,14 @@
 import { History } from 'lucide-react';
 import { useStaffNameMap } from '@/features/messaging/hooks/useStaffNameMap';
 import { humanize } from '@/features/patients/humanize';
-import type { LabOrder } from '../types';
+import { LAB_ORDER_ITEM_EVENT_TYPES, type LabOrder } from '../types';
+
+/** Workflow position of each entry type, for entries recorded at the same moment. */
+const STEP_RANK: Record<string, number> = {
+  ...Object.fromEntries(LAB_ORDER_ITEM_EVENT_TYPES.map((eventType, index) => [eventType, index])),
+  ReportGenerated: LAB_ORDER_ITEM_EVENT_TYPES.length,
+  ReportReleased: LAB_ORDER_ITEM_EVENT_TYPES.length + 1,
+};
 
 interface AuditEntry {
   key: string;
@@ -11,6 +18,8 @@ interface AuditEntry {
   actorId?: string | null;
   occurredAt: string;
   remarks?: string | null;
+  /** The item's position on the order, so one test's same-moment steps stay together. */
+  itemIndex: number;
 }
 
 interface LabOrderAuditTrailProps {
@@ -24,8 +33,9 @@ interface LabOrderAuditTrailProps {
 export function LabOrderAuditTrail({ order }: LabOrderAuditTrailProps) {
   const { nameById } = useStaffNameMap();
 
-  const itemEntries: AuditEntry[] = order.items.flatMap((item) =>
+  const itemEntries: AuditEntry[] = order.items.flatMap((item, itemIndex) =>
     item.events.map((event) => ({
+      itemIndex,
       key: event.id,
       testName: item.testName,
       eventType: event.eventType,
@@ -36,12 +46,23 @@ export function LabOrderAuditTrail({ order }: LabOrderAuditTrailProps) {
   );
   const reportEntries: AuditEntry[] = [];
   if (order.reportGeneratedAt) {
-    reportEntries.push({ key: 'report-generated', eventType: 'ReportGenerated', actorId: order.reportGeneratedBy, occurredAt: order.reportGeneratedAt });
+    reportEntries.push({ key: 'report-generated', eventType: 'ReportGenerated', actorId: order.reportGeneratedBy, occurredAt: order.reportGeneratedAt, itemIndex: -1 });
   }
   if (order.reportReleasedAt) {
-    reportEntries.push({ key: 'report-released', eventType: 'ReportReleased', actorId: order.reportReleasedBy, occurredAt: order.reportReleasedAt });
+    reportEntries.push({ key: 'report-released', eventType: 'ReportReleased', actorId: order.reportReleasedBy, occurredAt: order.reportReleasedAt, itemIndex: -1 });
   }
-  const entries = [...itemEntries, ...reportEntries].sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+  // Newest first, to the second (as shown). Result entry (ADR-206) records a test's collect /
+  // receive / process / save steps in one save, within the same second, so those are kept per
+  // test and put in workflow order (latest step on top) rather than left in whatever order the
+  // identical timestamps came back in.
+  const second = (entry: AuditEntry) => Math.floor(new Date(entry.occurredAt).getTime() / 1000);
+  const entries = [...itemEntries, ...reportEntries].sort(
+    (a, b) =>
+      second(b) - second(a) ||
+      a.itemIndex - b.itemIndex ||
+      (STEP_RANK[b.eventType] ?? 0) - (STEP_RANK[a.eventType] ?? 0) ||
+      new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+  );
 
   // actorId is an Identity User id — resolved through the same low-sensitivity staff directory
   // Messaging uses (no admin permission needed). That directory only lists active users (up to

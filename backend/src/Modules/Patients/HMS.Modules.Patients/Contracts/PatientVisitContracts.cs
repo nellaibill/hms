@@ -90,4 +90,10 @@ public record VisitConsultationResponse
     public Guid? ConsultationTypeId { get; init; }
     public DateTime AppointmentTime { get; init; }
     public OpdConsultationStatus Status { get; init; }
+    /// <summary>The line's OPD token (ADR-199): null until its consultation fee is paid.
+    /// TokenLabel reads "R-3" / "P-1".</summary>
+    public DateOnly? TokenDate { get; init; }
+    public OpdTokenQueue? TokenQueue { get; init; }
+    public int? TokenNumber { get; init; }
+    public string? TokenLabel { get; init; }
 }

@@ -22,26 +22,38 @@ internal class ConsultantConsultationType
     /// same reason ConsultationType.Amount is: a rate not yet decided shouldn't be forced to 0.</summary>
     public decimal? ConsultantCharge { get; private set; }
 
+    /// <summary>ADR-201: what this consultant's patients are billed for this type, when it differs
+    /// from ConsultationType.Amount — set on the consultant's form by a user who can edit Masters.
+    /// Null means the type's own fee. Lets a type with no fixed fee (On-call) have a fixed one for
+    /// one doctor.</summary>
+    public decimal? HospitalCharge { get; private set; }
+
     // Required by EF Core materialization.
     private ConsultantConsultationType()
     {
     }
 
-    private ConsultantConsultationType(Guid id, Guid consultantId, Guid consultationTypeId, decimal? consultantCharge)
+    private ConsultantConsultationType(Guid id, Guid consultantId, Guid consultationTypeId, decimal? consultantCharge, decimal? hospitalCharge)
     {
         Id = id;
         ConsultantId = consultantId;
         ConsultationTypeId = consultationTypeId;
         ConsultantCharge = consultantCharge;
+        HospitalCharge = hospitalCharge;
     }
 
-    public static ConsultantConsultationType Create(Guid consultantId, Guid consultationTypeId, decimal? consultantCharge)
+    public static ConsultantConsultationType Create(Guid consultantId, Guid consultationTypeId, decimal? consultantCharge, decimal? hospitalCharge = null)
     {
         if (consultantCharge is < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(consultantCharge), "Consultant charge cannot be negative.");
         }
 
-        return new(Guid.CreateVersion7(), consultantId, consultationTypeId, consultantCharge);
+        if (hospitalCharge is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(hospitalCharge), "Hospital charge cannot be negative.");
+        }
+
+        return new(Guid.CreateVersion7(), consultantId, consultationTypeId, consultantCharge, hospitalCharge);
     }
 }

@@ -4,7 +4,6 @@ import { FrontDeskDashboard } from '@/features/dashboard/components/FrontDeskDas
 import { TodayProfitCard } from '@/features/dashboard/components/TodayProfitCard';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { MiniCalendarCard } from '@/features/dashboard/components/MiniCalendarCard';
-import { MonthlyCensusChart } from '@/features/dashboard/components/MonthlyCensusChart';
 import { NotificationsCard } from '@/features/dashboard/components/NotificationsCard';
 import { PresentHrCard } from '@/features/dashboard/components/PresentHrCard';
 import {
@@ -29,9 +28,6 @@ export default function DashboardPage() {
   // ADR-129: a receptionist's sign-in (validated against their role at login) gets today's
   // front-desk figures instead of the monthly executive charts.
   const isFrontDesk = user?.role === 'receptionist';
-  const canViewPatients = hasPermission('patient-management.view');
-  // IP admissions come from the IPD module — only shown to viewers who can see IPD.
-  const canViewIpd = hasPermission('clinical-care.view') && hasFeature('ipd');
   const canViewFinance = hasPermission('finance-billing.view');
   // Today's Profit is the Super Admin's alone (ADR-157), whatever finance permissions a role has.
   const canViewProfit = useCanViewProfit();
@@ -58,21 +54,6 @@ export default function DashboardPage() {
         <FrontDeskDashboard />
       ) : (
         <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
-          {/* Section 1 — Statistical Data (patient census — hidden without patient-management.view) */}
-          {canViewPatients && (
-            <section>
-              <SectionHeader
-                title="Statistical Data"
-                description={canViewIpd ? 'Monthly patient OP/IP census' : 'Monthly OP census'}
-              />
-              <div className="grid grid-cols-12 gap-5">
-                <div className="col-span-12">
-                  <MonthlyCensusChart showIp={canViewIpd} />
-                </div>
-              </div>
-            </section>
-          )}
-
           {/* ADR-142: today's OP profit by charge head, with a link to the Day-wise Profit report. */}
           {canViewFinance && canViewProfit && (
             <section>

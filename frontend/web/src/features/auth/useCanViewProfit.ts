@@ -1,12 +1,12 @@
 import { useAuth } from './AuthContext';
+import { VIEW_PROFIT_SWITCH } from './superAdminSwitches';
 
 /**
  * Whether the signed-in user may see profit: a report's profit or hospital share, a margin, a
- * profit %. Only the hospital's Super Admin may (ADR-157), never a receptionist or a consultant,
- * whatever permissions their role holds. Like Settings (ADR-150), it checks the sign-in itself
- * (role 'superAdmin'), so an owner who is also a doctor sees profit by signing in as Super Admin.
+ * profit %. ADR-157 kept it to the Super Admin's sign-in; since ADR-236 it is the role's "See
+ * profit" switch (Roles → Billing), which a Super Admin's sign-in always holds.
  */
 export function useCanViewProfit(): boolean {
-  const { user } = useAuth();
-  return user?.role === 'superAdmin';
+  const { hasPermission } = useAuth();
+  return hasPermission(VIEW_PROFIT_SWITCH);
 }

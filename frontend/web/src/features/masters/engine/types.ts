@@ -66,10 +66,13 @@ export interface MasterFieldDef {
   /** 'reference-checkboxes-amount' only — the two property names written into each selected
    * item's object (e.g. `{ id: 'consultationTypeId', amount: 'consultantCharge' }`), so the
    * submitted shape matches the backend request contract directly with no translation layer. */
-  arrayItemKeys?: { id: string; amount: string };
+  arrayItemKeys?: { id: string; amount: string; overrideAmount?: string };
   /** 'reference-checkboxes-amount' only — the property on each *referenced* option (e.g.
    * ConsultationType's own `amount`) to show, read-only, as that row's reference price — purely
-   * presentational context for the editable amount beside it, never written back anywhere. */
+   * presentational context for the editable amount beside it, never written back anywhere —
+   * unless `arrayItemKeys.overrideAmount` is set: then that property holds this row's own
+   * value, editable, with the reference price as its placeholder (a consultant's own hospital
+   * charge, ADR-201). Blank means the reference price. */
   referenceAmountField?: string;
   /** 'reference-checkboxes-amount' only — options whose name matches one of these start
    * ticked on the Add form, once the options load (ADR-132). Matching ignores case, extra

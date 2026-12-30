@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
+import { REFERENCE_DATA_SWITCHES } from '@/features/auth/superAdminSwitches';
 import {
   LOW_PROFIT_PERCENT,
   useAllDiagnosticServicesQuery,
@@ -134,8 +135,14 @@ const ALL_SECTIONS = '__all__';
 export default function PriceListPage() {
   const { hasPermission } = useAuth();
   const canViewProfit = useCanViewProfit();
-  const canSeeConsultations = hasPermission('identity-administration.view');
-  const canEditMasters = canViewProfit && hasPermission('identity-administration.edit');
+  // ADR-236: the Hospital Reference Data switch works the reference data the way
+  // identity-administration's view/create/edit do (the Masters API takes either).
+  // ADR-240: the Price List switch edits procedures, injections and files; consultants' charges
+  // also need the Consultants switch.
+  const referenceData = hasPermission(REFERENCE_DATA_SWITCHES['price-list']);
+  const canSeeConsultations = hasPermission('identity-administration.view') || referenceData;
+  const canEditMasters = canViewProfit && (hasPermission('identity-administration.edit') || referenceData);
+  const canEditConsultants = canViewProfit && (hasPermission('identity-administration.edit') || hasPermission(REFERENCE_DATA_SWITCHES.consultant));
 
   const labQuery = useAllDiagnosticServicesQuery('Laboratory');
   const radiologyQuery = useAllDiagnosticServicesQuery('Radiology');
@@ -182,7 +189,8 @@ export default function PriceListPage() {
   const visibleRows = filterRows(tabRows, { search, section, quick });
   const sections = sectionsOf(tabRows);
   const isLoading = labQuery.isPending || radiologyQuery.isPending || !packages || testsQuery.isPending;
-  const addAction = canViewProfit && activeTab.add && hasPermission(activeTab.add.permission) ? activeTab.add : undefined;
+  const canAdd = (permission: string) => hasPermission(permission) || (permission.startsWith('identity-administration.') && referenceData);
+  const addAction = canViewProfit && activeTab.add && canAdd(activeTab.add.permission) ? activeTab.add : undefined;
   const rule = canViewProfit ? activeTab.rule : activeTab.plainRule;
   const editingConsultant = editingConsultantId ? consultantsQuery.data?.find((record) => record.id === editingConsultantId) : undefined;
 
@@ -207,6 +215,9 @@ export default function PriceListPage() {
             ? "Every billable service: what the patient pays, the doctor's share, the running cost and the profit the hospital keeps."
             : "Every billable service: what the patient pays and the doctor's share."
         }
+        // ADR-261: opened from Settings → Hospital Reference Data, its only way in.
+        backTo="/admin/masters"
+        backLabel="Back to Hospital Reference Data"
       />
 
       <div className="flex w-full flex-1 flex-col gap-5 p-4 sm:p-6 lg:p-8">
@@ -298,7 +309,7 @@ export default function PriceListPage() {
             <div className="border-b border-border px-4 py-3 text-sm">
               <span className="font-semibold">{rule}</span>
               {!isConsultations && canViewProfit && <span className="text-muted-foreground"> Profit % is profit ÷ price, as in the tariff sheet. Listed in the sheet’s order — set an item’s List order on its own screen.</span>}
-              {isConsultations && canEditMasters && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
+              {isConsultations && canEditConsultants && <span className="text-muted-foreground"> Use Edit to change a doctor&apos;s types and charges.</span>}
             </div>
           )}
           {isLoading ? (
@@ -310,7 +321,7 @@ export default function PriceListPage() {
             <ConsultationRatesGrid
               columns={consultationMatrix.columns}
               rows={consultationMatrix.rows}
-              canEdit={canEditMasters}
+              canEdit={canEditConsultants}
               showHospitalShare={canViewProfit}
               onEdit={setEditingConsultantId}
             />

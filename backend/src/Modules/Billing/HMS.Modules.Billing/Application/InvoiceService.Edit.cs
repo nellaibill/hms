@@ -12,16 +12,18 @@ namespace HMS.Modules.Billing.Application;
 
 /// <summary>
 /// Bill editing (ADR-193): a counter bill made today can be corrected in place — keeping its
-/// number — instead of being cancelled and billed again. While nothing on it is paid its lines
-/// can be changed, added and removed, priced and checked exactly as a new bill's are; once
-/// anything is paid the amounts are locked and only the consultants can change. Either way the
-/// bill can move to another patient or visit. Its lab order follows it.
+/// number — instead of being cancelled and billed again. A Super Admin can correct a bill from
+/// any day (ADR-223), and so can an Admin (ADR-228). While nothing on it is paid its lines can be changed, added and removed,
+/// priced and checked exactly as a new bill's are; once anything is paid the amounts are locked
+/// and only the consultants can change — except a fully paid bill's lab tests, which can be
+/// changed, added and removed with the difference collected or refunded there and then
+/// (ADR-224). Either way the bill can move to another patient or visit. Its lab order follows it.
 /// </summary>
 internal partial class InvoiceService
 {
     private const string EditReloadMessage = "This bill was changed meanwhile. Reload it and edit again.";
 
-    public async Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<Result<InvoiceEditStatusResponse>> GetEditStatusAsync(Guid id, bool isAdminOrSuperAdmin, CancellationToken cancellationToken)
     {
         var invoice = await _repository.GetByIdAsync(id, cancellationToken);
         if (invoice is null)
@@ -29,24 +31,37 @@ internal partial class InvoiceService
             return Result<InvoiceEditStatusResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        var reason = await GetEditBlockReasonAsync(invoice, cancellationToken);
+        // The completed-scan lock (ADR-212) counts only when nothing else stops the edit, so the
+        // page can tell "show the scan popup" apart from every older reason (button hidden).
+        var ruleReason = await GetEditBlockReasonAsync(invoice, isAdminOrSuperAdmin, cancellationToken);
+        var scanReason = ruleReason is null ? CompletedScanLock.EditReason(invoice, isAdminOrSuperAdmin) : null;
+        // ADR-250: likewise a completed lab test, checked last.
+        var labReason = ruleReason is null && scanReason is null
+            ? CompletedLabLock.EditReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), isAdminOrSuperAdmin)
+            : null;
+        var reason = ruleReason ?? scanReason ?? labReason;
         return Result<InvoiceEditStatusResponse>.Success(new InvoiceEditStatusResponse
         {
             CanEdit = reason is null,
             Reason = reason,
+            LockedByCompletedScan = scanReason is not null,
+            LockedByCompletedLab = labReason is not null,
             AmountsLocked = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid),
+            PaidLabTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid,
             LabStartedLineIds = reason is null ? [.. await LabStartedLinesAsync(invoice, cancellationToken)] : [],
+            StartedLabLinesEditable = isAdminOrSuperAdmin,
         });
     }
 
     /// <summary>
     /// Why <paramref name="invoice"/> can't be edited, or null if it can. The same bills a
     /// cancellation can be asked for (InvoiceRevertService): OP and Emergency counter bills made
-    /// today, hospital time — an older bill is a settled day's collection. A bill with a
-    /// discount, or with a cancellation waiting, is left alone: both are decisions already taken
-    /// on the bill as it stands.
+    /// today, hospital time — an older bill is a settled day's collection. A Super Admin or an
+    /// Admin can edit a bill from any day (ADR-223, ADR-228): a paid bill's amounts stay locked
+    /// whatever its date, so the day's collection doesn't change. A bill with a discount, or with a cancellation waiting, is
+    /// left alone: both are decisions already taken on the bill as it stands.
     /// </summary>
-    private async Task<string?> GetEditBlockReasonAsync(Invoice invoice, CancellationToken cancellationToken)
+    private async Task<string?> GetEditBlockReasonAsync(Invoice invoice, bool isAdminOrSuperAdmin, CancellationToken cancellationToken)
     {
         if (invoice.IsVoided)
         {
@@ -64,7 +79,7 @@ internal partial class InvoiceService
         }
 
         var billDate = InvoiceRevertService.HospitalDate(invoice.CreatedAt);
-        if (billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime))
+        if (!isAdminOrSuperAdmin && billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime))
         {
             return $"Only today's bills can be edited — this bill is from {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.";
         }
@@ -92,7 +107,7 @@ internal partial class InvoiceService
     /// started test off its order, see ILabOrderService.SyncFromInvoiceAsync).</summary>
     private async Task<IReadOnlyCollection<Guid>> LabStartedLinesAsync(Invoice invoice, CancellationToken cancellationToken)
     {
-        if (!invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        if (!invoice.Items.Any(RaisesLabOrder))
         {
             return [];
         }
@@ -118,7 +133,13 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.NotFound, $"Invoice '{id}' was not found.");
         }
 
-        if (await GetEditBlockReasonAsync(invoice, cancellationToken) is { } blocked)
+        var blocked = await GetEditBlockReasonAsync(invoice, actor.CanEditAnyDay, cancellationToken) ?? CompletedScanLock.EditReason(invoice, actor.CanEditAnyDay);
+        if (blocked is null && !actor.CanEditAnyDay)
+        {
+            blocked = CompletedLabLock.EditReason(await CompletedLabLock.CompletedAtAsync(invoice, _labOrderService, _logger, cancellationToken), actor.CanEditAnyDay);
+        }
+
+        if (blocked is not null)
         {
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, blocked);
         }
@@ -128,9 +149,30 @@ internal partial class InvoiceService
             return Result<InvoiceResponse>.Failure(BillingErrorCodes.EmptyInvoice, "At least one billing item is required.");
         }
 
-        if (request.Items.Any(i => i.Discount > 0))
+        // ADR-238: a line Discount is a discount, as on a new bill (ADR-109) — applied at once for
+        // whoever decides discounts (or while approval is switched off, ADR-136), else sent for
+        // approval. A paid line's discount is refunded when it is applied.
+        var discountRows = request.Items.Where(i => i.Discount > 0).ToList();
+        var discountAppliesAtOnce = false;
+        if (discountRows.Count > 0)
         {
-            return Result<InvoiceResponse>.Failure(BillingErrorCodes.EditNotAllowed, "A discount can't be added when editing a bill.");
+            var settings = await _billingSettings.GetAsync(cancellationToken);
+            if (settings.DiscountsDisabled)
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountsDisabled, DiscountsDisabledMessage);
+            }
+
+            if (discountRows.Any(i => !InvoiceDiscountRules.IsDiscountable(i.BillingType)))
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges (consultation, radiology, laboratory, procedure, injection, file) can be discounted.");
+            }
+
+            if (discountRows.Any(i => i.Discount > i.Quantity * i.UnitPrice))
+            {
+                return Result<InvoiceResponse>.Failure(BillingErrorCodes.DiscountNotEligible, "A line's discount can't be more than its charge.");
+            }
+
+            discountAppliesAtOnce = actor.DecidesDiscounts || !settings.DiscountsNeedApproval;
         }
 
         // Which saved line each row is.
@@ -186,16 +228,65 @@ internal partial class InvoiceService
                 "The lab has already collected a sample for this bill, so it can't be moved to another patient. Cancel it and bill the right patient instead.");
         }
 
+        // ADR-262: whoever edits any day's bill (a Super Admin, or a role with "Edit any day's
+        // bills", as an Admin's) can change and remove a lab test the lab has started on too; its
+        // test then comes off the lab's list, results and all (SyncLabOrderAsync). Everyone else
+        // still can't.
+        var startedLabLinesTouched = actor.CanEditAnyDay
+            ? labStarted
+                .Where(savedLines.ContainsKey)
+                .Where(lineId => request.Items.FirstOrDefault(i => i.Id == lineId) is not { } row || !IsBilledAsSaved(savedLines[lineId], row))
+                .ToList()
+            : [];
+        IReadOnlyCollection<Guid> labLocked = actor.CanEditAnyDay ? [] : labStarted;
+
+        // ADR-229: an edit can't put a consultant's consultation on a visit that already has it
+        // billed — a consultant changed, a consultation added, or the bill moved to another visit.
+        // Only the consultants the edit brings to the visit are checked, so a bill doubled before
+        // this rule can still be edited.
+        var alreadyOnVisit = !patientChanged && !visitChanged
+            ? invoice.Items.Where(i => i.BillingType == BillingType.Consultation).Select(BilledConsultant).OfType<Guid>().ToHashSet()
+            : [];
+        var broughtToVisit = ConsultationConsultants(request.Items).Where(id => !alreadyOnVisit.Contains(id)).ToHashSet();
+        var once = await EnsureConsultationsNotBilledAsync(request.PatientId, request.VisitId, request.Items, invoice.Id, broughtToVisit, cancellationToken);
+        if (!once.IsSuccess)
+        {
+            return Result<InvoiceResponse>.Failure(once.ErrorCode!, once.Error!);
+        }
+
         var before = invoice.ToResponse();
-        var hadLabLines = invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology);
+        var hadLabLines = invoice.Items.Any(RaisesLabOrder);
+        var consultantsBefore = invoice.Items
+            .Where(i => i.BillingType == BillingType.Consultation)
+            .ToDictionary(i => i.Id, i => i.BilledConsultantId ?? i.ConsultantId);
         var changes = new List<string>();
 
+        // The bill line each row became, for the rows' discounts (ADR-238).
+        var rowLines = new Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem>(ReferenceEqualityComparer.Instance);
         var applied = invoice.Items.Any(i => i.PaymentStatus == PaymentStatus.Paid)
-            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, changes, actorId, cancellationToken)
-            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labStarted, changes, actorId, cancellationToken);
+            ? await ApplyPaidBillEditAsync(invoice, request, savedLines, labLocked, changes, rowLines, actorId, cancellationToken)
+            : await ApplyUnpaidBillEditAsync(invoice, request, savedLines, labLocked, changes, rowLines, actorId, cancellationToken);
         if (!applied.IsSuccess)
         {
             return Result<InvoiceResponse>.Failure(applied.ErrorCode!, applied.Error!);
+        }
+
+        // The bill's lines in the order the edit listed them (ADR-247), new and swapped-in ones included.
+        invoice.ArrangeLines(request.Items
+            .Select(row => rowLines.TryGetValue(row, out var line) ? line.Id : (Guid?)null)
+            .OfType<Guid>()
+            .ToList());
+
+        InvoiceDiscountRequest? discountRequest = null;
+        if (discountRows.Count > 0)
+        {
+            var discounted = await ApplyEditDiscountAsync(invoice, request, discountRows, rowLines, discountAppliesAtOnce, actor, changes, cancellationToken);
+            if (!discounted.IsSuccess)
+            {
+                return Result<InvoiceResponse>.Failure(discounted.ErrorCode!, discounted.Error!);
+            }
+
+            discountRequest = discounted.Value;
         }
 
         var patientName = NameCase.Format(request.PatientName.Trim());
@@ -211,7 +302,14 @@ internal partial class InvoiceService
         // Nothing to save: the bill already reads as asked.
         if (changes.Count == 0)
         {
-            return Result<InvoiceResponse>.Success(before);
+            return Result<InvoiceResponse>.Success(before with { BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
+        }
+
+        if (startedLabLinesTouched.Count > 0)
+        {
+            changes.Add(startedLabLinesTouched.Count == 1
+                ? "a lab test whose sample was already collected taken off the lab's list, with its results"
+                : $"{startedLabLinesTouched.Count} lab tests whose samples were already collected taken off the lab's list, with their results");
         }
 
         if (invoice.NetAmount != before.NetAmount)
@@ -221,19 +319,135 @@ internal partial class InvoiceService
 
         await _repository.SaveChangesAsync(cancellationToken);
 
+        // A Super Admin's edit of an older bill (ADR-223) names the bill's day, since it changes
+        // that day's reports after the fact.
+        var billDate = InvoiceRevertService.HospitalDate(invoice.CreatedAt);
+        var olderBill = billDate != InvoiceRevertService.HospitalDate(_clock.GetUtcNow().UtcDateTime)
+            ? $" (bill of {billDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)})"
+            : string.Empty;
         var after = invoice.ToResponse();
-        await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
-
-        // The bill may now be on a visit whose consultation is paid (moved, or a ₹0 consultation
-        // added) — that visit gets its OP No (ADR-103). A visit it left keeps any it was given.
-        var opNumber = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
-
-        if (hadLabLines || invoice.Items.Any(i => i.BillingType is BillingType.Laboratory or BillingType.Radiology))
+        await LogAsync(ActivityLogActions.Update, invoice, $"Edited invoice {invoice.InvoiceNumber}{olderBill}: {string.Join("; ", changes)}", before, after, actorId, cancellationToken);
+        if (discountRequest is not null)
         {
-            await SyncLabOrderAsync(invoice, actorId, cancellationToken);
+            var verb = discountRequest.Status == InvoiceDiscountRequestStatus.Approved ? "Applied" : "Requested";
+            await LogAsync(ActivityLogActions.Update, invoice, $"{verb} a discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} on invoice {invoice.InvoiceNumber}: {discountRequest.Reason}", null, discountRequest.ToResponse(), actorId, cancellationToken);
         }
 
-        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber });
+        // A consultation's consultant corrected on a bill that stayed on its visit: the patient
+        // waits in the new doctor's queue now, not the old one's (ADR-199).
+        if (!patientChanged && !visitChanged && invoice.VisitId != invoice.PatientId)
+        {
+            await MoveChangedConsultationsAsync(invoice, consultantsBefore, actorId, cancellationToken);
+        }
+
+        // The bill may now be on a visit whose consultation is paid (moved, or a ₹0 consultation
+        // added) — that visit gets its OP No (ADR-103) and its OPD tokens (ADR-199). A visit it
+        // left keeps any it was given.
+        var (opNumber, tokens) = await IssueOpNumberIfConsultationPaidAsync(invoice, actorId, cancellationToken);
+
+        if (hadLabLines || invoice.Items.Any(RaisesLabOrder))
+        {
+            await SyncLabOrderAsync(invoice, actorId, removeStartedTests: startedLabLinesTouched.Count > 0, cancellationToken);
+        }
+
+        return Result<InvoiceResponse>.Success(after with { OpNumber = opNumber, Tokens = tokens, BilledByName = await BilledByNameAsync(invoice, cancellationToken) });
+    }
+
+    /// <summary>
+    /// ADR-238: the discount given in Edit Bill, on the lines the edit left — recorded as a
+    /// discount request like a new bill's (ADR-109/111). Applied at once when
+    /// <paramref name="appliesAtOnce"/>: an unpaid line's discount comes off what is owed, a paid
+    /// line's is refunded now by the settlement method. Otherwise the bill waits for approval, and
+    /// a paid line's discount is refunded by that method when its part is approved.
+    /// </summary>
+    private async Task<Result<InvoiceDiscountRequest>> ApplyEditDiscountAsync(
+        Invoice invoice,
+        UpdateInvoiceRequest request,
+        IReadOnlyList<UpdateInvoiceLineItemRequest> discountRows,
+        IReadOnlyDictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
+        bool appliesAtOnce,
+        BillingActor actor,
+        List<string> changes,
+        CancellationToken cancellationToken)
+    {
+        var lines = new List<(InvoiceLineItem Line, decimal Discount)>();
+        foreach (var row in discountRows)
+        {
+            if (!rowLines.TryGetValue(row, out var line)
+                || !(InvoiceDiscountRules.CanTakeDiscount(line) || InvoiceDiscountRules.CanTakeRefundedDiscount(line))
+                || row.Discount > line.Quantity * line.UnitPrice)
+            {
+                return Result<InvoiceDiscountRequest>.Failure(BillingErrorCodes.DiscountNotEligible, "Only OP charges with a price and no discount yet can be discounted — reload the bill and try again.");
+            }
+
+            lines.Add((line, row.Discount));
+        }
+
+        var discountRequest = InvoiceDiscountRequest.Create(invoice, lines, request.DiscountType, request.DiscountValue, request.DiscountReason!, actor.UserName, actor.UserId);
+        var method = request.SettlementMethod ?? PaymentMethod.Cash;
+        var reference = Normalize(request.SettlementReference);
+        var refunds = lines.Any(l => l.Line.PaymentStatus == PaymentStatus.Paid);
+        if (refunds)
+        {
+            discountRequest.SetRefund(method, reference);
+        }
+
+        if (appliesAtOnce)
+        {
+            var refunded = await InvoiceDiscountRules.ApplyAsync(invoice, discountRequest.LineDiscounts(), method, reference, _paymentRepository, actor.UserName, actor.UserId, cancellationToken);
+            discountRequest.ApproveAll(actor.UserId, actor.UserName);
+            InvoiceDiscountRules.SettleInvoice(invoice, discountRequest, actor.UserId);
+            changes.Add(refunded > 0
+                ? $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} given ({ActivityLogMoney.Format(refunded)} refunded by {method})"
+                : $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} given");
+        }
+        else
+        {
+            invoice.MarkDiscountPending(actor.UserId);
+            changes.Add(refunds
+                ? $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} sent for approval, refunded by {method} once approved"
+                : $"discount of {ActivityLogMoney.Format(discountRequest.TotalDiscount)} sent for approval");
+        }
+
+        await _discountRequestRepository.AddAsync(discountRequest, cancellationToken);
+        return Result<InvoiceDiscountRequest>.Success(discountRequest);
+    }
+
+    /// <summary>
+    /// ADR-199: for each consultation line whose consultant this edit changed, moves the visit's
+    /// line for the old consultant to the new one (only while the patient hasn't been seen —
+    /// see IPatientVisitService.MoveConsultationAsync). That clears its token, so the token hook
+    /// that runs next gives one in the new consultant's queue. Best-effort: the edit is saved and
+    /// never fails because of this.
+    /// </summary>
+    private async Task MoveChangedConsultationsAsync(Invoice invoice, IReadOnlyDictionary<Guid, string?> consultantsBefore, Guid? actorId, CancellationToken cancellationToken)
+    {
+        foreach (var line in invoice.Items.Where(i => i.BillingType == BillingType.Consultation))
+        {
+            if (!consultantsBefore.TryGetValue(line.Id, out var oldConsultant)
+                || !Guid.TryParse(oldConsultant, out var fromConsultantId)
+                || !Guid.TryParse(line.BilledConsultantId ?? line.ConsultantId, out var toConsultantId)
+                || fromConsultantId == toConsultantId
+                || !Guid.TryParse(line.DepartmentId, out var toDepartmentId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var moved = await _patientVisitService.MoveConsultationAsync(invoice.PatientId, invoice.VisitId, fromConsultantId, toConsultantId, toDepartmentId, actorId, cancellationToken);
+                if (!moved.IsSuccess)
+                {
+                    _logger.LogWarning(
+                        "Patients: could not move visit '{VisitId}' to consultant '{ConsultantId}' after invoice '{InvoiceId}' was edited — {ErrorCode}: {Error}",
+                        invoice.VisitId, toConsultantId, invoice.Id, moved.ErrorCode, moved.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Patients: moving visit '{VisitId}' to consultant '{ConsultantId}' after invoice '{InvoiceId}' was edited threw unexpectedly — the edit itself still succeeded.", invoice.VisitId, toConsultantId, invoice.Id);
+            }
+        }
     }
 
     /// <summary>
@@ -241,63 +455,229 @@ internal partial class InvoiceService
     /// billed exactly as it was — only its consultant and department may change. A consultation's
     /// new consultant must offer its consultation type, and its cost becomes that consultant's
     /// share (ADR-153); other lines keep their cost, which doesn't depend on the consultant.
+    /// <para>
+    /// ADR-224: on a fully paid bill the lab tests can change too. A test removed is refunded —
+    /// a payment of minus its total — and a test added is paid, both by
+    /// <see cref="UpdateInvoiceRequest.SettlementMethod"/> and dated now, so the day the bill was
+    /// paid keeps its collection and today's shows the difference. A changed test is the old one
+    /// refunded and the new one paid. A test the lab has started on can't change (ADR-262: except
+    /// for whoever edits any day's bill, who gets an empty <c>labStarted</c>). A part-paid bill
+    /// keeps the older rule, so nothing unpaid is ever refunded.
+    /// </para>
+    /// <para>
+    /// ADR-229: a File charge settles the same way, so a File forgotten on a paid bill is added to
+    /// it rather than billed again with the consultation.
+    /// </para>
     /// </summary>
     private async Task<Result> ApplyPaidBillEditAsync(
         Invoice invoice,
         UpdateInvoiceRequest request,
         IReadOnlyDictionary<Guid, InvoiceLineItem> savedLines,
+        IReadOnlyCollection<Guid> labStarted,
         List<string> changes,
+        Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
         Guid? actorId,
         CancellationToken cancellationToken)
     {
-        const string LockedMessage = "This bill is paid, so only the consultant and the patient can be changed. To change what was billed, cancel the bill and bill again.";
-        if (request.Items.Count != savedLines.Count
-            || request.Items.Any(row => row.Id is not { } rowId || !IsBilledAsSaved(savedLines[rowId], row)))
+        var labTestsEditable = invoice.PaymentStatus == PaymentStatus.Paid;
+        var lockedMessage = labTestsEditable
+            ? "This bill is paid, so only its lab tests and file charges, the consultants and the patient can be changed. To change anything else, cancel the bill and bill again."
+            : "This bill is paid, so only the consultant and the patient can be changed. To change what was billed, cancel the bill and bill again.";
+
+        var refunded = new List<InvoiceLineItem>();
+        var added = new List<CreateInvoiceLineItemRequest>();
+        var changed = new List<UpdateInvoiceLineItemRequest>();
+        foreach (var line in savedLines.Values)
         {
-            return Result.Failure(BillingErrorCodes.PaidAmountsLocked, LockedMessage);
+            var row = request.Items.FirstOrDefault(i => i.Id == line.Id);
+            if (row is not null && IsBilledAsSaved(line, row))
+            {
+                rowLines[row] = line;
+                if (!IsSameConsultant(line, row))
+                {
+                    changed.Add(row);
+                }
+
+                continue;
+            }
+
+            if (!labTestsEditable || !SettlesOnPaidBill(line.BillingType))
+            {
+                return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
+            }
+
+            if (labStarted.Contains(line.Id))
+            {
+                return Result.Failure(
+                    BillingErrorCodes.LabAlreadyStarted,
+                    "The lab has already collected the sample for a lab test on this bill, so that test can't be changed or removed — only its consultant can.");
+            }
+
+            refunded.Add(line);
+            if (row is not null)
+            {
+                added.Add(row);
+            }
         }
 
-        var changed = request.Items
-            .Where(row => !IsSameConsultant(savedLines[row.Id!.Value], row))
-            .ToList();
-        if (changed.Count == 0)
+        foreach (var row in request.Items.Where(i => i.Id is null))
+        {
+            if (!labTestsEditable || !SettlesOnPaidBill(row.BillingType))
+            {
+                return Result.Failure(BillingErrorCodes.PaidAmountsLocked, lockedMessage);
+            }
+
+            added.Add(row);
+        }
+
+        IReadOnlyList<InvoiceLineItemSpec> addedSpecs = [];
+        if (added.Count > 0)
+        {
+            var priced = await PriceLinesAsync(added, cancellationToken);
+            if (!priced.IsSuccess)
+            {
+                return Result.Failure(priced.ErrorCode!, priced.Error!);
+            }
+
+            addedSpecs = priced.Value!;
+        }
+
+        if (changed.Count > 0)
+        {
+            var offeredCheck = await ValidateConsultationTypesOfferedAsync(changed, cancellationToken);
+            if (!offeredCheck.IsSuccess)
+            {
+                return offeredCheck;
+            }
+
+            var consultations = changed.Where(row => row.BillingType == BillingType.Consultation).ToList();
+            var consultationCosts = await ResolveLineCostsAsync(
+                consultations,
+                new (decimal? Amount, decimal? DoctorCharge)[consultations.Count],
+                new decimal?[consultations.Count],
+                cancellationToken);
+
+            foreach (var row in changed)
+            {
+                var line = savedLines[row.Id!.Value];
+                var index = consultations.IndexOf(row);
+                (decimal? UnitCost, decimal? UnitDoctorShare)? cost = index < 0
+                    ? null
+                    : (consultationCosts[index]?.UnitCost, consultationCosts[index]?.UnitDoctorShare);
+                changes.Add(await DescribeConsultantChangeAsync(line, row, cancellationToken));
+                invoice.ChangeLineConsultant(line.Id, row.DepartmentId, row.ConsultantId, cost, actorId);
+            }
+        }
+
+        if (refunded.Count == 0 && addedSpecs.Count == 0)
         {
             return Result.Success();
         }
 
-        var offeredCheck = await ValidateConsultationTypesOfferedAsync(changed, cancellationToken);
-        if (!offeredCheck.IsSuccess)
+        // New tests first, refunds last, so the bill always has a line.
+        var method = request.SettlementMethod ?? PaymentMethod.Cash;
+        var reference = request.SettlementReference;
+        decimal collectedTotal = 0m, refundedTotal = 0m;
+        foreach (var (spec, row) in addedSpecs.Zip(added))
         {
-            return offeredCheck;
+            var line = invoice.AddLine(spec, actorId);
+            rowLines[row] = line;
+            invoice.MarkItemPaid(line.Id, actorId);
+            if (line.Total > 0)
+            {
+                await _paymentRepository.AddAsync(Payment.Create(invoice.Id, line.Id, line.Total, method, reference, actorId), cancellationToken);
+            }
+
+            collectedTotal += line.Total;
+            changes.Add($"added {await PaidLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} collected)");
         }
 
-        var consultations = changed.Where(row => row.BillingType == BillingType.Consultation).ToList();
-        var consultationCosts = await ResolveLineCostsAsync(
-            consultations,
-            new (decimal? Amount, decimal? DoctorCharge)[consultations.Count],
-            new decimal?[consultations.Count],
-            cancellationToken);
-
-        foreach (var row in changed)
+        foreach (var line in refunded)
         {
-            var line = savedLines[row.Id!.Value];
-            var index = consultations.IndexOf(row);
-            (decimal? UnitCost, decimal? UnitDoctorShare)? cost = index < 0
-                ? null
-                : (consultationCosts[index]?.UnitCost, consultationCosts[index]?.UnitDoctorShare);
-            changes.Add(await DescribeConsultantChangeAsync(line, row, cancellationToken));
-            invoice.ChangeLineConsultant(line.Id, row.DepartmentId, row.ConsultantId, cost, actorId);
+            if (line.Total > 0)
+            {
+                await _paymentRepository.AddAsync(Payment.Create(invoice.Id, line.Id, -line.Total, method, reference, actorId), cancellationToken);
+            }
+
+            refundedTotal += line.Total;
+            changes.Add($"removed {await PaidLineNameAsync(line, cancellationToken)} ({ActivityLogMoney.Format(line.Total)} refunded)");
+            invoice.RemoveRefundedLine(line.Id, actorId);
         }
+
+        var difference = collectedTotal - refundedTotal;
+        changes.Add(difference switch
+        {
+            > 0 => $"{ActivityLogMoney.Format(difference)} collected by {method}",
+            < 0 => $"{ActivityLogMoney.Format(-difference)} refunded by {method}",
+            _ => "nothing to collect or refund",
+        });
 
         return Result.Success();
+    }
+
+    /// <summary>The lines a fully paid bill can change, the difference settled on the spot: lab
+    /// tests (ADR-224) and File charges (ADR-229).</summary>
+    private static bool SettlesOnPaidBill(BillingType billingType) => billingType is BillingType.Laboratory or BillingType.File;
+
+    /// <summary>"lab test CBC" / "file General Blue File", for the Activity Log. Best-effort, like
+    /// LabLineNameAsync: a failed Masters lookup names the file by its id.</summary>
+    private async Task<string> PaidLineNameAsync(InvoiceLineItem line, CancellationToken cancellationToken)
+    {
+        if (line.BillingType != BillingType.File)
+        {
+            return $"lab test {await LabLineNameAsync(line, cancellationToken)}";
+        }
+
+        try
+        {
+            return $"file {await ResolveServiceNameAsync(line.ServiceId, cancellationToken) ?? "charge"}";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Masters: could not name file line '{LineId}' for the Activity Log.", line.Id);
+            return $"file {line.ServiceId ?? "charge"}";
+        }
+    }
+
+    /// <summary>A lab line's test or package name, for the Activity Log. Best-effort: a failed
+    /// Masters lookup names it by its id and never fails the edit.</summary>
+    private async Task<string> LabLineNameAsync(InvoiceLineItem line, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(line.CustomServiceName))
+        {
+            return line.CustomServiceName.Trim();
+        }
+
+        try
+        {
+            if (line.PackageId is { } packageId)
+            {
+                return await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken) is { IsSuccess: true, Value.Name: { } packageName }
+                    ? packageName
+                    : "package";
+            }
+
+            if (Guid.TryParse(line.ServiceId, out var serviceId)
+                && await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken) is { IsSuccess: true, Value.Name: { } serviceName })
+            {
+                return serviceName;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Masters: could not name lab line '{LineId}' for the Activity Log.", line.Id);
+        }
+
+        return line.ServiceId ?? "test";
     }
 
     /// <summary>
     /// A bill with nothing paid: its lines are checked and priced exactly as a new bill's
     /// (CreateAsync). A saved line that comes back changed is rewritten and costed again from
     /// today's Masters; one that comes back as it was keeps its cost. New lines are added first
-    /// and missing ones removed last, so the bill always has a line. A Laboratory/Radiology line
-    /// the lab has started on can't be changed or removed — its consultant still can.
+    /// and missing ones removed last, so the bill always has a line. A Laboratory line the lab
+    /// has started on can't be changed or removed — its consultant still can (ADR-262: except for
+    /// whoever edits any day's bill, who gets an empty <c>labStarted</c>).
     /// </summary>
     private async Task<Result> ApplyUnpaidBillEditAsync(
         Invoice invoice,
@@ -305,6 +685,7 @@ internal partial class InvoiceService
         IReadOnlyDictionary<Guid, InvoiceLineItem> savedLines,
         IReadOnlyCollection<Guid> labStarted,
         List<string> changes,
+        Dictionary<CreateInvoiceLineItemRequest, InvoiceLineItem> rowLines,
         Guid? actorId,
         CancellationToken cancellationToken)
     {
@@ -321,65 +702,27 @@ internal partial class InvoiceService
             }
         }
 
-        var chargeCheck = await ValidateConsultationChargesAsync(items, cancellationToken);
-        if (!chargeCheck.IsSuccess)
+        var priced = await PriceLinesAsync(items, cancellationToken);
+        if (!priced.IsSuccess)
         {
-            return chargeCheck;
+            return Result.Failure(priced.ErrorCode!, priced.Error!);
         }
-
-        var offeredCheck = await ValidateConsultationTypesOfferedAsync(items, cancellationToken);
-        if (!offeredCheck.IsSuccess)
-        {
-            return offeredCheck;
-        }
-
-        var bedsideCharges = await ResolveBedsideChargesAsync(items, cancellationToken);
-        if (!bedsideCharges.IsSuccess)
-        {
-            return Result.Failure(bedsideCharges.ErrorCode!, bedsideCharges.Error!);
-        }
-
-        var doctorCharges = await ResolveDoctorChargesAsync(items, cancellationToken);
-        if (!doctorCharges.IsSuccess)
-        {
-            return Result.Failure(doctorCharges.ErrorCode!, doctorCharges.Error!);
-        }
-
-        var lineCosts = await ResolveLineCostsAsync(items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
 
         int added = 0, revised = 0, removed = 0;
         for (var index = 0; index < request.Items.Count; index++)
         {
             var row = request.Items[index];
-            var spec = new InvoiceLineItemSpec(
-                row.BillingType,
-                row.DepartmentId,
-                row.ConsultantId,
-                row.ServiceId,
-                row.PackageId,
-                row.Quantity,
-                row.UnitPrice,
-                Discount: 0m,
-                DiscountApproved: false,
-                DiscountApprovedBy: null,
-                RateOptionId: row.RateOptionId,
-                RateOptionName: row.RateOptionName,
-                IsBedside: row.IsBedside,
-                BedsideAmount: bedsideCharges.Value![index].Amount,
-                BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
-                UnitCost: lineCosts[index]?.UnitCost,
-                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
-                DoctorCharge: doctorCharges.Value![index],
-                CustomServiceName: row.CustomServiceName);
+            var spec = priced.Value![index];
 
             if (row.Id is not { } rowId)
             {
-                invoice.AddLine(spec, actorId);
+                rowLines[row] = invoice.AddLine(spec, actorId);
                 added++;
                 continue;
             }
 
             var line = savedLines[rowId];
+            rowLines[row] = line;
             if (!IsSameLine(line, spec))
             {
                 if (IsBilledAsSaved(line, row))
@@ -418,6 +761,61 @@ internal partial class InvoiceService
         }
 
         return Result.Success();
+    }
+
+    /// <summary>Checks and prices edited rows exactly as a new bill's (CreateAsync): consultation
+    /// charges and types, bedside and doctor's charges, and each line's cost from today's Masters.
+    /// One spec per row, in order, with no discount.</summary>
+    private async Task<Result<IReadOnlyList<InvoiceLineItemSpec>>> PriceLinesAsync(IReadOnlyList<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
+    {
+        var chargeCheck = await ValidateConsultationChargesAsync(items, cancellationToken);
+        if (!chargeCheck.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(chargeCheck.ErrorCode!, chargeCheck.Error!);
+        }
+
+        var offeredCheck = await ValidateConsultationTypesOfferedAsync(items, cancellationToken);
+        if (!offeredCheck.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(offeredCheck.ErrorCode!, offeredCheck.Error!);
+        }
+
+        var bedsideCharges = await ResolveBedsideChargesAsync(items, cancellationToken);
+        if (!bedsideCharges.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(bedsideCharges.ErrorCode!, bedsideCharges.Error!);
+        }
+
+        var doctorCharges = await ResolveDoctorChargesAsync(items, cancellationToken);
+        if (!doctorCharges.IsSuccess)
+        {
+            return Result<IReadOnlyList<InvoiceLineItemSpec>>.Failure(doctorCharges.ErrorCode!, doctorCharges.Error!);
+        }
+
+        var lineCosts = await ResolveLineCostsAsync(items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
+        var specs = items
+            .Select((row, index) => new InvoiceLineItemSpec(
+                row.BillingType,
+                row.DepartmentId,
+                row.ConsultantId,
+                row.ServiceId,
+                row.PackageId,
+                row.Quantity,
+                row.UnitPrice,
+                Discount: 0m,
+                DiscountApproved: false,
+                DiscountApprovedBy: null,
+                RateOptionId: row.RateOptionId,
+                RateOptionName: row.RateOptionName,
+                IsBedside: row.IsBedside,
+                BedsideAmount: bedsideCharges.Value![index].Amount,
+                BedsideDoctorCharge: bedsideCharges.Value![index].DoctorCharge,
+                UnitCost: lineCosts[index]?.UnitCost,
+                UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
+                DoctorCharge: doctorCharges.Value![index],
+                CustomServiceName: row.CustomServiceName))
+            .ToList();
+        return Result<IReadOnlyList<InvoiceLineItemSpec>>.Success(specs);
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -467,8 +865,10 @@ internal partial class InvoiceService
     }
 
     /// <summary>Keeps the bill's lab order in step with the edited bill. Best-effort, like
-    /// raising it in CreateAsync: the edit is already saved and never fails because of this.</summary>
-    private async Task SyncLabOrderAsync(Invoice invoice, Guid? actorId, CancellationToken cancellationToken)
+    /// raising it in CreateAsync: the edit is already saved and never fails because of this.
+    /// <paramref name="removeStartedTests"/>: an Admin or Super Admin changed or removed a line the
+    /// lab had started on (ADR-262), so its test comes off the order too.</summary>
+    private async Task SyncLabOrderAsync(Invoice invoice, Guid? actorId, bool removeStartedTests, CancellationToken cancellationToken)
     {
         try
         {
@@ -489,6 +889,7 @@ internal partial class InvoiceService
                     VisitId = invoice.VisitId,
                     Source = source,
                     Lines = LabOrderLines(invoice),
+                    RemoveStartedTests = removeStartedTests,
                 },
                 actorId,
                 cancellationToken);

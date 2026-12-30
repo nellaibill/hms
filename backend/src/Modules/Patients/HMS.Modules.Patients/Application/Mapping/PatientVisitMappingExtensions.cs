@@ -33,5 +33,9 @@ internal static class PatientVisitMappingExtensions
         ConsultationTypeId = consultation.ConsultationTypeId,
         AppointmentTime = consultation.AppointmentTime,
         Status = consultation.Status,
+        TokenDate = consultation.TokenDate,
+        TokenQueue = consultation.TokenQueue,
+        TokenNumber = consultation.TokenNumber,
+        TokenLabel = OpdTokenLabel.Format(consultation.TokenQueue, consultation.TokenNumber),
     };
 }

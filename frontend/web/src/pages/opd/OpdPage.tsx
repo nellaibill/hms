@@ -42,8 +42,9 @@ const EXPORT_PAGE_SIZE = 1000;
 
 /** Who gets the Scheduled Visits and Marked Patients tabs — the front desk and administrators
  * (every consultant's) and Consultants (only their own, which the backend forces). Mirrors the
- * backend's own list on OpdConsultationsController (OpdListLoginTypes). */
-const OPD_LIST_ROLES: Role[] = ['superAdmin', 'admin', 'receptionist', 'doctor'];
+ * backend's own list on OpdConsultationsController (OpdListLoginTypes). ADR-235: 'staff' is the
+ * Admin role's sign-in since ADR-213 (and OP Staff's). */
+const OPD_LIST_ROLES: Role[] = ['superAdmin', 'admin', 'staff', 'receptionist', 'doctor'];
 
 export default function OpdPage() {
   const queryClient = useQueryClient();
@@ -199,8 +200,9 @@ export default function OpdPage() {
         });
         section = {
           heading: 'OPD Patients',
-          headers: ['Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Consultation Type', 'Department', 'Status'],
+          headers: ['Token', 'Patient Name', 'UHID', 'Age/Gender', 'Appointment Time', 'Appointment Type', 'Consultant', 'Consultation Type', 'Department', 'Status'],
           rows: result.items.map((row) => [
+            row.tokenLabel ?? '',
             row.patientName,
             row.uhid,
             `${row.age} Years / ${row.gender[0]}`,
@@ -410,7 +412,7 @@ export default function OpdPage() {
             </TabsTrigger>
             <TabsTrigger value="consultations" className="gap-1.5">
               <Stethoscope className="h-4 w-4" />
-              Consultation List
+              Consultants List
             </TabsTrigger>
             {showInvestigations && (
               <TabsTrigger value="investigations" className="gap-1.5">

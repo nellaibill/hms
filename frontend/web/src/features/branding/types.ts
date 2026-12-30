@@ -5,6 +5,9 @@
  * live preview, and applyBrandingTokens() never need to change when a real
  * API replaces the mock store; only the repository implementation swaps.
  */
+
+import { RUPEE_FONT_FAMILY } from '@/lib/rupeeFont';
+
 export interface BrandingConfig {
   hospitalName: string;
   appTitle: string;
@@ -232,13 +235,14 @@ export const FONT_FAMILY_LABELS: Record<FontFamily, string> = {
   Poppins: 'Poppins',
 };
 
-/** CSS font-family stacks for each curated option — all fall back to system-ui/sans-serif. */
+/** CSS font-family stacks for each curated option — all fall back to system-ui/sans-serif,
+ * with the bundled ₹ font before that for PCs whose fonts have no ₹ (ADR-197). */
 export const FONT_FAMILY_STACKS: Record<FontFamily, string> = {
-  Inter: "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif",
-  Roboto: "Roboto, 'Segoe UI', system-ui, -apple-system, sans-serif",
-  OpenSans: "'Open Sans', 'Segoe UI', system-ui, -apple-system, sans-serif",
-  Lato: "Lato, 'Segoe UI', system-ui, -apple-system, sans-serif",
-  Poppins: "Poppins, 'Segoe UI', system-ui, -apple-system, sans-serif",
+  Inter: `Inter, 'Segoe UI', ${RUPEE_FONT_FAMILY}, system-ui, -apple-system, sans-serif`,
+  Roboto: `Roboto, 'Segoe UI', ${RUPEE_FONT_FAMILY}, system-ui, -apple-system, sans-serif`,
+  OpenSans: `'Open Sans', 'Segoe UI', ${RUPEE_FONT_FAMILY}, system-ui, -apple-system, sans-serif`,
+  Lato: `Lato, 'Segoe UI', ${RUPEE_FONT_FAMILY}, system-ui, -apple-system, sans-serif`,
+  Poppins: `Poppins, 'Segoe UI', ${RUPEE_FONT_FAMILY}, system-ui, -apple-system, sans-serif`,
 };
 
 export const FONT_SIZE_SCALES = ['sm', 'md', 'lg'] as const;

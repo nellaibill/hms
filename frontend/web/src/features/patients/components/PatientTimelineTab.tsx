@@ -83,7 +83,8 @@ export function PatientTimelineTab({ patient, onNavigateToTab, className }: Pati
   const canViewPharmacy = hasPermission('pharmacy.view');
 
   const visitsQuery = usePatientVisitsQuery(patient.id);
-  const invoicesQuery = usePatientInvoicesQuery(patient.id);
+  // ADR-235: only a viewer allowed to see bills asks for them.
+  const invoicesQuery = usePatientInvoicesQuery(patient.id, canViewBilling);
   const documentsQuery = usePatientDocumentsQuery(patient.id);
   const consultationsQuery = useOpdConsultationsByPatientQuery(patient.id, canViewClinical);
   const labOrdersQuery = useLabOrdersByPatientQuery(canViewLab ? patient.id : undefined);
@@ -96,7 +97,7 @@ export function PatientTimelineTab({ patient, onNavigateToTab, className }: Pati
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
-  const isLoading = visitsQuery.isPending || invoicesQuery.isPending || documentsQuery.isPending;
+  const isLoading = visitsQuery.isPending || (canViewBilling && invoicesQuery.isPending) || documentsQuery.isPending;
 
   const events = useMemo<TimelineEvent[]>(() => {
     const tab = (name: string): EventTarget | undefined => (onNavigateToTab ? { kind: 'tab', tab: name } : undefined);

@@ -8,3 +8,4 @@ export * from './drugProfile';
 export * from './hooks/useProductMutations';
 export * from './hooks/useProductQuery';
 export * from './hooks/useProductsQuery';
+export * from './productsBackLink';

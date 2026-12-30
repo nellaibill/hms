@@ -2,6 +2,7 @@ import { CalendarDays } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { hospitalDateParts, serverNow } from '@/lib/hospitalTime';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/features/auth/AuthContext';
 import { isoDateRangesOverlap, parseIsoDate, useCalendarEventsQuery } from '@/features/calendarEvents';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -20,7 +21,10 @@ export function MiniCalendarCard() {
   const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay();
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 
-  const eventsQuery = useCalendarEventsQuery();
+  // ADR-235: events need the Calendar feature and engagement.view; without them the card keeps
+  // its month grid and says "No events this month." instead of asking and being refused.
+  const { hasFeature, hasPermission } = useAuth();
+  const eventsQuery = useCalendarEventsQuery(hasFeature('calendar') && hasPermission('engagement.view'));
   const allEvents = eventsQuery.data ?? [];
 
   const monthStartIso = toIsoDate(year, month, 1);

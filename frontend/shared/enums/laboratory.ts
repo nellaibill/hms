@@ -74,5 +74,12 @@ export const LAB_ORDER_ITEM_EVENT_TYPES = [
   'SubmittedForVerification',
   'Verified',
   'CorrectionRequested',
+  'ResultsEdited',
 ] as const;
 export type LabOrderItemEventType = (typeof LAB_ORDER_ITEM_EVENT_TYPES)[number];
+
+/** Where a lab order's bill stands for the lab (ADR-219) — mirrors
+ * HMS.Modules.Laboratory.Contracts.LabPaymentStatus: every lab test on it paid, some, none,
+ * held for a discount approval, or the bill cancelled. */
+export const LAB_PAYMENT_STATUSES = ['NotPaid', 'PartlyPaid', 'Paid', 'OnHold', 'Cancelled'] as const;
+export type LabPaymentStatus = (typeof LAB_PAYMENT_STATUSES)[number];

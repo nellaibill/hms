@@ -14,6 +14,7 @@ internal static class BillingErrorCodes
     public const string PaymentAmountMismatch = "BILLING.PAYMENT_AMOUNT_MISMATCH";
     public const string ConsultationChargeMismatch = "BILLING.CONSULTATION_CHARGE_MISMATCH";
     public const string ConsultationTypeNotOffered = "BILLING.CONSULTATION_TYPE_NOT_OFFERED";
+    public const string ConsultationAlreadyBilled = "BILLING.CONSULTATION_ALREADY_BILLED";
     public const string BedsideNotOffered = "BILLING.BEDSIDE_NOT_OFFERED";
     public const string BedsideAmountTooLow = "BILLING.BEDSIDE_AMOUNT_TOO_LOW";
     public const string DoctorChargeRequired = "BILLING.DOCTOR_CHARGE_REQUIRED";
@@ -35,6 +36,12 @@ internal static class BillingErrorCodes
     public const string InvalidDateRange = "BILLING.INVALID_DATE_RANGE";
     public const string DiscountsDisabled = "BILLING.DISCOUNTS_DISABLED";
     public const string EditNotAllowed = "BILLING.EDIT_NOT_ALLOWED";
+    /// <summary>ADR-232: the caller's role doesn't have the Billing permission this needs (a
+    /// service it may not bill, Edit Bill, Cancel Bill) — Roles → Billing.</summary>
+    public const string NotPermitted = "BILLING.NOT_PERMITTED";
     public const string PaidAmountsLocked = "BILLING.PAID_AMOUNTS_LOCKED";
     public const string LabAlreadyStarted = "BILLING.LAB_ALREADY_STARTED";
+    public const string NotAScan = "BILLING.NOT_A_SCAN";
+    public const string ScanNotPaid = "BILLING.SCAN_NOT_PAID";
+    public const string ScanAlreadyCompleted = "BILLING.SCAN_ALREADY_COMPLETED";
 }

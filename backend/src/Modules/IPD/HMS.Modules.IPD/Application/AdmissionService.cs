@@ -552,6 +552,7 @@ internal class AdmissionService : IAdmissionService
             PatientName = patient is null ? string.Empty : $"{patient.FirstName} {patient.LastName}",
             Age = patient?.Age ?? 0,
             Gender = patient?.Gender.ToString() ?? string.Empty,
+            PatientAddress = patient?.Address,
             DepartmentId = admission.DepartmentId,
             ConsultantId = admission.ConsultantId,
             ConsultantName = consultantResult.Value?.Name ?? string.Empty,

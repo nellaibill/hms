@@ -1,4 +1,5 @@
 import { Stethoscope } from 'lucide-react';
+import { CONSULTATION_TOKEN_QUEUES } from '@hms/shared';
 import type { MasterEntityConfig } from '../engine/types';
 
 export const consultationTypeConfig: MasterEntityConfig = {
@@ -32,6 +33,16 @@ export const consultationTypeConfig: MasterEntityConfig = {
       // Add/Edit form — that's what the Consultant page's read-only Hospital Charge reads from.
       showInTable: false,
       helpText: 'What the patient is billed for this consultation type. Leave blank for categories with no fixed rate (e.g. On-call) — decided per visit instead.',
+    },
+    {
+      key: 'tokenQueue',
+      label: 'Token Queue',
+      type: 'select',
+      // ADR-199: each consultant numbers Regular and Priority patients separately every day.
+      options: CONSULTATION_TOKEN_QUEUES.map((queue) => ({ value: queue, label: queue })),
+      defaultValue: 'Regular',
+      required: true,
+      helpText: 'Which token a patient billed this type gets: Regular (R-1, R-2…) or Priority (P-1, P-2…). Each doctor counts both from 1 every day. Emergency and On-call go in Regular unless you change them.',
     },
   ],
 };

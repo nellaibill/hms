@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/features/auth/AuthContext';
+import { SETTINGS_SWITCHES } from '@/features/auth/superAdminSwitches';
 import {
   usePatientFieldSettingsQuery,
   useUpdatePatientFieldSettingsMutation,
@@ -122,7 +123,8 @@ function isSame(a: PatientFieldRequirements, b: PatientFieldRequirements) {
  */
 export default function PatientFieldSettingsPage() {
   const { hasPermission } = useAuth();
-  const canEdit = hasPermission('identity-administration.edit');
+  // ADR-236: or the role's own switch for this page.
+  const canEdit = hasPermission('identity-administration.edit') || hasPermission(SETTINGS_SWITCHES.patientFields);
   const { toast } = useToast();
   const { data: saved, isPending, isError } = usePatientFieldSettingsQuery();
   const mutation = useUpdatePatientFieldSettingsMutation();

@@ -23,7 +23,8 @@ namespace HMS.Api.Middleware;
 ///    time a controller method's body could call something like ITenantDirectory, the
 ///    tenant-aware IdentityDbContext has already been constructed — too late. Resolving
 ///    here, before _next(context) reaches MapControllers(), guarantees ITenantContext is
-///    populated before that constructor graph is ever built.
+///    populated before that constructor graph is ever built. GET /api/v1/auth/sign-in-roles,
+///    the login page's "Sign in as" list (ADR-213), is resolved the same way.
 ///
 /// Both branches populate the same request-scoped ITenantContext that every tenant-aware
 /// hospital DbContext reads from. Requests that are neither of the above (Platform tokens,
@@ -37,6 +38,7 @@ public sealed class TenantResolutionMiddleware
     private const string TenantInvalidErrorCode = "TENANT.INVALID";
     private const string HospitalCodeHeaderName = "X-Hospital-Code";
     private const string LoginPath = "/api/v1/auth/login";
+    private const string SignInRolesPath = "/api/v1/auth/sign-in-roles";
 
     private readonly RequestDelegate _next;
 
@@ -75,7 +77,7 @@ public sealed class TenantResolutionMiddleware
 
             tenantContext.SetTenant(tenant.Id, tenant.ConnectionString, tenant.EnabledModules, tenant.EnabledFeatures);
         }
-        else if (IsHospitalLoginRequest(context))
+        else if (IsHospitalLoginRequest(context) || IsSignInRolesRequest(context))
         {
             var hospitalCode = context.Request.Headers[HospitalCodeHeaderName].ToString();
             if (string.IsNullOrWhiteSpace(hospitalCode))
@@ -87,9 +89,13 @@ public sealed class TenantResolutionMiddleware
             var tenant = await tenantDirectory.FindByHospitalCodeAsync(hospitalCode, context.RequestAborted);
             if (tenant is null || !tenant.IsActive)
             {
-                // Exactly what a wrong username or password says (LoginMessages), so the
-                // response never confirms whether the hospital code itself exists.
-                await WriteRejectionAsync(context, LoginMessages.InvalidCredentials);
+                // Login: exactly what a wrong username or password says (LoginMessages), so
+                // the response never confirms whether the hospital code itself exists. The
+                // "Sign in as" list (ADR-213) shows a hospital's roles, so it can't help but
+                // tell a real code from a wrong one; it says so plainly instead.
+                await WriteRejectionAsync(
+                    context,
+                    IsSignInRolesRequest(context) ? "This hospital code isn't recognised. Check it and try again." : LoginMessages.InvalidCredentials);
                 return;
             }
 
@@ -124,6 +130,12 @@ public sealed class TenantResolutionMiddleware
     private static bool IsHospitalLoginRequest(HttpContext context) =>
         HttpMethods.IsPost(context.Request.Method) &&
         context.Request.Path.Equals(LoginPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The login page's "Sign in as" list (ADR-213) — unauthenticated like login
+    /// itself, its hospital named by the same X-Hospital-Code header.</summary>
+    private static bool IsSignInRolesRequest(HttpContext context) =>
+        HttpMethods.IsGet(context.Request.Method) &&
+        context.Request.Path.Equals(SignInRolesPath, StringComparison.OrdinalIgnoreCase);
 
     private static Task WriteRejectionAsync(HttpContext context, string message)
     {

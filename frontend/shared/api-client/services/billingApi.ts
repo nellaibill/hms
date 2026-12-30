@@ -14,6 +14,7 @@ import type {
   InvoiceDiscountRequestResponse,
   InvoiceDiscountStatusResponse,
   InvoiceEditStatusResponse,
+  InvoiceLabReportTimeResponse,
   InvoiceListQuery,
   InvoiceResponse,
   InvoiceRevertRequestListQuery,
@@ -21,6 +22,8 @@ import type {
   InvoiceRevertStatusResponse,
   ProcedureListItem,
   ProcedureListQuery,
+  RadiologyListItem,
+  RadiologyListQuery,
   RecentPatientBill,
   PayInvoiceRequest,
   RecordPaymentRequest,
@@ -53,6 +56,11 @@ export interface PagedProcedures {
   meta: PaginationMeta;
 }
 
+export interface PagedRadiologyLines {
+  items: RadiologyListItem[];
+  meta: PaginationMeta;
+}
+
 /**
  * Typed API service for the Billing module, built on the shared HTTP client. Feature code
  * (web/mobile) calls this, never the HTTP client directly — docs/FrontendArchitecture.md §6.
@@ -74,6 +82,8 @@ export class BillingApi {
         search: query.search,
         paymentStatus: query.paymentStatus,
         category: query.category,
+        createdFrom: query.createdFrom,
+        createdTo: query.createdTo,
       },
     });
 
@@ -98,15 +108,25 @@ export class BillingApi {
     return response.data;
   }
 
+  /** ADR-270: each listed bill's lab report time (when results were last saved on its lab
+   * order); bills with none are left out. At most 200 bills a call. */
+  async getLabReportTimes(invoiceIds: string[]): Promise<InvoiceLabReportTimeResponse[]> {
+    const response = await this.client.get<InvoiceLabReportTimeResponse[]>(API_ROUTES.billing.invoices.labReportTimes, {
+      query: { invoiceIds: invoiceIds.join(',') },
+    });
+    return response.data;
+  }
+
   async getInvoiceById(id: string): Promise<InvoiceResponse> {
     const response = await this.client.get<InvoiceResponse>(API_ROUTES.billing.invoices.byId(id));
     return response.data;
   }
 
   /** Payments taken in [from, to) — ISO instants, so the caller's own local midnight decides
-   * where a day starts (ADR-125). Payments on voided bills are left out. */
-  async getCollections(from: string, to: string): Promise<CollectionPaymentResponse[]> {
-    const response = await this.client.get<CollectionPaymentResponse[]>(API_ROUTES.billing.invoices.collections, { query: { from, to } });
+   * where a day starts (ADR-125). Payments on voided bills are left out. With `invoiceId`, only
+   * that bill's payments (ADR-280). */
+  async getCollections(from: string, to: string, invoiceId?: string): Promise<CollectionPaymentResponse[]> {
+    const response = await this.client.get<CollectionPaymentResponse[]>(API_ROUTES.billing.invoices.collections, { query: { from, to, invoiceId } });
     return response.data;
   }
 
@@ -270,6 +290,33 @@ export class BillingApi {
   /** Rejects one part of a discount request — notes are required. */
   async rejectDiscountApproval(approvalId: string, request: RejectInvoiceDiscountRequest): Promise<InvoiceDiscountRequestResponse> {
     const response = await this.client.post<InvoiceDiscountRequestResponse>(API_ROUTES.billing.discountApprovals.reject(approvalId), request);
+    return response.data;
+  }
+
+  /** The Radiology page's list (ADR-210) — one row per billed scan, latest first, narrowed by
+   * search, scan category and consultant. */
+  async getRadiologyLineItems(query: RadiologyListQuery = {}): Promise<PagedRadiologyLines> {
+    const response = await this.client.get<RadiologyListItem[]>(API_ROUTES.billing.invoices.radiology, {
+      query: {
+        page: query.page,
+        pageSize: query.pageSize,
+        search: query.search,
+        categoryId: query.categoryId,
+        consultantId: query.consultantId,
+      },
+    });
+
+    return {
+      items: response.data,
+      meta: response.meta as PaginationMeta,
+    };
+  }
+
+  /** ADR-211: marks one billed scan done (the scan room's "Complete scan", as its label is
+   * printed). Refused (409) when the scan isn't paid, its bill was cancelled, or it's already
+   * done. Returns the scan as the Radiology list shows it, with its completion time. */
+  async completeScan(invoiceId: string, itemId: string): Promise<RadiologyListItem> {
+    const response = await this.client.post<RadiologyListItem>(API_ROUTES.billing.invoices.scanComplete(invoiceId, itemId), {});
     return response.data;
   }
 

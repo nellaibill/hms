@@ -9,6 +9,8 @@ function mastersEntity(segment: string) {
 export const API_ROUTES = {
   auth: {
     login: '/api/v1/auth/login',
+    /** The login page's "Sign in as" list — the hospital's active roles (ADR-213). */
+    signInRoles: '/api/v1/auth/sign-in-roles',
     me: '/api/v1/auth/me',
     features: '/api/v1/auth/features',
     changePassword: '/api/v1/auth/change-password',
@@ -30,6 +32,9 @@ export const API_ROUTES = {
   platformBackups: {
     base: '/api/platform/backups',
     download: (key: string) => `/api/platform/backups/${key}/download`,
+    restore: (tenantId: string) => `/api/platform/backups/${tenantId}/restore`,
+    previousCopies: '/api/platform/backups/previous-copies',
+    previousCopy: (name: string) => `/api/platform/backups/previous-copies/${encodeURIComponent(name)}`,
   },
   platformHospitals: {
     base: '/api/platform/hospitals',
@@ -99,6 +104,9 @@ export const API_ROUTES = {
   backups: {
     mine: '/api/v1/backups/mine',
     mineDownload: '/api/v1/backups/mine/download',
+    mineHistory: '/api/v1/backups/mine/history',
+    mineHistoryDownload: (backupId: string) =>
+      `/api/v1/backups/mine/history/${encodeURIComponent(backupId)}/download`,
     mineFiles: '/api/v1/backups/mine/files',
     mineFilesDownload: '/api/v1/backups/mine/files/download',
   },
@@ -307,10 +315,16 @@ export const API_ROUTES = {
       /** GET — whether the bill can be edited now, and how far (ADR-193). PUT on byId saves the edit. */
       editStatus: (id: string) => `/api/v1/billing/invoices/${id}/edit-status`,
       procedures: '/api/v1/billing/invoices/procedures',
+      /** GET ?search&categoryId&consultantId&page&pageSize — the Radiology page's billed scans (ADR-210). */
+      radiology: '/api/v1/billing/invoices/radiology',
+      /** POST — marks a billed scan done as its label is printed (ADR-211). */
+      scanComplete: (invoiceId: string, itemId: string) => `/api/v1/billing/invoices/${invoiceId}/items/${itemId}/scan-complete`,
       /** GET ?from&to (ISO instants, to exclusive) — payments taken in the period (ADR-125). */
       collections: '/api/v1/billing/invoices/collections',
       /** GET ?months=6 — revenue per month + this month by billing type (DASH-01). */
       dashboardSummary: '/api/v1/billing/invoices/dashboard-summary',
+      /** GET ?invoiceIds=a,b,… (at most 200) — each bill's lab report time (ADR-270). */
+      labReportTimes: '/api/v1/billing/invoices/lab-report-times',
       /** GET — whether a revert can be requested, plus every revert request on the invoice (ADR-106). */
       revert: (id: string) => `/api/v1/billing/invoices/${id}/revert`,
       revertRequests: (id: string) => `/api/v1/billing/invoices/${id}/revert-requests`,
@@ -364,6 +378,7 @@ export const API_ROUTES = {
       base: '/api/v1/laboratory/orders',
       dashboardSummary: '/api/v1/laboratory/orders/dashboard-summary',
       byId: (id: string) => `/api/v1/laboratory/orders/${id}`,
+      bill: (id: string) => `/api/v1/laboratory/orders/${id}/bill`,
       byPatientId: (patientId: string) => `/api/v1/laboratory/orders/by-patient/${patientId}`,
       collectSample: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/collect-sample`,
       rejectSample: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/reject-sample`,
@@ -371,12 +386,15 @@ export const API_ROUTES = {
       receive: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/receive`,
       startProcessing: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/start-processing`,
       resultDraft: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/result-draft`,
+      results: (id: string) => `/api/v1/laboratory/orders/${id}/results`,
       submitForVerification: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/submit-for-verification`,
       verify: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/verify`,
       rejectForCorrection: (itemId: string) => `/api/v1/laboratory/orders/items/${itemId}/reject-for-correction`,
       generateReport: (id: string) => `/api/v1/laboratory/orders/${id}/generate-report`,
       releaseReport: (id: string) => `/api/v1/laboratory/orders/${id}/release-report`,
     },
+    /** Mirrors LabReferenceRangesController (ADR-208): the lab's own reference ranges. */
+    referenceRanges: '/api/v1/laboratory/reference-ranges',
   },
   /** Mirrors HMS.Modules.Patients.Endpoints.OpdController — the OPD Patient List's queue and
    * its consultation state transitions. */
@@ -412,6 +430,8 @@ export const API_ROUTES = {
     investigationServices: '/api/v1/opd-consultations/investigation-services',
     /** GET ?visitId= (finance-billing.view) — catalog-linked investigations to pre-add in OPD Billing Entry. */
     billableInvestigations: '/api/v1/opd-consultations/billable-investigations',
+    /** GET ?patientId=&visitId=&consultantId= (diagnostics.view): what an OP test label prints about the visit (ADR-273). */
+    visitLabel: '/api/v1/opd-consultations/visit-label',
   },
   /** Mirrors HMS.Modules.Pharmacy.Endpoints.*Controller — no PUT/DELETE anywhere, every list is append-only history. */
   pharmacy: {

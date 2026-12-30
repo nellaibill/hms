@@ -100,8 +100,9 @@ const config: Config = {
         sm: 'calc(var(--radius) - 8px)',
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'Inter', 'Segoe UI', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+        // 'HMS Rupee' draws ₹ only where the PC's own fonts have none (ADR-197, index.css).
+        sans: ['var(--font-sans)', 'Inter', 'Segoe UI', 'HMS Rupee', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'HMS Rupee', 'monospace'],
       },
       spacing: {
         13: '3.25rem',

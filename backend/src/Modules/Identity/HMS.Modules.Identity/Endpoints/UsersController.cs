@@ -16,7 +16,9 @@ namespace HMS.Modules.Identity.Endpoints;
 /// activate/deactivate, per docs/modules/Identity/Users.md and docs/ApiStandards.md.
 /// "Actor" (created/updated-by) is read from the caller's JWT via
 /// ClaimsPrincipalExtensions.GetUserId.
-/// </summary>
+/// <remarks>ADR-236: Logins are changed by the hospital's Super Admin alone — every save here also needs
+/// the Super Admin sign-in (HospitalPolicies.SuperAdmin), whatever permissions a role is given.
+/// Reading stays permission-based.</remarks>
 [ApiController]
 [Route("api/v1/users")]
 public class UsersController : ControllerBase
@@ -45,7 +47,7 @@ public class UsersController : ControllerBase
     /// <response code="201">The user was created.</response>
     /// <response code="400">The request failed validation.</response>
     /// <response code="409">A user with the given username or email already exists, or another user is already linked to the consultant.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.create")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
@@ -71,7 +73,7 @@ public class UsersController : ControllerBase
     /// <response code="200">The user was updated.</response>
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
@@ -89,7 +91,7 @@ public class UsersController : ControllerBase
     /// <summary>Soft-deletes a user.</summary>
     /// <response code="204">The user was deleted.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.delete")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
@@ -137,7 +139,7 @@ public class UsersController : ControllerBase
     /// <summary>Activates a user.</summary>
     /// <response code="200">The user was activated.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/activate")]
     public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
@@ -149,7 +151,7 @@ public class UsersController : ControllerBase
     /// <summary>Deactivates a user.</summary>
     /// <response code="200">The user was deactivated.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
@@ -162,7 +164,7 @@ public class UsersController : ControllerBase
     /// <response code="200">The profile photo was uploaded.</response>
     /// <response code="400">The file failed validation.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/profile-photo")]
     [Consumes("multipart/form-data")]
@@ -183,7 +185,7 @@ public class UsersController : ControllerBase
     /// <response code="200">The password was set.</response>
     /// <response code="400">The request failed validation.</response>
     /// <response code="404">No user was found for the given id.</response>
-    [Authorize]
+    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
     [RequirePermission("identity-administration.edit")]
     [HttpPost("{id:guid}/password")]
     public async Task<IActionResult> SetPassword(Guid id, [FromBody] SetPasswordRequest request, CancellationToken cancellationToken)

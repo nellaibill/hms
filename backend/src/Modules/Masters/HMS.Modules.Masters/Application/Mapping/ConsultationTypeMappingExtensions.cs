@@ -12,6 +12,7 @@ internal static class ConsultationTypeMappingExtensions
         ShortName = consultationType.ShortName,
         Amount = consultationType.Amount,
         IsActive = consultationType.IsActive,
+        TokenQueue = consultationType.TokenQueue,
         CreatedAt = consultationType.CreatedAt,
         UpdatedAt = consultationType.UpdatedAt,
     };

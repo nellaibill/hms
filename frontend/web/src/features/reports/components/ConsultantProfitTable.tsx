@@ -1,5 +1,5 @@
 import { formatCurrency } from '@/features/billing';
-import { resolveRecordLabel } from '@/features/masters';
+import { consultantLabel } from '../consultantLabel';
 import type { ConsultantProfitRow } from '../profitReport';
 
 interface ConsultantProfitTableProps {
@@ -10,7 +10,7 @@ function formatMaybeCurrency(value: number | null): string {
   return value === null ? '—' : formatCurrency(value);
 }
 
-/** One row per consultant, resolved via resolveRecordLabel('consultant', id) the same way
+/** One row per consultant, resolved via consultantLabel the same way
  * every other Masters-referencing report column does — rows come pre-sorted by revenue
  * descending (getProfitByConsultant). */
 export function ConsultantProfitTable({ rows }: ConsultantProfitTableProps) {
@@ -30,7 +30,7 @@ export function ConsultantProfitTable({ rows }: ConsultantProfitTableProps) {
         <tbody className="divide-y divide-border">
           {rows.map((row) => (
             <tr key={row.consultantId} className="hover:bg-muted/30">
-              <td className="px-4 py-3 font-medium text-foreground">{resolveRecordLabel('consultant', row.consultantId)}</td>
+              <td className="px-4 py-3 font-medium text-foreground">{consultantLabel(row.consultantId)}</td>
               <td className="px-4 py-3 text-right text-muted-foreground">{row.itemCount}</td>
               <td className={`px-4 py-3 text-right ${row.discount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {row.discount > 0 ? `−${formatCurrency(row.discount)}` : '—'}

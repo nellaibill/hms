@@ -13,6 +13,7 @@ import {
   AccountsNavTabs,
   CHARGE_TEXT_CLASS,
   billingTypesSummary,
+  consultantLabel,
   filterProfitRows,
   getAccountsCategory,
   getProfitRows,
@@ -77,7 +78,7 @@ export default function DayWiseProfitReportPage({
   const { data: brandingConfig } = useBrandingQuery();
   const hospitalName = brandingConfig?.hospitalName ?? branding.hospitalName;
 
-  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery();
+  const { data: billings, isPending: isLoadingBillings } = useInvoicesForReportQuery(appliedRange);
 
   // Each hook primes a reference cache that the cost and label resolvers read synchronously;
   // listing their data in the memo below recomputes the rows once they load (see OP Report).
@@ -127,7 +128,7 @@ export default function DayWiseProfitReportPage({
     appliedFilters.departmentId &&
       `Department: ${resolveRecordLabel('department', appliedFilters.departmentId)}`,
     appliedFilters.consultantId &&
-      `Consultant: ${resolveRecordLabel('consultant', appliedFilters.consultantId)}`,
+      `Consultant: ${consultantLabel(appliedFilters.consultantId)}`,
     appliedFilters.search?.trim() && `Search: "${appliedFilters.search.trim()}"`,
   ].filter((part): part is string => Boolean(part));
   const periodLine = [

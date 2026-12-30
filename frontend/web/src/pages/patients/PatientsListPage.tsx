@@ -13,7 +13,9 @@ import {
   type PatientSearchFilters,
 } from '../../features/patients';
 import { RequirePermission } from '../../features/auth/RequirePermission';
+import { type BackLink, RECEPTION_BACK, useBackLinkFrom } from '@/hooks/useBackLinkFrom';
 
+const RECEPTION_ORIGIN: readonly BackLink[] = [RECEPTION_BACK];
 const RESULTS_PAGE_SIZE = 100;
 const RECENT_VISITS_PAGE_SIZE = 20;
 const RECENT_VISITS_LIMIT = 100;
@@ -31,6 +33,8 @@ export default function PatientsListPage() {
   // immediately instead of requiring a second, redundant click on Search.
   const location = useLocation();
   const initialName = (location.state as { name?: string } | null)?.name?.trim();
+  // ADR-261: a sidebar page, so no Back, unless opened from Reception & Registration's card.
+  const origin = useBackLinkFrom(RECEPTION_ORIGIN);
   const initialFilters: PatientSearchFilters = initialName
     ? { ...emptyPatientSearchFilters, name: initialName }
     : emptyPatientSearchFilters;
@@ -111,6 +115,8 @@ export default function PatientsListPage() {
         icon={UserPlus2}
         title="Patient Enquiry"
         subtitle="Find an existing patient by name, age, UHID, or phone to view or update their registration."
+        backTo={origin?.backTo}
+        backLabel={origin?.backLabel}
       />
 
       <div className="flex flex-1 flex-col gap-4 p-6 lg:p-8">

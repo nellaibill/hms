@@ -29,7 +29,7 @@ public class LabOrderServiceSyncTests
 
     public LabOrderServiceSyncTests()
     {
-        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, Substitute.For<ILogger<LabOrderService>>());
+        _sut = new LabOrderService(_repository, _numberGenerator, _diagnosticServiceService, _diagnosticPackageService, Substitute.For<ILabBillLookup>(), Substitute.For<ILogger<LabOrderService>>());
         _numberGenerator.NextLabOrderNumberAsync(Arg.Any<CancellationToken>()).Returns("LAB-2026-21");
         GivenService(_cbcId, "Complete Blood Count");
         GivenService(_tshId, "TSH");
@@ -93,17 +93,32 @@ public class LabOrderServiceSyncTests
     public async Task SyncFromInvoiceAsync_AddsTestsForNewLinesAndTakesOffTestsForRemovedOnes()
     {
         var order = GivenOrder();
-        var xrayLineId = Guid.NewGuid();
+        var tshLineId = Guid.NewGuid();
 
         var result = await _sut.SyncFromInvoiceAsync(
-            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = xrayLineId, ServiceId = _xrayId }),
+            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = tshLineId, ServiceId = _tshId }),
             actorId: null,
             CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        order.Items.Should().ContainSingle().Which.TestName.Should().Be("X-Ray Chest PA");
-        order.Items.Single().InvoiceLineItemId.Should().Be(xrayLineId);
+        order.Items.Should().ContainSingle().Which.TestName.Should().Be("TSH");
+        order.Items.Single().InvoiceLineItemId.Should().Be(tshLineId);
         order.IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SyncFromInvoiceAsync_NeverAddsAScan()
+    {
+        // ADR-216: a scan is worked on the Radiology page, never on the Laboratory Workflow.
+        var order = GivenOrder();
+
+        var result = await _sut.SyncFromInvoiceAsync(
+            Bill(CbcLine(), new CreateLabOrderLineRequest { InvoiceLineItemId = Guid.NewGuid(), ServiceId = _xrayId }),
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().ContainSingle().Which.ServiceId.Should().Be(_cbcId);
     }
 
     [Fact]
@@ -144,6 +159,37 @@ public class LabOrderServiceSyncTests
     }
 
     [Fact]
+    public async Task SyncFromInvoiceAsync_WhenAnAdminRemovedTheLine_TakesOffATestTheLabHasStarted()
+    {
+        // ADR-262: an Admin or Super Admin removed a line whose sample was collected.
+        var order = GivenOrder();
+        order.Items.Single().CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+
+        var result = await _sut.SyncFromInvoiceAsync(Bill() with { RemoveStartedTests = true }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().BeEmpty();
+        order.IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SyncFromInvoiceAsync_WhenAnAdminChangedTheLine_ReplacesATestTheLabHasStarted()
+    {
+        // ADR-262: the started CBC line now bills TSH.
+        var order = GivenOrder();
+        order.Items.Single().CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+        GivenService(_tshId, "Thyroid Stimulating Hormone");
+
+        var result = await _sut.SyncFromInvoiceAsync(
+            Bill(new CreateLabOrderLineRequest { InvoiceLineItemId = _cbcLineId, ServiceId = _tshId }) with { RemoveStartedTests = true },
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Items.Should().ContainSingle().Which.TestName.Should().Be("Thyroid Stimulating Hormone");
+    }
+
+    [Fact]
     public async Task SyncFromInvoiceAsync_WithNoOrderYet_RaisesOne()
     {
         _repository.GetByInvoiceIdAsync(_invoiceId, Arg.Any<CancellationToken>()).Returns((LabOrder?)null);
@@ -177,5 +223,38 @@ public class LabOrderServiceSyncTests
         var started = await _sut.GetStartedInvoiceLinesAsync(_invoiceId, CancellationToken.None);
 
         started.Should().Equal(_cbcLineId);
+    }
+
+    // ADR-250: Billing locks the bill for a receptionist once a test on it is completed.
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_IsNullUntilATestHasItsResults()
+    {
+        var order = GivenOrder();
+        order.Items.First(i => i.InvoiceLineItemId == _cbcLineId).CollectSample(LabSampleType.Blood, null, null, null, actorId: null);
+
+        var completedAt = await _sut.GetTestsCompletedAtAsync(_invoiceId, CancellationToken.None);
+
+        completedAt.Should().BeNull("a collected sample is not a completed test");
+    }
+
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_GivesWhenTheResultsWereSaved()
+    {
+        var order = GivenOrder();
+        var cbc = order.Items.First(i => i.InvoiceLineItemId == _cbcLineId);
+        cbc.EnterResults([new LabResultParameterSpec("Haemoglobin", "13.2", "g/dL", "12 - 16", null, null)], LabSampleType.Blood, actorId: null);
+
+        var completedAt = await _sut.GetTestsCompletedAtAsync(_invoiceId, CancellationToken.None);
+
+        completedAt.Should().Be(cbc.VerifiedAt);
+        completedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetTestsCompletedAtAsync_ForAnInvoiceWithNoLabOrder_IsNull()
+    {
+        var completedAt = await _sut.GetTestsCompletedAtAsync(Guid.NewGuid(), CancellationToken.None);
+
+        completedAt.Should().BeNull();
     }
 }

@@ -6,6 +6,7 @@ import { useCanViewProfit } from '@/features/auth/useCanViewProfit';
 import { getDisplayLabel, resolveRecordLabel } from '../engine/registry';
 import type { MasterEntityConfig, MasterFieldDef, MasterRecord } from '../engine/types';
 import { useMasterReferenceOptions } from '../hooks/useMasterQuery';
+import type { BackLink } from '@/hooks/useBackLinkFrom';
 import { MasterStatusBadge } from './MasterStatusBadge';
 
 interface MasterTableProps {
@@ -13,6 +14,8 @@ interface MasterTableProps {
   records: MasterRecord[];
   sort: string;
   onSortChange: (sort: string) => void;
+  /** ADR-260: the page the list was opened from, passed on to each record's view and edit page. */
+  linkState?: BackLink;
 }
 
 function renderFieldValue(field: MasterFieldDef, record: MasterRecord): ReactNode {
@@ -32,7 +35,7 @@ function renderFieldValue(field: MasterFieldDef, record: MasterRecord): ReactNod
   return String(value);
 }
 
-export function MasterTable({ config, records, sort, onSortChange }: MasterTableProps) {
+export function MasterTable({ config, records, sort, onSortChange, linkState }: MasterTableProps) {
   // Primes the reference cache for any entity this config's reference-type fields point at,
   // so resolveRecordLabel (used for both the primary row label and reference columns below)
   // resolves to a friendly label instead of a raw id once these queries settle.
@@ -95,6 +98,7 @@ export function MasterTable({ config, records, sort, onSortChange }: MasterTable
               <td className="whitespace-nowrap px-4 py-3">
                 <Link
                   to={`/admin/masters/${config.key}/${record.id}`}
+                  state={linkState}
                   className="font-medium text-foreground hover:text-primary hover:underline"
                 >
                   {getDisplayLabel(config, record)}
@@ -122,10 +126,10 @@ export function MasterTable({ config, records, sort, onSortChange }: MasterTable
               <td className="px-4 py-3">
                 <div className="flex justify-end gap-1.5">
                   <Button asChild variant="ghost" size="sm">
-                    <Link to={`/admin/masters/${config.key}/${record.id}`}>View</Link>
+                    <Link to={`/admin/masters/${config.key}/${record.id}`} state={linkState}>View</Link>
                   </Button>
                   <Button asChild variant="ghost" size="sm">
-                    <Link to={`/admin/masters/${config.key}/${record.id}/edit`}>Edit</Link>
+                    <Link to={`/admin/masters/${config.key}/${record.id}/edit`} state={linkState}>Edit</Link>
                   </Button>
                 </div>
               </td>

@@ -37,6 +37,13 @@ export const consultantConfig: MasterEntityConfig = {
     // "Dr. Sharma"s) — see ConsultantSelect's own comment on using Specialization instead of
     // a Code to tell them apart.
     { key: 'name', label: 'Consultant Name', type: 'text', required: true, skipUniquenessCheck: true },
+    {
+      key: 'shortName',
+      label: 'Short Name',
+      type: 'text',
+      placeholder: 'e.g. SM',
+      helpText: 'Shown in the reports, e.g. Dr. SM. Leave blank for the default: the initial and the first letter of the name, e.g. SM for Dr. S. Meena. Up to 40 characters.',
+    },
     { key: 'departmentId', label: 'Department', type: 'reference', referenceEntityKey: 'department' },
     { key: 'specialization', label: 'Specialization', type: 'text' },
     {
@@ -52,7 +59,8 @@ export const consultantConfig: MasterEntityConfig = {
       type: 'reference-checkboxes-amount',
       referenceEntityKey: 'consultationType',
       referenceActiveOnly: true,
-      arrayItemKeys: { id: 'consultationTypeId', amount: 'consultantCharge' },
+      // ADR-201: hospitalCharge is this doctor's own patient fee for the type; blank = the type's.
+      arrayItemKeys: { id: 'consultationTypeId', amount: 'consultantCharge', overrideAmount: 'hospitalCharge' },
       referenceAmountField: 'amount',
       // ADR-132: every consultant takes review and emergency patients, so a new consultant
       // starts with these two ticked. Existing consultants got them from the Masters migration
@@ -61,7 +69,7 @@ export const consultantConfig: MasterEntityConfig = {
       required: true,
       showInTable: false,
       helpText:
-        'Select the consultation types this consultant offers and set the consultant charge for each — the hospital charge and resulting margin are shown alongside it.',
+        "Select the consultation types this consultant offers and set the consultant charge for each. The hospital charge is what this doctor's patients pay: leave it blank for the type's own fee, or enter this doctor's fee.",
     },
     {
       key: 'availableDays',
@@ -90,7 +98,7 @@ export const consultantConfig: MasterEntityConfig = {
     { key: 'visitEndTime2', label: 'Second Session End Time', type: 'time', showInTable: false },
   ],
   fieldGroups: [
-    { key: 'info', label: 'Consultant Information', icon: User, fieldKeys: ['name', 'departmentId', 'specialization', 'priority'] },
+    { key: 'info', label: 'Consultant Information', icon: User, fieldKeys: ['name', 'shortName', 'departmentId', 'specialization', 'priority'] },
     {
       key: 'consultationTypes',
       label: 'Consultation Types',

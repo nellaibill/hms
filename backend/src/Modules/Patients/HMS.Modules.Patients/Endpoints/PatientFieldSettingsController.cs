@@ -36,7 +36,7 @@ public class PatientFieldSettingsController : ControllerBase
     /// <summary>Saves the choices. They apply to the next registration or edit.</summary>
     /// <response code="200">The settings were saved.</response>
     /// <response code="400">The request failed validation.</response>
-    [RequirePermission("identity-administration.edit")]
+    [RequireAnyPermission("identity-administration.edit", "identity-administration.patient-fields")]
     [RequireFeature("settings.patient-fields")]
     [HttpPut]
     public async Task<IActionResult> Update([FromBody] PatientFieldRequirements request, CancellationToken cancellationToken)

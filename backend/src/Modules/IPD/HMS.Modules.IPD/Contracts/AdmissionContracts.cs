@@ -1,3 +1,4 @@
+using HMS.Modules.Patients.Contracts;
 using HMS.Shared.Kernel;
 
 namespace HMS.Modules.IPD.Contracts;
@@ -83,6 +84,9 @@ public record AdmissionResponse
     public string PatientName { get; init; } = string.Empty;
     public int Age { get; init; }
     public string Gender { get; init; } = string.Empty;
+    /// <summary>The patient's address, printed on the IP label (ADR-273); null when the patient's
+    /// record can't be read.</summary>
+    public AddressResponse? PatientAddress { get; init; }
 
     public Guid DepartmentId { get; init; }
     public Guid ConsultantId { get; init; }

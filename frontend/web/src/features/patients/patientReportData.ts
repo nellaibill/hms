@@ -1,4 +1,5 @@
 import type { Patient, PatientVisit } from '@hms/shared';
+import { hospitalToday } from '@/lib/hospitalTime';
 import { toRangeEnd, toRangeStart } from '@/lib/reportDateRange';
 import { patientsApi } from '@/services/apiClient';
 
@@ -82,4 +83,38 @@ const MAX_VISIT_PAGES = 50;
 export async function getAllPatientVisitsForReport(from: string, to: string): Promise<PatientVisit[]> {
   const result = await fetchAllPages((page) => patientsApi.getAllVisits({ page, pageSize: 100, ...toInstantRange(from, to) }), MAX_VISIT_PAGES);
   return result.items;
+}
+
+/** Capped at 500 patients (5 pages): far more than reception registers in a day, but a bulk import
+ * can create thousands at once, and this list reloads every minute. */
+const MAX_TODAY_PAGES = 5;
+
+export interface TodaysRegistrationsData {
+  /** The hospital day the list is for (YYYY-MM-DD, IST by the server's clock). */
+  date: string;
+  /** Newest first. */
+  patients: Patient[];
+  /** True when more patients than the cap were registered today: only the latest are here. */
+  truncated: boolean;
+}
+
+/** Patients first registered today, by registration date alone (ADR-129), so a returning patient
+ * with a visit today isn't among them. "Today" is worked out on each call, so a page left open
+ * past midnight moves on to the new day at its next reload. */
+export async function getTodaysRegistrations(): Promise<TodaysRegistrationsData> {
+  const date = hospitalToday();
+  const result = await fetchAllPages(
+    (page) =>
+      patientsApi.getPatients({
+        page,
+        pageSize: 100,
+        sort: '-createdAt',
+        registeredFrom: toRangeStart(date),
+        includeLastVisit: true,
+      }),
+    MAX_TODAY_PAGES,
+  );
+  // A patient registered between two page requests pushes the last row onto the next page too.
+  const patients = [...new Map(result.items.map((patient) => [patient.id, patient])).values()];
+  return { date, patients, truncated: result.truncated };
 }

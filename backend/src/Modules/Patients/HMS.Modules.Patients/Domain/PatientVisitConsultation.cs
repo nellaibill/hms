@@ -34,6 +34,14 @@ internal class PatientVisitConsultation
     public OpdConsultationStatus? AutoCompletedFrom { get; private set; }
     public DateTime? AutoCompletedAt { get; private set; }
 
+    /// <summary>The line's OPD token (ADR-199): its hospital day, queue and number in that
+    /// consultant's queue for the day. All three are set together, when the consultation fee is
+    /// paid, and all three are null on a line that has none (fee not paid yet, or a visit from
+    /// before tokens).</summary>
+    public DateOnly? TokenDate { get; private set; }
+    public OpdTokenQueue? TokenQueue { get; private set; }
+    public int? TokenNumber { get; private set; }
+
     // Required by EF Core materialization.
     private PatientVisitConsultation()
     {
@@ -52,6 +60,45 @@ internal class PatientVisitConsultation
 
     public static PatientVisitConsultation Create(Guid visitId, Guid departmentId, Guid consultantId, Guid? consultationTypeId, DateTime? appointmentTime = null)
         => new(Guid.CreateVersion7(), visitId, departmentId, consultantId, consultationTypeId, appointmentTime ?? DateTime.UtcNow);
+
+    /// <summary>Whether this line already holds a token for <paramref name="date"/> in
+    /// <paramref name="queue"/> — then paying again, or editing the bill, keeps it.</summary>
+    public bool HasToken(DateOnly date, OpdTokenQueue queue)
+        => TokenNumber is not null && TokenDate == date && TokenQueue == queue;
+
+    /// <summary>Gives the line its token (ADR-199). A line moved to another queue gets a new
+    /// number there; the old one is simply not used again.</summary>
+    public void AssignToken(DateOnly date, OpdTokenQueue queue, int number)
+    {
+        if (number < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(number), "A token number starts at 1.");
+        }
+
+        TokenDate = date;
+        TokenQueue = queue;
+        TokenNumber = number;
+    }
+
+    /// <summary>Only a patient who hasn't been seen yet can be moved to another consultant.</summary>
+    public bool CanChangeConsultant => Status is OpdConsultationStatus.Waiting or OpdConsultationStatus.CheckedIn;
+
+    /// <summary>Moves the line to another consultant when the bill's consultant is corrected in
+    /// Edit Bill (ADR-199). Its token belonged to the old consultant's queue, so it is cleared;
+    /// the token hook then gives one in the new consultant's queue.</summary>
+    public void ChangeConsultant(Guid departmentId, Guid consultantId)
+    {
+        if (!CanChangeConsultant)
+        {
+            throw new InvalidOperationException($"Cannot move a consultation in status '{Status}' to another consultant.");
+        }
+
+        DepartmentId = departmentId;
+        ConsultantId = consultantId;
+        TokenDate = null;
+        TokenQueue = null;
+        TokenNumber = null;
+    }
 
     /// <summary>Front desk marks the patient as physically present. Legal only from Waiting —
     /// once a consultation is underway or over, "checking in" no longer means anything.</summary>

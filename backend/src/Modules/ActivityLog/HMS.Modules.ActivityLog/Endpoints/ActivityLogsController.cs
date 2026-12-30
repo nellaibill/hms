@@ -32,8 +32,8 @@ public class ActivityLogsController : ControllerBase
     /// and entity id.</summary>
     /// <response code="200">A page of entries (without old/new values).</response>
     /// <response code="400">The date range is invalid.</response>
-    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
-    [RequirePermission("identity-administration.view")]
+    // ADR-236: a Super Admin's sign-in, or a role with the Activity Log switch on.
+    [RequireSuperAdminOrPermission("identity-administration.activity-log")]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] ActivityLogListQuery query, CancellationToken cancellationToken)
     {
@@ -58,8 +58,8 @@ public class ActivityLogsController : ControllerBase
     /// correlation id.</summary>
     /// <response code="200">The entry.</response>
     /// <response code="404">No such entry.</response>
-    [Authorize(Policy = HospitalPolicies.SuperAdmin)]
-    [RequirePermission("identity-administration.view")]
+    // ADR-236: a Super Admin's sign-in, or a role with the Activity Log switch on.
+    [RequireSuperAdminOrPermission("identity-administration.activity-log")]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {

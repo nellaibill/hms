@@ -79,8 +79,9 @@ public class OpdConsultationsController : ControllerBase
 
     /// <summary>The login types (HMS.Modules.Identity's LoginTypes) the OPD page's Scheduled
     /// Visits and Marked Patients lists are for: the front desk and administrators see every
-    /// consultant's, a Consultant only their own.</summary>
-    private static readonly HashSet<string> OpdListLoginTypes = new(StringComparer.OrdinalIgnoreCase) { "superAdmin", "admin", "receptionist", "doctor" };
+    /// consultant's, a Consultant only their own. ADR-235: "staff" is the Admin role's sign-in
+    /// since ADR-213 (and OP Staff's), so it is here too; clinical-care.view still gates both lists.</summary>
+    private static readonly HashSet<string> OpdListLoginTypes = new(StringComparer.OrdinalIgnoreCase) { "superAdmin", "admin", "staff", "receptionist", "doctor" };
 
     /// <summary>The OPD page's Scheduled Visits list — every patient's upcoming review dates
     /// (set on their OPD consultations), soonest first. For Receptionists, Admins, Super Admins
@@ -325,6 +326,34 @@ public class OpdConsultationsController : ControllerBase
 
         var result = await _service.GetBillableInvestigationsAsync(visitId, cancellationToken);
         return Ok(new ApiResponse<IReadOnlyList<BillableInvestigationResponse>> { Data = result });
+    }
+
+    /// <summary>What an "OP test done" label prints about the visit a scan or lab test was billed
+    /// on (ADR-273): OP No, token, date of visit, consultant and case. Gated on diagnostics.view,
+    /// not clinical-care: the scan room and the lab print the label, and of the doctor's note it
+    /// gives only the diagnosis (or complaint) the label shows. <c>consultantId</c> is the doctor
+    /// the test was billed to, as the bill holds it.</summary>
+    /// <response code="200">The label's details; whatever isn't known is left out.</response>
+    /// <response code="400">patientId or visitId is missing.</response>
+    [Authorize]
+    [RequirePermission("diagnostics.view")]
+    [HttpGet("visit-label")]
+    public async Task<IActionResult> GetVisitLabel([FromQuery] Guid patientId, [FromQuery] Guid visitId, [FromQuery] string? consultantId, CancellationToken cancellationToken)
+    {
+        if (patientId == Guid.Empty || visitId == Guid.Empty)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                ErrorCode = "VALIDATION.FAILED",
+                Message = "patientId and visitId are required.",
+                CorrelationId = HttpContext.GetCorrelationId(),
+                Timestamp = DateTime.UtcNow,
+            });
+        }
+
+        var billedConsultantId = Guid.TryParse(consultantId, out var parsed) ? parsed : (Guid?)null;
+        var result = await _service.GetVisitLabelAsync(patientId, visitId, billedConsultantId, cancellationToken);
+        return Ok(new ApiResponse<VisitLabelResponse> { Data = result });
     }
 
     private static ApiResponse<OpdConsultationDetailResponse> Envelope(OpdConsultationDetailResponse? data) => new() { Data = data };

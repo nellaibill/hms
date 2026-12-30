@@ -2,6 +2,7 @@ using FluentValidation;
 using HMS.Modules.Pharmacy.Application;
 using HMS.Modules.Pharmacy.Contracts;
 using HMS.Shared.Infrastructure;
+using HMS.Shared.Kernel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,6 +32,11 @@ public class SalesController : PharmacyControllerBase
         _returnValidator = returnValidator;
     }
 
+    /// <summary>ADR-280: today for billing staff without pharmacy access, who read these lists in
+    /// Accounts and Finance; null (any day) for pharmacy staff, an Admin and a Super Admin.</summary>
+    private DateOnly? EarliestDay()
+        => User.HasPermission("pharmacy.view") || User.CanViewPastDays() ? null : HospitalTimeZone.Today;
+
     /// <summary>Makes a bill: takes the stock (earliest expiry first unless a batch is named), prices and taxes each line, and records the payment.</summary>
     /// <response code="201">The bill, with its number, lines and any change to hand back.</response>
     /// <response code="400">The request failed validation.</response>
@@ -51,6 +57,7 @@ public class SalesController : PharmacyControllerBase
     public async Task<IActionResult> GetPaged([FromQuery] SaleListQuery query, CancellationToken cancellationToken)
     {
         if (!User.HasPermission("pharmacy.view") && !User.HasPermission("finance-billing.view")) return Forbid();
+        if (EarliestDay() is { } earliest && (query.FromDate is null || query.FromDate < earliest)) query.FromDate = earliest;
         return Paged(await _service.GetPagedAsync(query, cancellationToken));
     }
 
@@ -98,6 +105,7 @@ public class SalesController : PharmacyControllerBase
     public async Task<IActionResult> GetReturns([FromQuery] SaleReturnListQuery query, CancellationToken cancellationToken)
     {
         if (!User.HasPermission("pharmacy.view") && !User.HasPermission("finance-billing.view")) return Forbid();
+        if (EarliestDay() is { } earliest && (query.FromDate is null || query.FromDate < earliest)) query.FromDate = earliest;
         return Paged(await _service.GetReturnsPagedAsync(query, cancellationToken));
     }
 

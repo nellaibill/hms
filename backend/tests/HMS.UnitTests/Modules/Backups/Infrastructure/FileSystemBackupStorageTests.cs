@@ -1,4 +1,5 @@
 using FluentAssertions;
+using HMS.Modules.Backups.Application.Abstractions;
 using HMS.Modules.Backups.Configuration;
 using HMS.Modules.Backups.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,11 +30,63 @@ public class FileSystemBackupStorageTests : IDisposable
     }
 
     [Fact]
-    public void ResolveOutputPath_BuildsDateFolderThenKeyDotDump()
+    public void ResolveOutputPath_BuildsDateFolderThenKeyAndTime()
     {
-        var path = _sut.ResolveOutputPath("masters", new DateOnly(2026, 9, 10));
+        var path = _sut.ResolveOutputPath("masters", new DateTime(2026, 9, 10, 1, 0, 3), BackupKind.Daily);
 
-        path.Should().Be(Path.Combine(_root, "2026-09-10", "masters.dump"));
+        path.Should().Be(Path.Combine(_root, "2026-09-10", "masters_010003.dump"));
+    }
+
+    [Fact]
+    public void ResolveOutputPath_MarksAManualBackup()
+    {
+        var path = _sut.ResolveOutputPath("tenant-a", new DateTime(2026, 12, 6, 15, 5, 12), BackupKind.Manual);
+
+        path.Should().Be(Path.Combine(_root, "2026-12-06", "tenant-a_150512_manual.dump"));
+    }
+
+    // ADR-198: a day can hold the daily backup and any number of manual ones, each with its time.
+    [Fact]
+    public async Task ListAsync_ReturnsEveryBackupOfTheKey_NewestFirst_WithTimeAndKind()
+    {
+        WriteFile("2026-12-05", "tenant-a_010000.dump", "day-1");
+        WriteFile("2026-12-06", "tenant-a_010002.dump", "day-2");
+        WriteFile("2026-12-06", "tenant-a_150512_manual.dump", "manual");
+
+        var backups = await _sut.ListAsync("tenant-a", CancellationToken.None);
+
+        backups.Select(backup => backup.Id).Should().Equal("2026-12-06_150512_manual", "2026-12-06_010002", "2026-12-05_010000");
+        backups[0].Kind.Should().Be(BackupKind.Manual);
+        backups[0].TakenAt.Should().Be(new DateTimeOffset(2026, 12, 6, 15, 5, 12, TimeSpan.FromHours(5.5)));
+        backups[0].SizeBytes.Should().Be("manual".Length);
+        backups[1].Kind.Should().Be(BackupKind.Daily);
+        backups[2].Date.Should().Be(new DateOnly(2026, 12, 5));
+    }
+
+    [Fact]
+    public async Task ListAsync_ReadsABackupWrittenBeforeTimedNames_AsDailyWithTheFilesTime()
+    {
+        var path = WriteFile("2026-12-04", "tenant-a.dump", "old-style");
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 12, 3, 19, 31, 0, DateTimeKind.Utc)); // 01:01 IST on the 4th
+
+        var backup = (await _sut.ListAsync("tenant-a", CancellationToken.None)).Single();
+
+        backup.Id.Should().Be("2026-12-04");
+        backup.Kind.Should().Be(BackupKind.Daily);
+        backup.TakenAt.Should().Be(new DateTimeOffset(2026, 12, 4, 1, 1, 0, TimeSpan.FromHours(5.5)));
+    }
+
+    [Fact]
+    public async Task ListAsync_IgnoresUnfinishedDumps_OtherKeys_AndStrayFiles()
+    {
+        WriteFile("2026-12-06", "tenant-a_150512_manual.dump.partial", "still-running");
+        WriteFile("2026-12-06", "tenant-ab_010000.dump", "another-tenant");
+        WriteFile("2026-12-06", "tenant-a_notes.dump", "stray");
+        WriteFile("2026-12-06", "tenant-a_010000.dump", "good");
+
+        var backups = await _sut.ListAsync("tenant-a", CancellationToken.None);
+
+        backups.Select(backup => backup.Id).Should().Equal("2026-12-06_010000");
     }
 
     [Fact]
@@ -108,6 +161,15 @@ public class FileSystemBackupStorageTests : IDisposable
         await _sut.CleanupOldBackupsAsync(CancellationToken.None);
 
         Directory.Exists(strayFolder).Should().BeTrue();
+    }
+
+    private string WriteFile(string dateFolder, string fileName, string content)
+    {
+        var folder = Path.Combine(_root, dateFolder);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, fileName);
+        File.WriteAllText(path, content);
+        return path;
     }
 
     private string WriteBackupFile(string key, DateOnly date, string content)

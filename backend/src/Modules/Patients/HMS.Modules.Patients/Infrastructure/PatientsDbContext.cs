@@ -48,6 +48,10 @@ public class PatientsDbContext : DbContext
     // Which registration fields the hospital makes mandatory (ADR-135) — at most one row.
     internal DbSet<PatientFieldSettings> PatientFieldSettings => Set<PatientFieldSettings>();
 
+    // The OPD token counters (ADR-199) — written only by raw SQL (PatientVisitRepository.
+    // NextTokenNumberAsync); the DbSet makes EF's migrations own the table.
+    internal DbSet<OpdTokenCounter> OpdTokenCounters => Set<OpdTokenCounter>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(SchemaName);

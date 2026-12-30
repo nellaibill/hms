@@ -155,6 +155,8 @@ export const SUB_FEATURE_META: Record<string, SubFeatureMeta> = {
   'settings.branding.typography': { label: 'Typography', description: 'Font family, base font size and top bar icon size' },
   'settings.branding.print': { label: 'Print', description: 'Paper size and margins for printouts' },
 
+  'settings.backup.restore': { label: 'Restore from backup', description: "Platform Admin can replace this hospital's data with a backup file" },
+
   'patients.bulk-import': { label: 'Bulk Patient Import', description: 'Register many patients from an Excel file, plus Import History' },
 
   'cloud-sync.controls': { label: 'Sync controls', description: 'Sync now, Pause/Resume, and retry or resolve failed changes' },

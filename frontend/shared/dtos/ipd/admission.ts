@@ -1,5 +1,6 @@
 import type { AdmissionStatus, DischargeType, IpdAdmissionType } from '../../enums';
 import type { PagedQuery } from '../../types';
+import type { Address } from '../patients/patient';
 
 /** Mirrors HMS.Modules.IPD.Contracts.CreateAdmissionRequest. */
 export interface CreateAdmissionRequest {
@@ -73,6 +74,8 @@ export interface Admission {
   patientName: string;
   age: number;
   gender: string;
+  /** Printed on the IP label (ADR-273); null when the patient's record couldn't be read. */
+  patientAddress?: Address | null;
 
   departmentId: string;
   consultantId: string;

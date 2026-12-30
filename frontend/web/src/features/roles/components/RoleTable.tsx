@@ -2,7 +2,8 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '../../auth/AuthContext';
-import { countGrantedPermissions, type Role } from '../types';
+import { countGrantedPermissions } from '../permissionCatalog';
+import type { Role } from '../types';
 import { RoleStatusBadge } from './RoleStatusBadge';
 
 interface RoleTableProps {
@@ -49,7 +50,7 @@ export function RoleTable({ roles, sort, onSortChange }: RoleTableProps) {
         </thead>
         <tbody className="divide-y divide-border">
           {roles.map((role) => {
-            const { granted, total } = countGrantedPermissions(role.permissions);
+            const { granted, total } = countGrantedPermissions(role.permissionKeys);
             return (
               <tr key={role.id} className="hover:bg-muted/30">
                 <td className="px-4 py-3">

@@ -62,7 +62,8 @@ public class DiagnosticServicesController : ControllerBase
     /// <summary>Lists diagnostic services with paging, search, sorting, and category/service-type/outsourced/active-status filtering.</summary>
     /// <response code="200">A page of diagnostic services.</response>
     [Authorize]
-    [RequirePermission("diagnostics.view")]
+    // ADR-235: billing and the OP Report read these lists too, so "Open billing and bills" is enough to read them.
+    [RequireAnyPermission("diagnostics.view", "finance-billing.view")]
     [HttpGet]
     public async Task<IActionResult> GetPaged([FromQuery] DiagnosticServiceListQuery query, CancellationToken cancellationToken)
     {
@@ -76,7 +77,8 @@ public class DiagnosticServicesController : ControllerBase
     /// <response code="200">The diagnostic service was found.</response>
     /// <response code="404">No diagnostic service was found for the given id.</response>
     [Authorize]
-    [RequirePermission("diagnostics.view")]
+    // ADR-235: billing and the OP Report read these lists too, so "Open billing and bills" is enough to read them.
+    [RequireAnyPermission("diagnostics.view", "finance-billing.view")]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {

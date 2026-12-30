@@ -10,11 +10,14 @@ export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
   delete: 'Delete',
 };
 
-export type ModulePermissions = Record<PermissionAction, boolean>;
-
 export interface RoleModule {
   id: string;
   label: string;
+  /** The actions this module has in the permission catalog; every one of PERMISSION_ACTIONS
+   * when not set. The matrix shows a dash for the others. */
+  actions?: readonly PermissionAction[];
+  /** A short line under the label: what the module's switches unlock. */
+  hint?: string;
 }
 
 export interface Role {
@@ -22,8 +25,9 @@ export interface Role {
   name: string;
   description: string;
   status: RoleStatus;
-  /** Keyed by RoleModule.id. */
-  permissions: Record<string, ModulePermissions>;
+  /** Every permission key the role holds (ADR-234) — kept whole, so a key the page doesn't
+   * show is saved back unchanged rather than dropped. */
+  permissionKeys: string[];
   /** Sidebar menus turned off for this role, by path (ADR-128). */
   hiddenMenus: string[];
   createdAt: string;
@@ -34,7 +38,8 @@ export interface RoleFormValues {
   name: string;
   description: string;
   status: RoleStatus;
-  permissions: Record<string, ModulePermissions>;
+  permissionKeys: string[];
+  /** Sidebar menus (ADR-128) and Accounts tabs (ADR-233) turned off for this role. */
   hiddenMenus: string[];
 }
 
@@ -44,16 +49,4 @@ export interface RoleListQuery {
   sort?: string;
   search?: string;
   status?: RoleStatus;
-}
-
-export function countGrantedPermissions(permissions: Record<string, ModulePermissions>): { granted: number; total: number } {
-  let granted = 0;
-  let total = 0;
-  for (const modulePerms of Object.values(permissions)) {
-    for (const action of PERMISSION_ACTIONS) {
-      total += 1;
-      if (modulePerms[action]) granted += 1;
-    }
-  }
-  return { granted, total };
 }

@@ -17,6 +17,7 @@ public class LaboratoryDbContext : DbContext
     internal DbSet<LabOrderItem> LabOrderItems => Set<LabOrderItem>();
     internal DbSet<LabResultParameter> LabResultParameters => Set<LabResultParameter>();
     internal DbSet<LabOrderItemEvent> LabOrderItemEvents => Set<LabOrderItemEvent>();
+    internal DbSet<LabSettings> LabSettings => Set<LabSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
