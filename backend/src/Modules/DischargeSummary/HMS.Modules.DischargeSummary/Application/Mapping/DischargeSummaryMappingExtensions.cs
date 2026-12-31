@@ -8,20 +8,29 @@ namespace HMS.Modules.DischargeSummary.Application.Mapping;
 /// </summary>
 internal static class DischargeSummaryMappingExtensions
 {
-    public static DischargeSummaryResponse ToResponse(this Domain.DischargeSummary summary) => new()
+    public static DischargeSummaryResponse ToResponse(
+        this Domain.DischargeSummary summary, IReadOnlyList<DischargeSummaryTemplate> forms, bool canEdit) => new()
     {
         Id = summary.Id,
         AdmissionId = summary.AdmissionId,
         PatientId = summary.PatientId,
         Status = summary.Status,
+        CanEdit = canEdit,
+        Template = DischargeSummaryTemplateResolver.Pick(forms, summary.ChosenTemplate),
+        TemplateChoices = forms.Count > 1 ? forms : [],
+        ReportHeader = ReportHeaderSerializer.Deserialize(summary.ReportHeaderJson),
         FinalDiagnosis = summary.FinalDiagnosis,
+        ProceduresDone = summary.ProceduresDone,
         ChiefComplaints = summary.ChiefComplaints,
         HistoryOfPresentingIllness = summary.HistoryOfPresentingIllness,
         PastMedicalHistory = summary.PastMedicalHistory,
         PastSurgicalHistory = summary.PastSurgicalHistory,
         FamilyHistory = summary.FamilyHistory,
         PersonalHistory = summary.PersonalHistory,
+        DevelopmentalHistory = summary.DevelopmentalHistory,
+        ImmunizationHistory = summary.ImmunizationHistory,
         GeneralExamination = summary.GeneralExamination,
+        HeadToFootExamination = summary.HeadToFootExamination,
         CvsFindings = summary.CvsFindings,
         RsFindings = summary.RsFindings,
         PaFindings = summary.PaFindings,
@@ -42,6 +51,7 @@ internal static class DischargeSummaryMappingExtensions
         AssistantSurgeons = summary.AssistantSurgeons,
         Anaesthetist = summary.Anaesthetist,
         Anaesthesia = summary.Anaesthesia,
+        ScrubNurse = summary.ScrubNurse,
         SurgicalPosition = summary.SurgicalPosition,
         IntraOperativeFindings = summary.IntraOperativeFindings,
         OperativeNotes = summary.OperativeNotes,
@@ -52,6 +62,7 @@ internal static class DischargeSummaryMappingExtensions
         ReviewInstructions = summary.ReviewInstructions,
         EmergencyInstructions = summary.EmergencyInstructions,
         ConditionAtDischarge = summary.ConditionAtDischarge,
+        ObstetricsGynaecology = ObstetricsGynaecologySerializer.Deserialize(summary.ObstetricsGynaecologyJson),
         Medications = summary.Medications
             .OrderBy(m => m.SortOrder)
             .Select(m => new DischargeMedicationResponse
@@ -67,6 +78,8 @@ internal static class DischargeSummaryMappingExtensions
                 NightQty = m.NightQty,
                 DurationDays = m.DurationDays,
                 FoodInstruction = m.FoodInstruction,
+                Frequency = m.Frequency,
+                Quantity = m.Quantity,
             })
             .ToList(),
         PreparedByUserId = summary.PreparedByUserId,

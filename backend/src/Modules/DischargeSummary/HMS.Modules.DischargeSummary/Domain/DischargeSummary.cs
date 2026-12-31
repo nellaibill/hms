@@ -9,9 +9,10 @@ namespace HMS.Modules.DischargeSummary.Domain;
 /// interfaces — never a real cross-schema DB foreign key (docs/DatabaseArchitecture.md §7,
 /// mirrors HMS.Modules.Pharmacy.Domain.PharmacyStockTransaction's identical treatment of
 /// PatientId/AdmissionId). Draft → Finalized is the only state transition; once Finalized,
-/// the caller (DischargeSummaryService) is responsible for rejecting further updates — this
-/// entity itself does not re-check its own Status before applying a mutation, same
-/// convention as HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge.
+/// the caller (DischargeSummaryService) is responsible for rejecting updates that
+/// DischargeSummaryEditRule no longer allows — this entity itself does not re-check its own
+/// Status before applying a mutation, same convention as
+/// HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge.
 /// </summary>
 internal class DischargeSummary : Entity
 {
@@ -24,6 +25,23 @@ internal class DischargeSummary : Entity
     /// UpdateClinicalDetails, never re-read from Admission after creation.</summary>
     public string? FinalDiagnosis { get; private set; }
 
+    /// <summary>A serialized Contracts.DischargeSummaryReportHeader: what the doctor typed over
+    /// the patient/admission details a department's own form prints (ADR-283). Null when nothing
+    /// was, so the printout follows the records.</summary>
+    public string? ReportHeaderJson { get; private set; }
+
+    /// <summary>The form chosen for a department that covers both Obstetrics and Gynaecology
+    /// (ADR-284). Null for every other department, whose name decides.</summary>
+    public DischargeSummaryTemplate? ChosenTemplate { get; private set; }
+
+    /// <summary>A serialized Contracts.ObstetricsGynaecologyDetails (ADR-284). Null when none of it
+    /// is filled in.</summary>
+    public string? ObstetricsGynaecologyJson { get; private set; }
+
+    /// <summary>The "Procedure(s) Done" line of the departments' own forms — see also
+    /// ProcedureName.</summary>
+    public string? ProceduresDone { get; private set; }
+
     // Clinical.
     public string? ChiefComplaints { get; private set; }
     public string? HistoryOfPresentingIllness { get; private set; }
@@ -31,9 +49,12 @@ internal class DischargeSummary : Entity
     public string? PastSurgicalHistory { get; private set; }
     public string? FamilyHistory { get; private set; }
     public string? PersonalHistory { get; private set; }
+    public string? DevelopmentalHistory { get; private set; }
+    public string? ImmunizationHistory { get; private set; }
 
     // Examination — mirrors the source PDF's actual section headings rather than one blob.
     public string? GeneralExamination { get; private set; }
+    public string? HeadToFootExamination { get; private set; }
     public string? CvsFindings { get; private set; }
     public string? RsFindings { get; private set; }
     public string? PaFindings { get; private set; }
@@ -64,6 +85,7 @@ internal class DischargeSummary : Entity
     public string? AssistantSurgeons { get; private set; }
     public string? Anaesthetist { get; private set; }
     public string? Anaesthesia { get; private set; }
+    public string? ScrubNurse { get; private set; }
     public string? SurgicalPosition { get; private set; }
     public string? IntraOperativeFindings { get; private set; }
     public string? OperativeNotes { get; private set; }
@@ -115,8 +137,8 @@ internal class DischargeSummary : Entity
     /// <summary>Replaces every clinical/examination/vitals/course/surgical/advice field in
     /// one call — the PUT endpoint is a full-record update, not per-field PATCH (matches the
     /// approved plan's MVP scope). Caller (DischargeSummaryService) is responsible for
-    /// rejecting this call while Status isn't Draft — this entity does not re-check its own
-    /// Status, same convention as <see cref="Finalize"/> and
+    /// rejecting this call when DischargeSummaryEditRule says so — this entity does not re-check
+    /// its own Status, same convention as <see cref="Finalize"/> and
     /// HMS.Modules.IPD.Domain.Admission.TransferBed/Discharge. Free-text fields are trimmed
     /// and normalized to null when blank, so "cleared" and "never entered" read identically.
     /// </summary>
@@ -208,12 +230,67 @@ internal class DischargeSummary : Entity
         MarkUpdated(updatedBy);
     }
 
+    /// <summary>Replaces the fields only the Orthopaedic form shows (ADR-283), alongside
+    /// <see cref="UpdateClinicalDetails"/> and under the same rules: a full replacement, with the
+    /// caller responsible for rejecting it.</summary>
+    public void UpdateOrthopaedicDetails(
+        string? reportHeaderJson,
+        string? proceduresDone,
+        string? developmentalHistory,
+        string? immunizationHistory,
+        string? headToFootExamination,
+        string? scrubNurse,
+        Guid? updatedBy)
+    {
+        ReportHeaderJson = reportHeaderJson;
+        ProceduresDone = Normalize(proceduresDone);
+        DevelopmentalHistory = Normalize(developmentalHistory);
+        ImmunizationHistory = Normalize(immunizationHistory);
+        HeadToFootExamination = Normalize(headToFootExamination);
+        ScrubNurse = Normalize(scrubNurse);
+
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>Replaces what only the Obstetrics and Gynaecology forms hold (ADR-284), under the
+    /// same rules as <see cref="UpdateClinicalDetails"/>. A null template keeps the one chosen
+    /// before; the caller checks that the department offers it.</summary>
+    public void UpdateObstetricsGynaecologyDetails(DischargeSummaryTemplate? chosenTemplate, string? detailsJson, Guid? updatedBy)
+    {
+        ChosenTemplate = chosenTemplate ?? ChosenTemplate;
+        ObstetricsGynaecologyJson = detailsJson;
+
+        MarkUpdated(updatedBy);
+    }
+
+    /// <summary>Fills a new draft with what the hospital already has on record (ADR-283). Only
+    /// for a summary that has just been created — it overwrites these fields. Not an edit, so
+    /// UpdatedAt stays empty.</summary>
+    public void Prefill(DischargeSummaryPrefill prefill)
+    {
+        ReportHeaderJson = prefill.ReportHeaderJson;
+        ObstetricsGynaecologyJson = prefill.ObstetricsGynaecologyJson;
+        ProceduresDone = Normalize(prefill.ProceduresDone);
+        ChiefComplaints = Normalize(prefill.ChiefComplaints);
+        HistoryOfPresentingIllness = Normalize(prefill.HistoryOfPresentingIllness);
+        GeneralExamination = Normalize(prefill.GeneralExamination);
+        HeightCm = prefill.HeightCm;
+        WeightKg = prefill.WeightKg;
+        PulseRate = prefill.PulseRate;
+        RespiratoryRate = prefill.RespiratoryRate;
+        TemperatureF = prefill.TemperatureF;
+        SpO2Percent = prefill.SpO2Percent;
+        BloodPressure = Normalize(prefill.BloodPressure);
+        CourseInHospital = Normalize(prefill.CourseInHospital);
+        ReviewInstructions = Normalize(prefill.ReviewInstructions);
+    }
+
     /// <summary>Fully replaces the medication list — delete-then-reinsert list-sync, no
     /// separate per-line CRUD endpoints (matches the approved plan's MVP scope). Caller
     /// (DischargeSummaryService) constructs each new DischargeMedication via
     /// DischargeMedication.Create beforehand, already carrying this aggregate's Id and the
-    /// intended SortOrder. Caller is responsible for rejecting this call while Status isn't
-    /// Draft, same convention as UpdateClinicalDetails.</summary>
+    /// intended SortOrder. Caller is responsible for rejecting this call, same convention as
+    /// UpdateClinicalDetails.</summary>
     public void ReplaceMedications(IEnumerable<DischargeMedication> medications, Guid? updatedBy)
     {
         _medications.Clear();

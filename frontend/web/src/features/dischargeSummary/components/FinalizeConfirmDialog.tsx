@@ -12,9 +12,9 @@ interface FinalizeConfirmDialogProps {
 }
 
 /**
- * Confirms the irreversible Finalize action — once a discharge summary is Finalized it can
- * no longer be edited (PUT is rejected once Status is Finalized), so this gate exists
- * specifically because the action can't be undone from the UI. The Prepared/Checked/
+ * Confirms the irreversible Finalize action — a Finalized discharge summary never goes back to
+ * Draft, and can be edited only that day and by an Admin after it (ADR-285), so this gate
+ * exists specifically because the action can't be undone from the UI. The Prepared/Checked/
  * Consultant Approved By sign-off is chosen ahead of time on the Finalization section
  * (FinalizationCard) and simply carried through by the caller on confirm.
  */
@@ -28,7 +28,8 @@ export function FinalizeConfirmDialog({ open, isSubmitting, apiError, onOpenChan
             Finalize Discharge Summary
           </DialogTitle>
           <DialogDescription>
-            Once finalized, this discharge summary can no longer be edited. This action cannot be undone. Continue?
+            Once finalized, this discharge summary can be edited only until the end of today. After that, only an Admin or Super Admin can edit it.
+            This action cannot be undone. Continue?
           </DialogDescription>
         </DialogHeader>
 

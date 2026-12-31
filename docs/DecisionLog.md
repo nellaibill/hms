@@ -37,6 +37,68 @@ _To be documented._
 
 ## Decisions
 
+### ADR-285: A finalized discharge summary can still be corrected
+**Date:** 2026-12-28
+**Status:** Accepted (replaces the lock on finalizing, for every form)
+
+**Context**
+Finalizing locked a discharge summary for everyone, so a mistake noticed a minute later could not be put right. The user asked that Admin and Super Admin can edit the three departments' forms on any day, and other roles only on the current day, and then that the standard form follows the same rule.
+
+**Decision**
+- **Every form, the standard one included:** a finalized summary stays editable until midnight (hospital time) of the day it was finalized, for every role with discharge-summary.edit. After that only an Admin or Super Admin can save it. A draft can be edited on any day, as before.
+- **Who counts as Admin** is read as Billing reads it (ADR-228): the Super Admin or Hospital Administrator sign-in, or a role named "Admin". They still need discharge-summary.edit on the Roles page.
+- **It stays finalized.** Editing doesn't change when or by whom it was finalized, so saving again doesn't keep it open for another day. The Obstetrics or Gynaecology choice and the Prepared by, Checked by and Approved by names stay as finalized.
+- **The API decides** and tells the web app with `canEdit`, by the server's clock. A page left open past midnight gets the refusal when it saves.
+
+**Consequences**
+- API and web go together. No Migrate.
+- It applies to summaries finalized before this change too: an Admin or Super Admin can edit those as well.
+- The summary keeps who changed it last and when, but not what it said before. A PDF printed earlier can differ from the current one.
+- 2,762 unit and 131 architecture tests pass. The screens were checked in a browser with made-up data, not with a real sign-in.
+
+### ADR-284: Obstetrics and Gynaecology have their own discharge summary forms and printouts
+**Date:** 2026-12-28
+**Status:** Accepted (extends ADR-283)
+
+**Context**
+The hospital's "Discharge Summary" Word file holds two forms, four pages for Obstetrics and three for Gynaecology. The user asked for them as two separate templates, each with its own web form, in the same way as Orthopaedics (ADR-283): what HMS already knows filled in, the rest blank, everything editable in a text box.
+
+**Decision**
+- **The department's name still picks the form.** "Obstetrics" gets the Obstetrics form and "Gynaecology" or "Gynecology" the Gynaecology one. The code only counts when the name says nothing.
+- **A joint department asks.** Lakshmi Hospitals has one "Obs & Gyn" department, so nothing on record says which form a patient needs. The edit page asks first, and the choice is saved with the summary (`chosen_template`). It can be changed until the summary is finalized, and what was typed is kept. Without a choice the API refuses to finalize.
+- **The two forms share their code and their storage.** They are alike but for a few boxes, so there is one form component, one printout and one set of fields, each showing its own part. Fields the other forms have too stay in their own columns. The rest is one `obstetrics_gynaecology` value, only ever read whole. Discharge drugs gain a Quantity.
+- **Filled in when the draft is created:** what ADR-283 fills in, with complaints and history joined in the one History box; the first vitals for Clinical Examination and the last for Condition at Discharge; Treatment Given from the admission's medication orders; Investigations and Hb from its verified lab tests. W/O is the patient's Spouse contact.
+- **The form's ready-made wording is on buttons, not filled in.** The Word file comes with sentences such as "All antenatal scans were normal" and "Afebrile, Vitals stable". Left unread they would state things nobody checked, so the doctor adds them box by box. Open places, and the example patient's own details in the Gynaecology form, are `____`.
+- **The printout** follows the Word forms like ADR-283's does. The drawing code both need moved to `departmentFormPdf.ts`; the Orthopaedic printout came out identical before and after. The records department's form number is printed for Lakshmi Hospitals only.
+
+**Consequences**
+- API and web go together, and the discharge summary database needs Migrate (`AddObstetricsGynaecologyDischargeSummary`: three new optional columns, no data changed).
+- Drafts created before this release open on the new forms, but the new fields are not filled in afterwards. In a joint department, a summary finalized earlier keeps the standard printout.
+- LMP, EDC, parity and earlier deliveries are recorded nowhere else in HMS, so they are always typed in.
+- 2,736 unit and 131 architecture tests pass. The forms, saving and the PDFs were checked in a browser with made-up data, not against a live database.
+
+### ADR-283: Orthopaedics has its own discharge summary form and printout
+**Date:** 2026-12-28
+**Status:** Accepted
+
+**Context**
+Every department used one discharge summary form and one PDF. The hospital's Orthopaedic department has its own four-page "Orthopaedic Discharge Summary" Word form, with details the standard one doesn't ask for. The user asked for the report in that format, with what HMS already knows filled in, the rest left blank, and every field editable in a text box.
+
+**Decision**
+- **The admission's department picks the form.** A department whose name or code contains "Ortho" (Orthopaedics, Orthopedics, ORTHO) gets the Orthopaedic form. The API works it out each time and returns it as `template`, so nothing is set up per hospital. Every other department keeps the form and PDF it had.
+- **New fields:** Procedure(s) Done, Developmental History (Paed), Immunization History (Paed), Head to Foot Examination (Paed), Scrub Nurse, and a Frequency for each discharge drug.
+- **Patient and admission details are text boxes too.** They show what the records say. What is typed over one is kept in `report_header` for that summary alone; the patient and the admission are never changed. A detail nobody touched is stored as null and keeps following the records, so a discharge date entered later still prints.
+- **Filled in when the draft is created:** Procedure(s) Done from completed procedure orders; complaints, history and examination from the latest OPD note in the same department within 90 days before admission; the latest IPD vitals; course and review from the discharge details; and the referral doctor from the admission's visit. Text too long for its field is left out rather than cut. Discharge drugs and surgeon stay blank, because ward orders are not a discharge prescription.
+- **Drug Allergy lists drug allergies only.** With none on record it prints blank, not "None": not recorded is not the same as not allergic.
+- **The PDF follows the Word form** in its order, wording, colours and positions. A blank field keeps its label and space for writing by hand. Long text first uses up the blank space on its page, then carries on to an extra page. A draft says so in the bottom margin.
+- **The logo's plain background is cleared** for this printout, so a logo saved on grey doesn't print as a block. The watermark is the Compact Logo if there is one, else the emblem cut from the main logo.
+
+**Consequences**
+- API and web go together, and the discharge summary database needs Migrate (`AddOrthopaedicDischargeSummary`: seven new optional columns, no data changed).
+- Drafts created before this release open on the new form, but their clinical fields are not filled in afterwards.
+- A department named without "Ortho" (such as "Bone and Joint") gets the standard form.
+- 2,708 unit and 131 architecture tests pass. The form, saving and the PDF were checked in a browser with made-up data, not against a live database.
+
 ### ADR-282: Every role sees any day in Accounts and Finance again
 **Date:** 2026-12-28
 **Status:** Accepted (reverts ADR-280 and ADR-281)

@@ -5,6 +5,7 @@ import { PageBanner } from '@/components/PageBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast-context';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useAdmissionQuery } from '@/features/ipd/admissions';
 import { usePatientQuery } from '@/features/patients';
 import {
@@ -23,6 +24,7 @@ export default function DischargeSummaryViewPage() {
   const directoryQuery = useStaffDirectoryQuery();
   const pdfExport = useDischargeSummaryPdfExport();
   const { toast } = useToast();
+  const { hasPermission } = useAuth();
 
   if (isAdmissionPending || isPatientPending || summaryQuery.isPending) {
     return (
@@ -86,11 +88,11 @@ export default function DischargeSummaryViewPage() {
             {pdfExport.isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Download PDF
           </Button>
-          {summary.status === 'Draft' && (
+          {(summary.status === 'Draft' || (summary.canEdit && hasPermission('discharge-summary.edit'))) && (
             <Button asChild variant="outline" className="gap-1.5">
               <Link to={`/clinical/ipd/admissions/${admission.id}/discharge-summary/edit`}>
                 <Pencil className="h-4 w-4" />
-                Continue Editing
+                {summary.status === 'Draft' ? 'Continue Editing' : 'Edit'}
               </Link>
             </Button>
           )}

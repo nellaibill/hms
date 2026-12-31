@@ -1,6 +1,6 @@
 import { ApiError, type DischargeSummaryDraftSuggestion, type DischargeSummaryFormValues } from '@hms/shared';
 import { Loader2, Sparkles } from 'lucide-react';
-import type { UseFormGetValues, UseFormSetValue } from 'react-hook-form';
+import type { FieldPath, UseFormGetValues, UseFormSetValue } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-context';
@@ -35,10 +35,20 @@ function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (typeof value === 'number' && Number.isNaN(value));
 }
 
+/** One suggested value and the box it goes in. */
+export type DraftEntry = [name: FieldPath<DischargeSummaryFormValues>, value: string | number | null | undefined];
+
+/** Each suggestion goes in the box of the same name. */
+function sameNameEntries(suggestion: DischargeSummaryDraftSuggestion): DraftEntry[] {
+  return [...TEXT_KEYS, ...NUMBER_KEYS].map((key) => [key, suggestion[key]]);
+}
+
 interface AiDraftPanelProps {
   summaryId: string;
   getValues: UseFormGetValues<DischargeSummaryFormValues>;
   setValue: UseFormSetValue<DischargeSummaryFormValues>;
+  /** For a form with other boxes than the standard one. */
+  toEntries?: (suggestion: DischargeSummaryDraftSuggestion) => DraftEntry[];
 }
 
 /**
@@ -47,7 +57,7 @@ interface AiDraftPanelProps {
  * fields that are currently empty are filled — text the clinician already wrote is never
  * overwritten — and nothing is saved until they use Save Draft as usual.
  */
-export function AiDraftPanel({ summaryId, getValues, setValue }: AiDraftPanelProps) {
+export function AiDraftPanel({ summaryId, getValues, setValue, toEntries = sameNameEntries }: AiDraftPanelProps) {
   const { toast } = useToast();
   const mutation = useAiDraftDischargeSummaryMutation();
 
@@ -55,22 +65,10 @@ export function AiDraftPanel({ summaryId, getValues, setValue }: AiDraftPanelPro
     let filled = 0;
     let kept = 0;
 
-    for (const key of TEXT_KEYS) {
-      const suggested = suggestion[key];
-      if (isBlank(suggested)) continue;
-      if (isBlank(getValues(key))) {
-        setValue(key, suggested as string, { shouldDirty: true });
-        filled += 1;
-      } else {
-        kept += 1;
-      }
-    }
-
-    for (const key of NUMBER_KEYS) {
-      const suggested = suggestion[key];
-      if (isBlank(suggested)) continue;
-      if (isBlank(getValues(key))) {
-        setValue(key, suggested as number, { shouldDirty: true });
+    for (const [name, suggested] of toEntries(suggestion)) {
+      if (suggested === undefined || isBlank(suggested)) continue;
+      if (isBlank(getValues(name))) {
+        setValue(name, suggested, { shouldDirty: true });
         filled += 1;
       } else {
         kept += 1;

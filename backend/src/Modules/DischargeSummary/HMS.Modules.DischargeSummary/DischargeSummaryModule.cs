@@ -42,6 +42,8 @@ public static class DischargeSummaryModule
 
         services.AddScoped<IDischargeSummaryRepository, DischargeSummaryRepository>();
         services.AddScoped<IDischargeSummaryService, DischargeSummaryService>();
+        services.AddScoped<IDischargeSummaryTemplateResolver, DischargeSummaryTemplateResolver>();
+        services.AddScoped<IDischargeSummaryPrefillService, DischargeSummaryPrefillService>();
 
         // Provider (Claude/OpenAI) is chosen once at startup from Ai:Provider — see AddHmsAiExtractor.
         services.AddHmsAiExtractor(configuration);

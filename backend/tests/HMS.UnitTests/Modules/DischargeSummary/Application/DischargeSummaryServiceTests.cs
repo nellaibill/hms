@@ -2,6 +2,7 @@ using FluentAssertions;
 using HMS.Modules.DischargeSummary.Application;
 using HMS.Modules.DischargeSummary.Application.Abstractions;
 using HMS.Modules.DischargeSummary.Contracts;
+using HMS.Modules.DischargeSummary.Domain;
 using HMS.Modules.IPD.Application;
 using HMS.Modules.Patients.Application;
 using HMS.Shared.Kernel;
@@ -19,6 +20,8 @@ public class DischargeSummaryServiceTests
     private readonly IDischargeSummaryRepository _repository = Substitute.For<IDischargeSummaryRepository>();
     private readonly IAdmissionService _admissionService = Substitute.For<IAdmissionService>();
     private readonly IPatientService _patientService = Substitute.For<IPatientService>();
+    private readonly IDischargeSummaryTemplateResolver _templateResolver = Substitute.For<IDischargeSummaryTemplateResolver>();
+    private readonly IDischargeSummaryPrefillService _prefillService = Substitute.For<IDischargeSummaryPrefillService>();
     private readonly ILogger<DischargeSummaryService> _logger = Substitute.For<ILogger<DischargeSummaryService>>();
     private readonly DischargeSummaryService _sut;
 
@@ -27,7 +30,8 @@ public class DischargeSummaryServiceTests
 
     public DischargeSummaryServiceTests()
     {
-        _sut = new DischargeSummaryService(_repository, _admissionService, _patientService, _logger);
+        _sut = new DischargeSummaryService(_repository, _admissionService, _patientService, _templateResolver, _prefillService, _logger);
+        DepartmentUses(DischargeSummaryTemplate.Standard);
 
         // Happy-path defaults: a Discharged admission with no existing summary, and a valid
         // patient. Each failure-path test overrides the relevant substitute.
@@ -44,6 +48,19 @@ public class DischargeSummaryServiceTests
             .Returns(Result<PatientResponse>.Success(new PatientResponse { FirstName = "John", LastName = "Doe" }));
     }
 
+    private void DepartmentUses(params DischargeSummaryTemplate[] forms)
+    {
+        _templateResolver.GetFormsForDepartmentAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(forms);
+        _templateResolver.GetFormsForAdmissionAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(forms);
+    }
+
+    private HMS.Modules.DischargeSummary.Domain.DischargeSummary ExistingDraft()
+    {
+        var summary = HMS.Modules.DischargeSummary.Domain.DischargeSummary.Create(_admissionId, _patientId, "Initial", null);
+        _repository.GetByIdAsync(summary.Id, Arg.Any<CancellationToken>()).Returns(summary);
+        return summary;
+    }
+
     [Fact]
     public async Task CreateDraftAsync_WithDischargedAdmissionAndNoExisting_CreatesDraftWithPrefilledFinalDiagnosis()
     {
@@ -56,6 +73,178 @@ public class DischargeSummaryServiceTests
         result.Value.PatientId.Should().Be(_patientId);
         await _repository.Received(1).AddAsync(Arg.Any<HMS.Modules.DischargeSummary.Domain.DischargeSummary>(), Arg.Any<CancellationToken>());
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateDraftAsync_ForAnotherDepartment_IsStandardAndTakesNoPrefill()
+    {
+        var result = await _sut.CreateDraftAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(DischargeSummaryTemplate.Standard);
+        result.Value.ChiefComplaints.Should().BeNull();
+        await _prefillService.DidNotReceive().BuildOrthopaedicAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>());
+        await _prefillService.DidNotReceive().BuildObstetricsGynaecologyAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateDraftAsync_ForOrthopaedics_FillsTheDraftFromTheRecords()
+    {
+        DepartmentUses(DischargeSummaryTemplate.Orthopaedic);
+        _prefillService.BuildOrthopaedicAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>()).Returns(new DischargeSummaryPrefill
+        {
+            ReportHeaderJson = """{"referralDoctor":"Dr. Selvakumar"}""",
+            ChiefComplaints = "Pain in the right hip",
+            PulseRate = 82,
+        });
+
+        var result = await _sut.CreateDraftAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(DischargeSummaryTemplate.Orthopaedic);
+        result.Value.FinalDiagnosis.Should().Be("Acute appendicitis");
+        result.Value.ChiefComplaints.Should().Be("Pain in the right hip");
+        result.Value.PulseRate.Should().Be(82);
+        result.Value.ReportHeader.ReferralDoctor.Should().Be("Dr. Selvakumar");
+        result.Value.ReportHeader.PatientName.Should().BeNull();
+        result.Value.UpdatedAt.Should().BeNull("a prefilled draft hasn't been edited yet");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_KeepsTheOrthopaedicFields()
+    {
+        var summary = ExistingDraft();
+        DepartmentUses(DischargeSummaryTemplate.Orthopaedic);
+
+        var result = await _sut.UpdateAsync(
+            summary.Id,
+            new UpdateDischargeSummaryRequest
+            {
+                ReportHeader = new DischargeSummaryReportHeader { WardBed = " Deluxe / 204 ", DrugAllergy = "" },
+                ProceduresDone = "Right hemiarthroplasty",
+                DevelopmentalHistory = "Normal",
+                ImmunizationHistory = "Up to date",
+                HeadToFootExamination = "No other injury",
+                ScrubNurse = "Muthulakshmi",
+                Medications = [new DischargeMedicationRequest { DrugName = "Aceclofenac", Dose = "100mg", Route = "Oral", Frequency = " BD " }],
+            },
+            actorId: null,
+            canEditAnyDay: false,
+            CancellationToken.None);
+
+        var saved = result.Value!;
+        saved.Template.Should().Be(DischargeSummaryTemplate.Orthopaedic);
+        saved.ReportHeader.WardBed.Should().Be("Deluxe / 204");
+        saved.ReportHeader.DrugAllergy.Should().Be("", "a detail the doctor cleared stays cleared");
+        saved.ReportHeader.PatientName.Should().BeNull("it still follows the patient's record");
+        saved.ProceduresDone.Should().Be("Right hemiarthroplasty");
+        saved.DevelopmentalHistory.Should().Be("Normal");
+        saved.ImmunizationHistory.Should().Be("Up to date");
+        saved.HeadToFootExamination.Should().Be("No other injury");
+        saved.ScrubNurse.Should().Be("Muthulakshmi");
+        saved.Medications.Single().Frequency.Should().Be("BD");
+    }
+
+    [Theory]
+    [InlineData(DischargeSummaryTemplate.Obstetrics)]
+    [InlineData(DischargeSummaryTemplate.Gynaecology)]
+    public async Task CreateDraftAsync_ForOneOfTheTwo_OpensItsOwnFormFilledFromTheRecords(DischargeSummaryTemplate form)
+    {
+        DepartmentUses(form);
+        _prefillService.BuildObstetricsGynaecologyAsync(Arg.Any<AdmissionResponse>(), Arg.Any<CancellationToken>()).Returns(new DischargeSummaryPrefill
+        {
+            ObstetricsGynaecologyJson = """{"treatmentGiven":"1. Inj. Paracetamol 1g IV","hbAtDischarge":"10.8"}""",
+            HistoryOfPresentingIllness = "Pain in the lower abdomen",
+        });
+
+        var result = await _sut.CreateDraftAsync(_admissionId, actorId: null, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(form);
+        result.Value.TemplateChoices.Should().BeEmpty("the department's name decides");
+        result.Value.HistoryOfPresentingIllness.Should().Be("Pain in the lower abdomen");
+        result.Value.ObstetricsGynaecology.TreatmentGiven.Should().Be("1. Inj. Paracetamol 1g IV");
+        result.Value.ObstetricsGynaecology.HbAtDischarge.Should().Be("10.8");
+        result.Value.ObstetricsGynaecology.PreviousDeliveries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ObsAndGyn_LeavesTheFormToBeChosen_AndKeepsTheChoice()
+    {
+        DepartmentUses(DischargeSummaryTemplate.Obstetrics, DischargeSummaryTemplate.Gynaecology);
+        var summary = ExistingDraft();
+
+        var opened = await _sut.GetByIdAsync(summary.Id, canEditAnyDay: false, CancellationToken.None);
+        opened.Value!.Template.Should().Be(DischargeSummaryTemplate.Standard);
+        opened.Value.TemplateChoices.Should().Equal(DischargeSummaryTemplate.Obstetrics, DischargeSummaryTemplate.Gynaecology);
+
+        var early = await _sut.FinalizeAsync(summary.Id, new FinalizeDischargeSummaryRequest(), actorId: null, CancellationToken.None);
+        early.ErrorCode.Should().Be(DischargeSummaryErrorCodes.FormNotChosen);
+        summary.Status.Should().Be(DischargeSummaryStatus.Draft);
+
+        var saved = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest { Template = DischargeSummaryTemplate.Gynaecology }, null, canEditAnyDay: false, CancellationToken.None);
+        saved.Value!.Template.Should().Be(DischargeSummaryTemplate.Gynaecology);
+
+        var savedAgain = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest(), null, canEditAnyDay: false, CancellationToken.None);
+        savedAgain.Value!.Template.Should().Be(DischargeSummaryTemplate.Gynaecology, "a save that doesn't mention the form keeps it");
+
+        var switched = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest { Template = DischargeSummaryTemplate.Obstetrics }, null, canEditAnyDay: false, CancellationToken.None);
+        switched.Value!.Template.Should().Be(DischargeSummaryTemplate.Obstetrics);
+
+        (await _sut.FinalizeAsync(summary.Id, new FinalizeDischargeSummaryRequest(), null, CancellationToken.None)).IsSuccess.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(DischargeSummaryTemplate.Orthopaedic)]
+    [InlineData(DischargeSummaryTemplate.Standard)]
+    public async Task UpdateAsync_IgnoresAFormTheDepartmentDoesNotUse(DischargeSummaryTemplate departments)
+    {
+        DepartmentUses(departments);
+        var summary = ExistingDraft();
+
+        var result = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest { Template = DischargeSummaryTemplate.Obstetrics }, null, canEditAnyDay: false, CancellationToken.None);
+
+        result.Value!.Template.Should().Be(departments);
+        summary.ChosenTemplate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_KeepsTheObstetricsAndGynaecologyFields()
+    {
+        DepartmentUses(DischargeSummaryTemplate.Obstetrics);
+        var summary = ExistingDraft();
+
+        var result = await _sut.UpdateAsync(
+            summary.Id,
+            new UpdateDischargeSummaryRequest
+            {
+                ReportHeader = new DischargeSummaryReportHeader { HusbandName = " Murugan ", BloodGroup = "" },
+                ObstetricsGynaecology = new ObstetricsGynaecologyDetails
+                {
+                    Indication = " Previous LSCS ",
+                    Edc = "12/01/2027",
+                    PsFindings = "   ",
+                    PreviousDeliveries =
+                    [
+                        new PreviousDelivery { Year = "2022", ModeOfDelivery = "LSCS", BabyDetails = " Girl, 2.9 kg " },
+                        new PreviousDelivery { Year = " " },
+                    ],
+                },
+                Medications = [new DischargeMedicationRequest { DrugName = "Tab. Iron", Dose = "100mg", Route = "Oral", Quantity = " 30 " }],
+            },
+            actorId: null,
+            canEditAnyDay: false,
+            CancellationToken.None);
+
+        var saved = result.Value!;
+        saved.ReportHeader.HusbandName.Should().Be("Murugan");
+        saved.ReportHeader.BloodGroup.Should().Be("", "a detail the doctor cleared stays cleared");
+        saved.ObstetricsGynaecology.Indication.Should().Be("Previous LSCS");
+        saved.ObstetricsGynaecology.Edc.Should().Be("12/01/2027");
+        saved.ObstetricsGynaecology.PsFindings.Should().BeNull();
+        saved.ObstetricsGynaecology.PreviousDeliveries.Should().ContainSingle("an empty row isn't a delivery")
+            .Which.BabyDetails.Should().Be("Girl, 2.9 kg");
+        saved.Medications.Single().Quantity.Should().Be("30");
+
+        await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest { ObstetricsGynaecology = new ObstetricsGynaecologyDetails() }, null, canEditAnyDay: false, CancellationToken.None);
+        summary.ObstetricsGynaecologyJson.Should().BeNull("nothing is stored for a blank form");
     }
 
     [Fact]
@@ -120,7 +309,7 @@ public class DischargeSummaryServiceTests
     {
         _repository.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((HMS.Modules.DischargeSummary.Domain.DischargeSummary?)null);
 
-        var result = await _sut.GetByIdAsync(Guid.NewGuid(), CancellationToken.None);
+        var result = await _sut.GetByIdAsync(Guid.NewGuid(), canEditAnyDay: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(DischargeSummaryErrorCodes.NotFound);
@@ -142,6 +331,7 @@ public class DischargeSummaryServiceTests
                 ConditionAtDischarge = "Stable",
             },
             actorId: null,
+            canEditAnyDay: false,
             CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
@@ -196,6 +386,7 @@ public class DischargeSummaryServiceTests
                 ],
             },
             actorId: null,
+            canEditAnyDay: false,
             CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
@@ -214,20 +405,109 @@ public class DischargeSummaryServiceTests
         summary.ReplaceMedications([existingLine], updatedBy: null);
         _repository.GetByIdAsync(summary.Id, Arg.Any<CancellationToken>()).Returns(summary);
 
-        var result = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest(), actorId: null, CancellationToken.None);
+        var result = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest(), actorId: null, canEditAnyDay: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.Medications.Should().BeEmpty();
     }
 
+    private HMS.Modules.DischargeSummary.Domain.DischargeSummary ExistingFinalized(
+        DateTime finalizedAt, DischargeSummaryTemplate? chosen = null)
+    {
+        var summary = ExistingDraft();
+        summary.UpdateObstetricsGynaecologyDetails(chosen, null, null);
+        summary.Finalize(Guid.NewGuid(), null, null, finalizedAt, Guid.NewGuid());
+        return summary;
+    }
+
+    [Theory]
+    [InlineData(DischargeSummaryTemplate.Standard)]
+    [InlineData(DischargeSummaryTemplate.Orthopaedic)]
+    [InlineData(DischargeSummaryTemplate.Obstetrics)]
+    [InlineData(DischargeSummaryTemplate.Gynaecology)]
+    public async Task UpdateAsync_FinalizedToday_SavesForAnyone_AndStaysFinalized(DischargeSummaryTemplate form)
+    {
+        DepartmentUses(form);
+        var finalizedAt = DateTime.UtcNow;
+        var summary = ExistingFinalized(finalizedAt);
+        var (preparedBy, finalizedBy) = (summary.PreparedByUserId, summary.FinalizedByUserId);
+
+        var result = await _sut.UpdateAsync(
+            summary.Id, new UpdateDischargeSummaryRequest { FinalDiagnosis = "Corrected" }, Guid.NewGuid(), canEditAnyDay: false, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.FinalDiagnosis.Should().Be("Corrected");
+        result.Value.CanEdit.Should().BeTrue();
+        // Correcting it doesn't finalize it anew, so it can't be kept open day after day.
+        result.Value.Status.Should().Be(DischargeSummaryStatus.Finalized);
+        result.Value.FinalizedAt.Should().Be(finalizedAt);
+        result.Value.PreparedByUserId.Should().Be(preparedBy);
+        result.Value.FinalizedByUserId.Should().Be(finalizedBy);
+        await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(DischargeSummaryTemplate.Standard)]
+    [InlineData(DischargeSummaryTemplate.Orthopaedic)]
+    [InlineData(DischargeSummaryTemplate.Obstetrics)]
+    [InlineData(DischargeSummaryTemplate.Gynaecology)]
+    public async Task UpdateAsync_FinalizedEarlier_SavesOnlyForAdmins(DischargeSummaryTemplate form)
+    {
+        DepartmentUses(form);
+        var summary = ExistingFinalized(DateTime.UtcNow.AddDays(-3));
+        var request = new UpdateDischargeSummaryRequest { FinalDiagnosis = "Corrected" };
+
+        var refused = await _sut.UpdateAsync(summary.Id, request, null, canEditAnyDay: false, CancellationToken.None);
+
+        refused.IsSuccess.Should().BeFalse();
+        refused.ErrorCode.Should().Be(DischargeSummaryErrorCodes.NotDraft);
+        refused.Error.Should().Contain("Only an Admin or Super Admin");
+        summary.FinalDiagnosis.Should().Be("Initial");
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+
+        var saved = await _sut.UpdateAsync(summary.Id, request, null, canEditAnyDay: true, CancellationToken.None);
+
+        saved.IsSuccess.Should().BeTrue();
+        saved.Value!.FinalDiagnosis.Should().Be("Corrected");
+        saved.Value.CanEdit.Should().BeTrue();
+    }
+
     [Fact]
-    public async Task UpdateAsync_WhenAlreadyFinalized_ReturnsNotDraftFailure()
+    public async Task UpdateAsync_AfterFinalizing_KeepsTheChosenForm()
+    {
+        DepartmentUses(DischargeSummaryTemplate.Obstetrics, DischargeSummaryTemplate.Gynaecology);
+        var summary = ExistingFinalized(DateTime.UtcNow, DischargeSummaryTemplate.Obstetrics);
+
+        var result = await _sut.UpdateAsync(
+            summary.Id, new UpdateDischargeSummaryRequest { Template = DischargeSummaryTemplate.Gynaecology }, null, canEditAnyDay: true, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Template.Should().Be(DischargeSummaryTemplate.Obstetrics);
+    }
+
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(0, true, true)]
+    [InlineData(-3, false, false)]
+    [InlineData(-3, true, true)]
+    public async Task GetAsync_SaysWhetherTheCallerCanStillEdit(int finalizedDaysAgo, bool canEditAnyDay, bool expected)
+    {
+        DepartmentUses(DischargeSummaryTemplate.Orthopaedic);
+        var summary = ExistingFinalized(DateTime.UtcNow.AddDays(finalizedDaysAgo));
+        _repository.GetByAdmissionIdAsync(_admissionId, Arg.Any<CancellationToken>()).Returns(summary);
+
+        (await _sut.GetByIdAsync(summary.Id, canEditAnyDay, CancellationToken.None)).Value!.CanEdit.Should().Be(expected);
+        (await _sut.GetByAdmissionIdAsync(_admissionId, canEditAnyDay, CancellationToken.None)).Value!.CanEdit.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenFinalizedYesterday_ReturnsNotDraftFailure()
     {
         var summary = HMS.Modules.DischargeSummary.Domain.DischargeSummary.Create(_admissionId, _patientId, "Diagnosis", null);
-        summary.Finalize(null, null, null, DateTime.UtcNow, null);
+        summary.Finalize(null, null, null, DateTime.UtcNow.AddDays(-1), null);
         _repository.GetByIdAsync(summary.Id, Arg.Any<CancellationToken>()).Returns(summary);
 
-        var result = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest(), actorId: null, CancellationToken.None);
+        var result = await _sut.UpdateAsync(summary.Id, new UpdateDischargeSummaryRequest(), actorId: null, canEditAnyDay: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(DischargeSummaryErrorCodes.NotDraft);
@@ -239,7 +519,7 @@ public class DischargeSummaryServiceTests
     {
         _repository.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((HMS.Modules.DischargeSummary.Domain.DischargeSummary?)null);
 
-        var result = await _sut.UpdateAsync(Guid.NewGuid(), new UpdateDischargeSummaryRequest(), actorId: null, CancellationToken.None);
+        var result = await _sut.UpdateAsync(Guid.NewGuid(), new UpdateDischargeSummaryRequest(), actorId: null, canEditAnyDay: false, CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be(DischargeSummaryErrorCodes.NotFound);

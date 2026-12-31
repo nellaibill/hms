@@ -24,11 +24,16 @@ internal static class DischargeSummaryErrorCodes
     /// defense-in-depth (the patient could theoretically be soft-deleted after admission).</summary>
     public const string InvalidPatient = "DISCHARGE_SUMMARY.INVALID_PATIENT";
 
-    /// <summary>Update was attempted while Status is already Finalized.</summary>
+    /// <summary>Update was attempted on a Finalized summary the caller can no longer change — see
+    /// DischargeSummaryEditRule.</summary>
     public const string NotDraft = "DISCHARGE_SUMMARY.NOT_DRAFT";
 
     /// <summary>Finalize was attempted while Status is already Finalized.</summary>
     public const string AlreadyFinalized = "DISCHARGE_SUMMARY.ALREADY_FINALIZED";
+
+    /// <summary>Finalize was attempted on a summary whose department has both an Obstetrics and a
+    /// Gynaecology form, before one was chosen — see ADR-284.</summary>
+    public const string FormNotChosen = "DISCHARGE_SUMMARY.FORM_NOT_CHOSEN";
 
     /// <summary>AI drafting was attempted but no API key is configured for the selected
     /// Ai:Provider — surfaced as a real error (the clinician is waiting), never a silent no-op.</summary>

@@ -35,6 +35,14 @@ internal class DischargeSummaryConfiguration : IEntityTypeConfiguration<Domain.D
 
         builder.Property(x => x.FinalDiagnosis).HasColumnName("final_diagnosis").HasMaxLength(2000);
 
+        // The departments' own forms (ADR-283, ADR-284). The header and the Obstetrics/Gynaecology
+        // details are only ever read and printed whole, never queried, so each is one jsonb value
+        // rather than a column for every box on the form.
+        builder.Property(x => x.ReportHeaderJson).HasColumnName("report_header").HasColumnType("jsonb");
+        builder.Property(x => x.ObstetricsGynaecologyJson).HasColumnName("obstetrics_gynaecology").HasColumnType("jsonb");
+        builder.Property(x => x.ChosenTemplate).HasColumnName("chosen_template").HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.ProceduresDone).HasColumnName("procedures_done").HasMaxLength(2000);
+
         // Clinical.
         builder.Property(x => x.ChiefComplaints).HasColumnName("chief_complaints").HasMaxLength(2000);
         builder.Property(x => x.HistoryOfPresentingIllness).HasColumnName("history_of_presenting_illness").HasMaxLength(8000);
@@ -42,9 +50,12 @@ internal class DischargeSummaryConfiguration : IEntityTypeConfiguration<Domain.D
         builder.Property(x => x.PastSurgicalHistory).HasColumnName("past_surgical_history").HasMaxLength(2000);
         builder.Property(x => x.FamilyHistory).HasColumnName("family_history").HasMaxLength(2000);
         builder.Property(x => x.PersonalHistory).HasColumnName("personal_history").HasMaxLength(2000);
+        builder.Property(x => x.DevelopmentalHistory).HasColumnName("developmental_history").HasMaxLength(2000);
+        builder.Property(x => x.ImmunizationHistory).HasColumnName("immunization_history").HasMaxLength(2000);
 
         // Examination.
         builder.Property(x => x.GeneralExamination).HasColumnName("general_examination").HasMaxLength(2000);
+        builder.Property(x => x.HeadToFootExamination).HasColumnName("head_to_foot_examination").HasMaxLength(2000);
         builder.Property(x => x.CvsFindings).HasColumnName("cvs_findings").HasMaxLength(1000);
         builder.Property(x => x.RsFindings).HasColumnName("rs_findings").HasMaxLength(1000);
         builder.Property(x => x.PaFindings).HasColumnName("pa_findings").HasMaxLength(1000);
@@ -70,6 +81,7 @@ internal class DischargeSummaryConfiguration : IEntityTypeConfiguration<Domain.D
         builder.Property(x => x.AssistantSurgeons).HasColumnName("assistant_surgeons").HasMaxLength(1000);
         builder.Property(x => x.Anaesthetist).HasColumnName("anaesthetist").HasMaxLength(500);
         builder.Property(x => x.Anaesthesia).HasColumnName("anaesthesia").HasMaxLength(500);
+        builder.Property(x => x.ScrubNurse).HasColumnName("scrub_nurse").HasMaxLength(500);
         builder.Property(x => x.SurgicalPosition).HasColumnName("surgical_position").HasMaxLength(500);
         builder.Property(x => x.IntraOperativeFindings).HasColumnName("intra_operative_findings").HasMaxLength(8000);
         builder.Property(x => x.OperativeNotes).HasColumnName("operative_notes").HasMaxLength(8000);

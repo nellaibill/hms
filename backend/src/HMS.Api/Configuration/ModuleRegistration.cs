@@ -96,7 +96,10 @@ public static class ModuleRegistration
         // DischargeSummary depends on IPD's IAdmissionService (Admission.Status/
         // FinalDiagnosis) and Patients' IPatientService public service seams for
         // cross-module reference validation, so it must register after both — same reasoning
-        // as IPD above (both are already satisfied by this point).
+        // as IPD above (both are already satisfied by this point). It also reads Masters'
+        // IDepartmentService and OpdConsultation's IOpdConsultationService (just below) for the
+        // departments' own forms (ADR-283, ADR-284); those are only resolved per request, so the order between
+        // these two doesn't matter.
         services.AddDischargeSummaryModule(configuration);
 
         // OpdConsultation depends on Patients' IOpdQueryService (consultation header lookup +
