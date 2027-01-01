@@ -59,8 +59,8 @@ internal sealed class TenantDirectory : ITenantDirectory
 
         // Modules and sub-features the tenant can actually use (ADR-145) — see
         // FeatureCatalog.ResolveEffective. A tenant with no platform.tenant_features rows yet
-        // (provisioned before this table existed) still gets every feature, and a sub-feature
-        // with no row is on.
+        // (provisioned before this table existed) still gets every module, and a sub-feature
+        // with no row is on unless the catalog lists it as off by default (ADR-287).
         var features = await _featureRepository.GetByTenantIdAsync(tenant.Id, cancellationToken);
         var enabledFeatures = FeatureCatalog.ResolveEffective(features.Select(f => (f.FeatureKey, f.IsEnabled)).ToList());
 

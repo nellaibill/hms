@@ -33,9 +33,41 @@ public class FeatureCatalogTests
     }
 
     [Fact]
-    public void ResolveEffective_WithNoRows_GivesEveryModuleAndEverySubFeature()
+    public void ResolveEffective_WithNoRows_GivesEveryModuleAndEverySubFeatureOnByDefault()
     {
-        FeatureCatalog.ResolveEffective([]).Should().BeEquivalentTo(FeatureCatalog.AllWithSubFeatures);
+        var offByDefault = FeatureCatalog.SubFeatures.Where(sub => !sub.OnByDefault).Select(sub => sub.Key);
+
+        FeatureCatalog.ResolveEffective([]).Should().BeEquivalentTo(FeatureCatalog.AllWithSubFeatures.Except(offByDefault));
+    }
+
+    [Fact]
+    public void ResolveEffective_AdmissionTabsWithNoRows_AreOverviewBillingAndDischargeOnly()
+    {
+        // ADR-287: what a hospital that has IPD, but never chose its admission tabs, sees.
+        FeatureCatalog.ResolveEffective(AllModulesOn()).Where(key => key.StartsWith("ipd.admission-"))
+            .Should().Equal("ipd.admission-overview", "ipd.admission-billing", "ipd.admission-discharge");
+    }
+
+    [Fact]
+    public void ResolveEffective_AdmissionTabs_FollowTheirRows()
+    {
+        var rows = AllModulesOn();
+        rows.Add(("ipd.admission-vitals", true));
+        rows.Add(("ipd.admission-nursing", false));
+        rows.Add(("ipd.admission-billing", false));
+
+        FeatureCatalog.ResolveEffective(rows).Where(key => key.StartsWith("ipd.admission-"))
+            .Should().Equal("ipd.admission-overview", "ipd.admission-vitals", "ipd.admission-discharge");
+    }
+
+    [Fact]
+    public void ResolveEffective_IpdSwitchedOff_HidesAnAdmissionTabThatIsOn()
+    {
+        var rows = AllModulesOn().Where(row => row.Key != "ipd").ToList();
+        rows.Add(("ipd", false));
+        rows.Add(("ipd.admission-vitals", true));
+
+        FeatureCatalog.ResolveEffective(rows).Should().NotContain(key => key.StartsWith("ipd"));
     }
 
     [Fact]

@@ -560,16 +560,18 @@ export function HospitalFeaturesEditor({ hospitalId, hospitalName }: HospitalFea
     })),
   ];
 
-  // Each preset picks modules and leaves every part on — a part only matters while its module is on.
+  // Each preset picks modules. "All" also puts every part on; the others leave the parts as a new
+  // hospital gets them (ADR-287) — a part only matters while its module is on.
+  const defaultPartKeys = subFeatures.filter((sub) => sub.onByDefault).map((sub) => sub.key);
   const quickSelect = data
     ? [
         { label: 'All', hint: 'Every feature on', set: new Set([...data.allFeatures, ...subFeatureKeys]) },
         {
           label: 'Recommended',
           hint: 'A sensible starting set',
-          set: new Set([...recommendedFeatures(data.allFeatures, mandatory), ...subFeatureKeys]),
+          set: new Set([...recommendedFeatures(data.allFeatures, mandatory), ...defaultPartKeys]),
         },
-        { label: 'Required only', hint: 'Just the always-on core', set: new Set([...mandatory, ...subFeatureKeys]) },
+        { label: 'Required only', hint: 'Just the always-on core', set: new Set([...mandatory, ...defaultPartKeys]) },
       ]
     : [];
 

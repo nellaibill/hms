@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-287: A Platform Admin chooses which tabs an IP admission shows
+**Date:** 2027-01-01
+**Status:** Accepted (extends ADR-145)
+
+**Context**
+An IP admission's page showed nine tabs to every hospital with IPD. The user asked for a switch per tab on the hospital's Features page in the Platform Portal, with only Overview, Billing and Discharge on by default and the others off.
+
+**Decision**
+- **Nine parts of IPD.** Overview, Clinical, Orders, Medication, Laboratory, Vitals, Nursing, Billing and Discharge are sub-features (`ipd.admission-…`) under the IPD card's "Choose parts", headed "IP Admission tabs". All nine can be switched, the three default ones included.
+- **A part can now be off by default.** `SubFeature` has `OnByDefault`, true unless said otherwise. Clinical, Orders, Medication, Laboratory, Vitals and Nursing have it false: with no platform.tenant_features row they are off, for new and existing hospitals alike. This is the exception to ADR-145's rule that adding a part never hides anything.
+- **Quick select.** "Recommended" and "Required only" now leave each part at its default. They used to put every part on, which would have switched the six tabs back on. "All" still puts everything on.
+- **The switches hide the tabs only.** The IPD endpoints behind them stay open to the roles that have the permission, as before. A hidden tab's content isn't loaded.
+
+**Consequences**
+- No migration. API and web go together: with an older API the new web finds none of the nine keys and shows no tabs.
+- After the deploy, every hospital with IPD loses the six tabs until a Platform Admin switches them on for it. Nothing entered in them is deleted, and it shows again once the tab is on.
+- With Discharge off, a patient can't be discharged from the admission page.
+
 ### ADR-286: Lab Collection report, splitting each lab test between the hospital and its lab by a fixed percentage
 **Date:** 2027-01-01
 **Status:** Accepted (extends ADR-153 and ADR-235)

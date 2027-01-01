@@ -46,7 +46,8 @@ internal sealed class TenantFeatureService : ITenantFeatureService
         // A tenant with no rows yet (provisioned before this table existed, or never
         // toggled) is backward-compatibly treated as having every feature enabled — the
         // same "default to everything" posture Tenant.EnabledModules already uses — and a
-        // sub-feature with no row is on (ADR-145). See FeatureCatalog.ResolveSelected*.
+        // sub-feature with no row is on (ADR-145), unless the catalog lists it as off by
+        // default (ADR-287). See FeatureCatalog.ResolveSelected*.
         return Result<TenantFeaturesResponse>.Success(ToResponse(tenant.Id, existing));
     }
 
@@ -153,7 +154,7 @@ internal sealed class TenantFeatureService : ITenantFeatureService
             AllFeatures = FeatureCatalog.All,
             MandatoryFeatures = FeatureCatalog.Mandatory,
             Dependencies = FeatureCatalog.Dependencies,
-            SubFeatures = [.. FeatureCatalog.SubFeatures.Select(sub => new SubFeatureResponse { Key = sub.Key, Parent = sub.Parent })],
+            SubFeatures = [.. FeatureCatalog.SubFeatures.Select(sub => new SubFeatureResponse { Key = sub.Key, Parent = sub.Parent, OnByDefault = sub.OnByDefault })],
             EnabledSubFeatures = FeatureCatalog.ResolveSelectedSubFeatures(rowStates),
             SubFeatureDependencies = FeatureCatalog.SubFeatureDependencies,
         };

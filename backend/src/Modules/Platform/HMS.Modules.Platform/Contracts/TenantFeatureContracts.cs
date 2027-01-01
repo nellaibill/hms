@@ -40,6 +40,9 @@ public record SubFeatureResponse
 {
     public string Key { get; init; } = string.Empty;
     public string Parent { get; init; } = string.Empty;
+
+    /// <summary>Whether a hospital has this part until a Platform Admin says otherwise (ADR-287).</summary>
+    public bool OnByDefault { get; init; } = true;
 }
 
 public record UpdateTenantFeaturesRequest

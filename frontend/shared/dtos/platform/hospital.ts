@@ -121,6 +121,8 @@ export interface TenantFeaturesResponse {
 export interface SubFeatureResponse {
   key: string;
   parent: string;
+  /** Whether a hospital has this part until a Platform Admin says otherwise (ADR-287). */
+  onByDefault: boolean;
 }
 
 /** Mirrors HMS.Modules.Platform.Contracts.UpdateTenantFeaturesRequest. */

@@ -205,7 +205,9 @@ public static class FeatureCatalog
     ///
     /// Unlike modules, a sub-feature is ON unless a platform.tenant_features row says otherwise:
     /// adding one here never hides anything from an existing hospital, and none of them has a
-    /// schema to provision (they live inside their parent module's). A sub-feature only takes
+    /// schema to provision (they live inside their parent module's). The exception is one listed
+    /// with OnByDefault: false, which stays off until a row switches it on (ADR-287) — adding such
+    /// a part does hide it from every existing hospital. A sub-feature only takes
     /// effect while its parent chain is on — switching HR off hides every HR part, and switching
     /// it back on restores the parts exactly as they were.
     /// </summary>
@@ -225,6 +227,18 @@ public static class FeatureCatalog
         new("hr.shift-assignments", "hr"),
         new("hr.shift-swap-requests", "hr"),
         new("hr.monthly-calendar", "hr"),
+
+        // IPD — the tabs of an IP admission's page (ADR-287). Only Overview, Billing and Discharge
+        // show until a Platform Admin switches the others on.
+        new("ipd.admission-overview", "ipd"),
+        new("ipd.admission-clinical", "ipd", OnByDefault: false),
+        new("ipd.admission-orders", "ipd", OnByDefault: false),
+        new("ipd.admission-medication", "ipd", OnByDefault: false),
+        new("ipd.admission-laboratory", "ipd", OnByDefault: false),
+        new("ipd.admission-vitals", "ipd", OnByDefault: false),
+        new("ipd.admission-nursing", "ipd", OnByDefault: false),
+        new("ipd.admission-billing", "ipd"),
+        new("ipd.admission-discharge", "ipd"),
 
         // Settings. Roles & Permissions is deliberately not here: it can never be switched off
         // (see the "settings" key's own comment).
@@ -276,7 +290,7 @@ public static class FeatureCatalog
             ["hr.monthly-calendar"] = ["hr.weekly-rosters"],
         };
 
-    /// <summary>Every module and sub-feature key — what a tenant with no restrictions has.</summary>
+    /// <summary>Every module and sub-feature key, including the sub-features that are off by default.</summary>
     public static readonly IReadOnlyList<string> AllWithSubFeatures = [.. All, .. SubFeatureKeys];
 
     /// <summary>The modules a tenant has chosen, from its platform.tenant_features rows. No rows
@@ -298,12 +312,16 @@ public static class FeatureCatalog
         return [.. All.Where(selected.Contains)];
     }
 
-    /// <summary>The sub-features a tenant has left on, from its rows — ignoring whether their
-    /// parent is on (see <see cref="ResolveEffective"/> for that). A sub-feature with no row is on.</summary>
+    /// <summary>The sub-features a tenant has on, from its rows — ignoring whether their
+    /// parent is on (see <see cref="ResolveEffective"/> for that). A sub-feature with no row is as
+    /// its <see cref="SubFeature.OnByDefault"/> says.</summary>
     public static IReadOnlyList<string> ResolveSelectedSubFeatures(IReadOnlyCollection<(string Key, bool IsEnabled)> rows)
     {
+        var enabled = rows.Where(row => row.IsEnabled).Select(row => row.Key).ToHashSet();
         var disabled = rows.Where(row => !row.IsEnabled).Select(row => row.Key).ToHashSet();
-        return [.. SubFeatureKeys.Where(key => !disabled.Contains(key))];
+        return [.. SubFeatures
+            .Where(sub => sub.OnByDefault ? !disabled.Contains(sub.Key) : enabled.Contains(sub.Key))
+            .Select(sub => sub.Key)];
     }
 
     /// <summary>What a tenant can actually use: its modules, plus each selected sub-feature whose
@@ -332,5 +350,6 @@ public static class FeatureCatalog
         => ResolveEffective(ResolveSelectedModules(rows), ResolveSelectedSubFeatures(rows));
 }
 
-/// <summary>A part of a module that can be switched off on its own — see FeatureCatalog.SubFeatures.</summary>
-public sealed record SubFeature(string Key, string Parent);
+/// <summary>A part of a module that can be switched off on its own — see FeatureCatalog.SubFeatures.
+/// <paramref name="OnByDefault"/> is what a hospital with no row for it gets.</summary>
+public sealed record SubFeature(string Key, string Parent, bool OnByDefault = true);
