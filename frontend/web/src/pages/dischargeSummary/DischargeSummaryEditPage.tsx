@@ -31,7 +31,7 @@ export default function DischargeSummaryEditPage() {
   const { data: admission, isPending: isAdmissionPending } = useAdmissionQuery(admissionId);
   const { data: patient, isPending: isPatientPending } = usePatientQuery(admission?.patientId);
   const summaryQuery = useDischargeSummaryByAdmissionQuery(admissionId);
-  // Orthopaedics, Obstetrics and Gynaecology fill in their own forms (ADR-283, ADR-284), patient
+  // Orthopaedics, Obstetrics and Gynaecology have their own forms (ADR-283, ADR-284), patient
   // details included. A department that covers both of the last two chooses between them here.
   const formChoices = summaryQuery.data?.templateChoices ?? [];
   const isFormChosenHere = formChoices.length > 0;

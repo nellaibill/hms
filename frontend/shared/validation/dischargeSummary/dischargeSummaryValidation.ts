@@ -11,27 +11,17 @@ import { optionalBloodPressureSchema } from '../bloodPressure';
  */
 const optionalTrimmedString = (max: number) => z.string().trim().max(max).optional().or(z.literal(''));
 
-/** Mirrors DischargeSummaryReportHeaderValidator. Null means "print what the records say", so it
+/** Mirrors DischargeSummaryReportHeaderValidator. Null means "print what the admission says", so it
  * has to survive parsing; '' is a detail the doctor cleared. */
 const headerText = (max: number) => z.string().trim().max(max).nullable().optional();
 
 const reportHeaderSchema = z.object({
-  patientName: headerText(200),
-  uhid: headerText(50),
-  address: headerText(1000),
-  ageGender: headerText(100),
   dateOfAdmission: headerText(100),
   wardBed: headerText(200),
   consultant: headerText(200),
   dateOfDischarge: headerText(100),
   referralDoctor: headerText(200),
   dischargeStatus: headerText(200),
-  drugAllergy: headerText(1000),
-  age: headerText(100),
-  husbandName: headerText(200),
-  ipNumber: headerText(50),
-  contactNumber: headerText(100),
-  bloodGroup: headerText(50),
 });
 
 export const MAX_PREVIOUS_DELIVERIES = 20;

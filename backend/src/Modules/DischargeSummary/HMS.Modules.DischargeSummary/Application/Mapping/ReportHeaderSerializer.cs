@@ -22,22 +22,12 @@ internal static class ReportHeaderSerializer
 
         var trimmed = new DischargeSummaryReportHeader
         {
-            PatientName = header.PatientName?.Trim(),
-            Uhid = header.Uhid?.Trim(),
-            Address = header.Address?.Trim(),
-            AgeGender = header.AgeGender?.Trim(),
             DateOfAdmission = header.DateOfAdmission?.Trim(),
             WardBed = header.WardBed?.Trim(),
             Consultant = header.Consultant?.Trim(),
             DateOfDischarge = header.DateOfDischarge?.Trim(),
             ReferralDoctor = header.ReferralDoctor?.Trim(),
             DischargeStatus = header.DischargeStatus?.Trim(),
-            DrugAllergy = header.DrugAllergy?.Trim(),
-            Age = header.Age?.Trim(),
-            HusbandName = header.HusbandName?.Trim(),
-            IpNumber = header.IpNumber?.Trim(),
-            ContactNumber = header.ContactNumber?.Trim(),
-            BloodGroup = header.BloodGroup?.Trim(),
         };
 
         return trimmed == Empty ? null : JsonSerializer.Serialize(trimmed, Options);

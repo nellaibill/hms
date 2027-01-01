@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-289: Patient details are read-only on a discharge summary
+**Date:** 2027-01-01
+**Status:** Accepted (narrows ADR-283 and ADR-284)
+
+**Context**
+The Orthopaedic, Obstetrics and Gynaecology discharge summaries had every detail in a text box, the patient's own included. A name or a UHID typed over there was printed on that summary but differed from the patient's record. The user asked that editing a summary must not change the patient's master details.
+
+**Decision**
+- **Read-only, in a shaded box:** patient name, UHID, IP No, address, age and gender, W/O, contact, blood group and drug allergy. They show and print what the record says, and are corrected in the patient's record.
+- **Still editable:** the admission's details (admission and discharge date, ward/bed, consultant, referral doctor, discharge status) and everything clinical.
+- **The API doesn't take them either.** They are gone from `DischargeSummaryReportHeader`, so a summary has no place to keep its own version.
+- **The standard form is unchanged.** It already showed these as plain text.
+
+**Consequences**
+- API and web go together. No Migrate.
+- A patient detail typed over on an earlier summary is ignored from now on: the form and the PDF, also of a finalized summary, show the record's.
+- A detail missing from the record (no drug allergy, no Spouse contact, blood group unknown) prints blank until it is added to the patient's record.
+
 ### ADR-288: New Admission opens with the current time and the visit's own details
 **Date:** 2027-01-01
 **Status:** Accepted (extends ADR-104)

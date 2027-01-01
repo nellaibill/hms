@@ -7,19 +7,19 @@ import { useDepartmentSummaryForm, type DepartmentSummaryFormProps } from '../ho
 import { REPORT_HEADER_LABELS } from '../reportHeader';
 import { AiDraftPanel } from './AiDraftPanel';
 import { DischargeMedicationsTable } from './DischargeMedicationsTable';
-import { NumberField, TextAreaField, TextField } from './SummaryFields';
+import { NumberField, ReadOnlyField, TextAreaField, TextField } from './SummaryFields';
 
 /**
  * The Draft-editable Orthopaedic discharge summary (ADR-283): the hospital's printed
  * "Orthopaedic Discharge Summary" form, section by section and in its own wording, with every
- * detail in a box. The patient and admission details start as the records have them; what is typed
- * over them goes on this summary alone. Prepared By and Checked By are chosen in the Finalization
- * card below the form, as for every other department.
+ * detail in a box. The patient's details are read-only (ADR-289). The admission's start as the
+ * record has them, and what is typed over them goes on this summary alone. Prepared By and Checked
+ * By are chosen in the Finalization card below the form, as for every other department.
  */
 export function OrthoDischargeSummaryForm(props: DepartmentSummaryFormProps) {
   const { summary, isSubmitting } = props;
   const { hasFeature } = useAuth();
-  const { form, field, headerField, onSubmit, generalError } = useDepartmentSummaryForm(props, REPORT_HEADER_LABELS);
+  const { form, field, headerField, patientField, onSubmit, generalError } = useDepartmentSummaryForm(props, REPORT_HEADER_LABELS);
   const {
     control,
     register,
@@ -44,17 +44,18 @@ export function OrthoDischargeSummaryForm(props: DepartmentSummaryFormProps) {
         <CardHeader>
           <CardTitle className="text-base">Orthopaedic Discharge Summary</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Filled in from the patient and admission records. Changes made here appear on this summary only.
+            Filled in from the patient and admission records. The shaded patient details are corrected in the patient&apos;s record. Other
+            changes made here appear on this summary only.
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <TextField {...headerField('patientName')} />
-            <TextField {...headerField('uhid')} />
+            <ReadOnlyField {...patientField('patientName')} />
+            <ReadOnlyField {...patientField('uhid')} />
             <div className="sm:row-span-3">
-              <TextAreaField rows={8} {...headerField('address')} />
+              <ReadOnlyField rows={8} {...patientField('address')} />
             </div>
-            <TextField {...headerField('ageGender')} />
+            <ReadOnlyField {...patientField('ageGender')} />
             <TextField {...headerField('dateOfAdmission')} />
             <TextField {...headerField('wardBed')} />
             <TextField {...headerField('consultant')} />
@@ -64,7 +65,7 @@ export function OrthoDischargeSummaryForm(props: DepartmentSummaryFormProps) {
           </div>
           <TextAreaField label="Final Diagnosis" rows={3} {...field('finalDiagnosis')} />
           <TextAreaField label="Procedure(s) Done" rows={3} {...field('proceduresDone')} />
-          <TextField {...headerField('drugAllergy')} />
+          <ReadOnlyField {...patientField('drugAllergy')} />
           <TextAreaField label="Chief Complaints" rows={3} {...field('chiefComplaints')} />
           <TextAreaField label="History of Presenting Illness" rows={5} {...field('historyOfPresentingIllness')} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

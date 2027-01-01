@@ -28,16 +28,13 @@ export interface DischargeMedicationResponse extends DischargeMedicationRequest 
 }
 
 /**
- * Mirrors HMS.Modules.DischargeSummary.Contracts.DischargeSummaryReportHeader — the patient and
- * admission details printed at the top of a department's own form (ADR-283). Null or undefined means
- * "print what the records say"; a value, even '', is what the doctor typed over it on this
- * summary. The records themselves are never changed.
+ * Mirrors HMS.Modules.DischargeSummary.Contracts.DischargeSummaryReportHeader — the admission
+ * details printed at the top of a department's own form (ADR-283). Null or undefined means "print
+ * what the admission says"; a value, even '', is what the doctor typed over it on this summary. The
+ * admission itself is never changed. The patient's own details are not here: they always follow the
+ * patient's record (ADR-289).
  */
 export interface DischargeSummaryReportHeader {
-  patientName?: string | null;
-  uhid?: string | null;
-  address?: string | null;
-  ageGender?: string | null;
   dateOfAdmission?: string | null;
   wardBed?: string | null;
   consultant?: string | null;
@@ -45,15 +42,6 @@ export interface DischargeSummaryReportHeader {
   /** Filled at Create time from the admission's visit when a doctor referred the patient. */
   referralDoctor?: string | null;
   dischargeStatus?: string | null;
-  drugAllergy?: string | null;
-
-  // Only on the Obstetrics and Gynaecology forms (ADR-284).
-  age?: string | null;
-  /** The form's "W/O". */
-  husbandName?: string | null;
-  ipNumber?: string | null;
-  contactNumber?: string | null;
-  bloodGroup?: string | null;
 }
 
 /** Mirrors HMS.Modules.DischargeSummary.Contracts.PreviousDelivery — one row of the Obstetrics form's table. */
@@ -110,7 +98,7 @@ export interface UpdateDischargeSummaryRequest {
   /** The form chosen for this summary, where templateChoices offers more than one. */
   template?: DischargeSummaryTemplate | null;
 
-  /** What was typed over the printed patient/admission details; null for none. */
+  /** What was typed over the printed admission details; null for none. */
   reportHeader?: DischargeSummaryReportHeader | null;
 
   /** Independently editable from its Create-time prefill (Admission.FinalDiagnosis). */
