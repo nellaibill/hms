@@ -51,6 +51,7 @@ export type AccountsReportKeyDto =
   | 'cancelledBills'
   | 'incomeExpense'
   | 'laboratory'
+  | 'labCollection'
   | 'radiology'
   | 'consultant'
   | 'pharmacy'

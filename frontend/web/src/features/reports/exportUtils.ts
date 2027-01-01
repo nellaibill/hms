@@ -57,8 +57,9 @@ interface DocWithLastAutoTable extends jsPDF {
   lastAutoTable?: { finalY: number };
 }
 
-export function exportReportToPdf(filename: string, title: string, sections: ReportSection[]) {
-  const doc = new jsPDF() as DocWithLastAutoTable;
+/** Portrait unless asked: a wide table (Lab Collection's lab columns, ADR-286) takes landscape. */
+export function exportReportToPdf(filename: string, title: string, sections: ReportSection[], orientation: 'portrait' | 'landscape' = 'portrait') {
+  const doc = new jsPDF({ orientation }) as DocWithLastAutoTable;
   doc.setFontSize(14);
   doc.text(title, 14, 16);
   let cursorY = 24;

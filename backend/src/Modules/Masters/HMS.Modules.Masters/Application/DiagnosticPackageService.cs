@@ -34,12 +34,14 @@ internal class DiagnosticPackageService : IDiagnosticPackageService
 {
     private readonly IDiagnosticPackageRepository _repository;
     private readonly IDiagnosticServiceService _diagnosticServiceService;
+    private readonly IDiagnosticProviderService _providerService;
 
     private readonly IActivityLogService _activityLog;
 
-    public DiagnosticPackageService(IDiagnosticPackageRepository repository, IDiagnosticServiceService diagnosticServiceService, IActivityLogService activityLog)
+    public DiagnosticPackageService(IDiagnosticPackageRepository repository, IDiagnosticServiceService diagnosticServiceService, IDiagnosticProviderService providerService, IActivityLogService activityLog)
     {
         _activityLog = activityLog;
+        _providerService = providerService;
         _repository = repository;
         _diagnosticServiceService = diagnosticServiceService;
     }
@@ -59,6 +61,12 @@ internal class DiagnosticPackageService : IDiagnosticPackageService
             }
         }
 
+        var providerError = await ValidateProviderAsync(request.ProviderId, cancellationToken);
+        if (providerError is not null)
+        {
+            return Result<DiagnosticPackageResponse>.Failure(providerError.ErrorCode!, providerError.Error!);
+        }
+
         var package = DiagnosticPackage.Create(
             request.Code,
             request.Name,
@@ -69,6 +77,7 @@ internal class DiagnosticPackageService : IDiagnosticPackageService
             request.ServiceIds,
             actorId);
         package.SetSortOrder(request.SortOrder);
+        package.SetLabShare(request.HospitalSharePercent, request.ProviderId);
 
         await _repository.AddAsync(package, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -94,15 +103,29 @@ internal class DiagnosticPackageService : IDiagnosticPackageService
             return Result<DiagnosticPackageResponse>.Failure(MastersErrorCodes.DuplicateCode, $"Package code '{request.Code}' is already in use.");
         }
 
+        // Only a lab being put on the package is checked, so one whose lab was deleted since can
+        // still have its price or name changed.
+        if (request.ProviderId != package.ProviderId)
+        {
+            var providerError = await ValidateProviderAsync(request.ProviderId, cancellationToken);
+            if (providerError is not null)
+            {
+                return Result<DiagnosticPackageResponse>.Failure(providerError.ErrorCode!, providerError.Error!);
+            }
+        }
+
         var before = package.ToResponse();
         package.Update(request.Code, request.Name, request.Description, request.TotalPrice, request.CostPrice, request.IsActive, actorId);
         package.SetSortOrder(request.SortOrder);
+        package.SetLabShare(request.HospitalSharePercent, request.ProviderId);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = package.ToResponse();
         var changes = new List<string>();
         if (before.TotalPrice != after.TotalPrice) changes.Add($"price {MastersActivityLog.Money(before.TotalPrice)} → {MastersActivityLog.Money(after.TotalPrice)}");
         if (before.CostPrice != after.CostPrice) changes.Add($"running cost {PackageCost(before.CostPrice)} → {PackageCost(after.CostPrice)}");
+        if (before.HospitalSharePercent != after.HospitalSharePercent) changes.Add($"hospital share {MastersActivityLog.Percent(before.HospitalSharePercent)} → {MastersActivityLog.Percent(after.HospitalSharePercent)}");
+        if (before.ProviderId != after.ProviderId) changes.Add($"lab {await LabNameAsync(before.ProviderId, cancellationToken)} → {await LabNameAsync(after.ProviderId, cancellationToken)}");
         if (before.Name != after.Name) changes.Add($"renamed from '{before.Name}'");
         changes.Add(MastersActivityLog.Status(before.IsActive, after.IsActive));
         await _activityLog.LogAsync(MastersActivityLog.Request(ActivityLogActions.Update, "DiagnosticPackage", after.Id, after.Name,
@@ -190,6 +213,18 @@ internal class DiagnosticPackageService : IDiagnosticPackageService
 
         return Result<DiagnosticPackageResponse>.Success(after);
     }
+
+    /// <summary>The package's outside lab (ADR-286), when it has one, must exist — checked here
+    /// because it is an app-level reference, like DiagnosticService's.</summary>
+    private async Task<Result?> ValidateProviderAsync(Guid? providerId, CancellationToken cancellationToken)
+        => providerId is not Guid id || (await _providerService.GetByIdAsync(id, cancellationToken)).IsSuccess
+            ? null
+            : Result.Failure(MastersErrorCodes.InvalidProvider, $"Provider '{id}' was not found.");
+
+    private async Task<string> LabNameAsync(Guid? providerId, CancellationToken cancellationToken)
+        => providerId is not Guid id ? "our own lab"
+            : await _providerService.GetByIdAsync(id, cancellationToken) is { IsSuccess: true, Value: { } provider } ? provider.Name
+            : "a removed lab";
 
     /// <summary>A package's running cost for the log: its own figure, or "tests' total" for 0
     /// (ADR-139/140).</summary>

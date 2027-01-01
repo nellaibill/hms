@@ -629,6 +629,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("doctor_charge");
 
+                    b.Property<decimal?>("HospitalSharePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("hospital_share_percent");
+
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("invoice_id");
@@ -648,6 +652,10 @@ namespace HMS.Database.Migrations.Billing.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
+
+                    b.Property<Guid?>("OutsideLabId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outside_lab_id");
 
                     b.Property<Guid?>("PackageId")
                         .HasColumnType("uuid")

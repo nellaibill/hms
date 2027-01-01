@@ -23,6 +23,10 @@ internal class DiagnosticPackageConfiguration : IEntityTypeConfiguration<Diagnos
         builder.Property(p => p.CostPrice).HasColumnName("cost_price").HasColumnType("numeric(10,2)").IsRequired().HasDefaultValue(0m);
         builder.Property(p => p.IsActive).HasColumnName("is_active").IsRequired().HasDefaultValue(true);
         builder.Property(p => p.SortOrder).HasColumnName("sort_order");
+        // ADR-286: the package's fixed hospital share, and the outside lab it is sent to — an
+        // app-level reference into DiagnosticProvider (no DB FK), validated in DiagnosticPackageService.
+        builder.Property(p => p.HospitalSharePercent).HasColumnName("hospital_share_percent").HasColumnType("numeric(5,2)");
+        builder.Property(p => p.ProviderId).HasColumnName("provider_id");
 
         builder.Property(p => p.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(p => p.CreatedBy).HasColumnName("created_by");

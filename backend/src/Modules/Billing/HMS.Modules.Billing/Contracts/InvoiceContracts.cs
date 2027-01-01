@@ -271,6 +271,12 @@ public record InvoiceLineItemResponse
     public decimal? UnitCost { get; init; }
     public decimal? UnitDoctorShare { get; init; }
 
+    /// <summary>ADR-286: a lab line's fixed split when billed — the hospital's percentage of the
+    /// charge, and the outside lab that gets the rest (null for our own lab). Both null when Masters
+    /// had no percentage then: the report reads Masters instead.</summary>
+    public decimal? HospitalSharePercent { get; init; }
+    public Guid? OutsideLabId { get; init; }
+
     /// <summary>The doctor's charge entered at billing, already inside <see cref="UnitPrice"/>:
     /// a procedure's (ADR-161) or an "Others" scan's (ADR-162). Null on every other line.</summary>
     public decimal? DoctorCharge { get; init; }

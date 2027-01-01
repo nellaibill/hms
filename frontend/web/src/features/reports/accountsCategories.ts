@@ -24,6 +24,7 @@ export type AccountsTabId =
   | 'pharmacyBills'
   | 'pharmacyReport'
   | 'laboratory'
+  | 'labCollection'
   | 'radiology'
   | 'patientReports';
 
@@ -188,6 +189,8 @@ export const ACCOUNTS_CATEGORIES: readonly AccountsCategoryConfig[] = [
       { id: 'recentBills', path: '', label: 'Recent Bills', report: 'recentBills' },
       { id: 'allInvoices', path: 'invoices', label: 'All Invoices', report: 'allInvoices' },
       { id: 'laboratory', path: 'reports/laboratory', label: 'Laboratory', report: 'laboratory', showsProfit: true },
+      // Each test's total split between the hospital and the labs, one column per outside lab (ADR-286).
+      { id: 'labCollection', path: 'reports/lab-collection', label: 'Lab Collection', report: 'labCollection', showsProfit: true },
       { id: 'radiology', path: 'reports/radiology', label: 'Radiology', report: 'radiology', showsProfit: true },
     ],
   },

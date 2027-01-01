@@ -8,6 +8,18 @@ export const listOrderSchema = z.preprocess(
   z.coerce.number().int('Whole numbers only').min(1, 'From 1 up').max(99999, 'Up to 99999').optional(),
 );
 
+/** A lab test's or package's fixed hospital share (ADR-286): blank for "not entered", else 0 to
+ * 100 percent with at most two decimals — mirrors the backend's LabShareRules. */
+export const hospitalSharePercentSchema = z.preprocess(
+  (value) => (value === '' || value === null || (typeof value === 'number' && Number.isNaN(value)) ? undefined : value),
+  z.coerce
+    .number({ invalid_type_error: 'Enter a percentage from 0 to 100' })
+    .min(0, 'From 0 to 100')
+    .max(100, 'From 0 to 100')
+    .refine((percent) => Math.round(percent * 100) / 100 === percent, 'At most two decimals')
+    .optional(),
+);
+
 /**
  * Mirrors HMS.Modules.Masters.Application.Validators.DiagnosticServiceValidators — Code
  * (create-only, natural key, immutable after creation), Name, Category, and Service Type are
@@ -46,6 +58,8 @@ const diagnosticServiceCommonSchema = {
   sortOrder: listOrderSchema,
   // ADR-196 — Radiology only: Radiology Billing asks how many are billed.
   quantityAtBilling: z.boolean().default(false),
+  // ADR-286 — Laboratory only: the hospital's fixed part of the price, in percent.
+  hospitalSharePercent: hospitalSharePercentSchema,
 };
 
 function providerRequiredWhenOutsourced(

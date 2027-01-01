@@ -160,6 +160,11 @@ export interface InvoiceLineItemResponse {
   unitCost?: number | null;
   /** The doctor's share inside unitCost: a scan's, or a procedure's doctor's charge (ADR-161). */
   unitDoctorShare?: number | null;
+  /** ADR-286: a lab line's fixed split when billed — the hospital's percentage of the charge, and
+   * the outside lab that gets the rest (null for our own lab). Both null when Masters had no
+   * percentage then: the Lab Collection report reads Masters instead. */
+  hospitalSharePercent?: number | null;
+  outsideLabId?: string | null;
   /** ADR-161: a procedure's doctor's charge entered at billing (or an "Others" scan's,
    * ADR-162), already inside unitPrice. */
   doctorCharge?: number | null;

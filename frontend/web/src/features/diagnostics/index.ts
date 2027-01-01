@@ -7,6 +7,7 @@ export * from './components/ProfitBreakdownView';
 export * from './components/DiagnosticPackageForm';
 export * from './components/DiagnosticPackageFormDialog';
 export * from './components/ConfirmDeleteDialog';
+export * from './components/LabShareField';
 export * from './components/PackagePriceCard';
 export * from './components/PackageProfitFields';
 export * from './hooks/useDiagnosticCategoriesQuery';

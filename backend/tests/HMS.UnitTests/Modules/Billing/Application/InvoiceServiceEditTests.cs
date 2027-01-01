@@ -203,6 +203,31 @@ public class InvoiceServiceEditTests
         result.Value!.Items.Single(i => i.BillingType == BillingType.Consultation).UnitCost.Should().Be(300m);
     }
 
+    // ADR-286: the fixed lab share follows the same rule as the cost — an untouched test keeps the
+    // one it was billed with, and a test added now takes today's from Masters.
+    [Fact]
+    public async Task UpdateAsync_KeepsAnUntouchedLabTestsShare_AndGivesAnAddedTestTodays()
+    {
+        var qLab = Guid.NewGuid();
+        var cultureId = Guid.NewGuid();
+        var thyroidId = Guid.NewGuid();
+        foreach (var (id, name, percent) in new[] { (cultureId, "Urine Culture", 35m), (thyroidId, "Thyroid Profile", 30m) })
+        {
+            _diagnosticServices.GetByIdAsync(id, Arg.Any<CancellationToken>())
+                .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = id, Name = name, IsOutsourced = true, ProviderId = qLab, HospitalSharePercent = percent }));
+        }
+
+        var invoice = GivenBill(paid: false, LabTest(cultureId, 750m) with { HospitalSharePercent = 40m, OutsideLabId = null });
+        var request = AsSaved(invoice);
+        request = request with { Items = [.. request.Items, NewLabRow(thyroidId, 500m)] };
+
+        var result = await _sut.UpdateAsync(invoice.Id, request, _receptionist, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Select(i => (i.ServiceId, i.HospitalSharePercent, i.OutsideLabId)).Should().BeEquivalentTo(
+            new (string?, decimal?, Guid?)[] { (cultureId.ToString(), 40m, null), (thyroidId.ToString(), 30m, qLab) });
+    }
+
     [Fact]
     public async Task UpdateAsync_OnAPaidBill_ChangesOnlyTheConsultantAndTheBillStaysPaid()
     {

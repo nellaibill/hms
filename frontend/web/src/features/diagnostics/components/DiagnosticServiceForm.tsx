@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { useDiagnosticCategoriesQuery } from '../hooks/useDiagnosticCategoriesQuery';
 import { useDiagnosticProvidersQuery } from '../hooks/useDiagnosticProvidersQuery';
 import { computeProfit, formatRupees } from '../tariff';
+import { LabShareField } from './LabShareField';
 import { ProfitBreakdownView } from './ProfitBreakdownView';
 
 /** A lab package that includes this test, for the "Used in packages" card. */
@@ -56,6 +57,7 @@ const DEFAULT_VALUES: DiagnosticServiceFormValues = {
   sampleType: '',
   sortOrder: undefined,
   quantityAtBilling: false,
+  hospitalSharePercent: undefined,
 };
 
 /**
@@ -86,15 +88,17 @@ export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitt
   });
   const { fields: rateOptionFields, append: appendRateOption, remove: removeRateOption } = useFieldArray({ control, name: 'rateOptions' });
 
-  const [serviceType, isOutsourced, price, costPrice, doctorCharge, bedsideEnabled, bedsidePrice, bedsideDoctorCharge, rateOptions] = useWatch({
+  const [serviceType, isOutsourced, price, costPrice, doctorCharge, bedsideEnabled, bedsidePrice, bedsideDoctorCharge, rateOptions, providerId] = useWatch({
     control,
-    name: ['serviceType', 'isOutsourced', 'price', 'costPrice', 'doctorCharge', 'bedsideEnabled', 'bedsidePrice', 'bedsideDoctorCharge', 'rateOptions'],
+    name: ['serviceType', 'isOutsourced', 'price', 'costPrice', 'doctorCharge', 'bedsideEnabled', 'bedsidePrice', 'bedsideDoctorCharge', 'rateOptions', 'providerId'],
   });
   const isRadiology = serviceType === 'Radiology';
   const outsourced = !isRadiology && isOutsourced;
   const runningCostLabel = isRadiology ? 'Running cost' : outsourced ? 'Lab charge' : 'Running cost';
   const breakdown = computeProfit(price, costPrice, isRadiology ? doctorCharge : 0);
   const bedsideBreakdown = computeProfit(Number(price) + Number(bedsidePrice || 0), costPrice, Number(doctorCharge) + Number(bedsideDoctorCharge || 0));
+
+  const outsideLabName = providersQuery.data?.items.find((provider) => provider.id === providerId)?.name ?? 'Outside lab';
 
   const generalError = apiError && !apiError.validationErrors ? apiError.message : null;
 
@@ -479,6 +483,24 @@ export function DiagnosticServiceForm({ defaultValues, mode, onSubmit, isSubmitt
                   ? 'Films, gel and other consumables for one scan. Leave both at 0 if not yet costed.'
                   : 'What it costs our lab to run the test once. Leave 0 if not yet costed.'}
             </p>
+
+            {!isRadiology && (
+              <Controller
+                name="hospitalSharePercent"
+                control={control}
+                render={({ field }) => (
+                  <LabShareField
+                    id="ds-hospitalSharePercent"
+                    value={String(field.value ?? '')}
+                    onChange={field.onChange}
+                    price={price}
+                    runningCost={costPrice}
+                    labName={outsourced ? outsideLabName : 'Our lab'}
+                    error={errors.hospitalSharePercent?.message}
+                  />
+                )}
+              />
+            )}
 
             <ProfitBreakdownView breakdown={breakdown} runningCostLabel={runningCostLabel} showDoctorShare={isRadiology} />
           </CardContent>

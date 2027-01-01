@@ -62,7 +62,8 @@ public class DiagnosticProvidersController : ControllerBase
     /// <summary>Lists diagnostic providers with paging, search, sorting, and active-status filtering.</summary>
     /// <response code="200">A page of diagnostic providers.</response>
     [Authorize]
-    [RequirePermission("diagnostics.view")]
+    // ADR-286: the Lab Collection report names a column after each lab, so "Open billing and bills" is enough to read this list, as for the tests and packages (ADR-235).
+    [RequireAnyPermission("diagnostics.view", "finance-billing.view")]
     [HttpGet]
     public async Task<IActionResult> GetPaged([FromQuery] DiagnosticProviderListQuery query, CancellationToken cancellationToken)
     {

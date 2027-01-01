@@ -79,6 +79,7 @@ const IncomeExpenseReportPage = lazy(() => import('../pages/finance/IncomeExpens
 const ProfitReportPage = lazy(() => import('../pages/finance/ProfitReportPage'));
 const CollectionSummaryReportPage = lazy(() => import('../pages/finance/CollectionSummaryReportPage'));
 const LaboratoryReportPage = lazy(() => import('../pages/finance/LaboratoryReportPage'));
+const LabCollectionReportPage = lazy(() => import('../pages/finance/LabCollectionReportPage'));
 const RadiologyReportPage = lazy(() => import('../pages/finance/RadiologyReportPage'));
 const ConsultantReportPage = lazy(() => import('../pages/finance/ConsultantReportPage'));
 const DayWiseProfitReportPage = lazy(() => import('../pages/finance/DayWiseProfitReportPage'));
@@ -505,6 +506,7 @@ const accountsTabPages: Record<AccountsTabId, React.ReactNode> = {
   pharmacyBills: <PharmacyBillsPage />,
   pharmacyReport: <PharmacyFinanceReportPage />,
   laboratory: <LaboratoryReportPage />,
+  labCollection: <LabCollectionReportPage />,
   radiology: <RadiologyReportPage />,
   // Its API needs patient-management.view (PatientsController), which a finance-only role may lack.
   patientReports: (

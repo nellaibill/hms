@@ -27,7 +27,9 @@ internal sealed record InvoiceLineItemSpec(
     decimal? UnitCost = null,
     decimal? UnitDoctorShare = null,
     decimal? DoctorCharge = null,
-    string? CustomServiceName = null);
+    string? CustomServiceName = null,
+    decimal? HospitalSharePercent = null,
+    Guid? OutsideLabId = null);
 
 /// <summary>
 /// The bill for one visit — Reception &amp; Registration's Billing step and the standalone OPD
@@ -186,7 +188,9 @@ internal class Invoice : Entity
             spec.UnitCost,
             spec.UnitDoctorShare,
             spec.DoctorCharge,
-            spec.CustomServiceName);
+            spec.CustomServiceName,
+            spec.HospitalSharePercent,
+            spec.OutsideLabId);
 
     private void RecalculateTotals()
     {

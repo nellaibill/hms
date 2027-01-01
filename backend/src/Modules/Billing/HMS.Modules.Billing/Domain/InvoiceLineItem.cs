@@ -85,6 +85,17 @@ internal class InvoiceLineItem : Entity
     /// line, and whenever <see cref="UnitCost"/> is null.</summary>
     public decimal? UnitDoctorShare { get; private set; }
 
+    /// <summary>A lab line's fixed split as Masters had it when it was billed (ADR-286): the
+    /// hospital's part of the charge, in percent; the lab gets the rest. Null on every other line,
+    /// and when Masters had no percentage for the test or package — the Lab Collection report then
+    /// reads the current Masters.</summary>
+    public decimal? HospitalSharePercent { get; private set; }
+
+    /// <summary>The outside lab that gets the rest of a lab line (ADR-286) — an app-level reference
+    /// into Masters' DiagnosticProvider. Null when our own lab does the test, and whenever
+    /// <see cref="HospitalSharePercent"/> is null.</summary>
+    public Guid? OutsideLabId { get; private set; }
+
     /// <summary>The doctor's charge entered at the counter: for a procedure that takes one
     /// (Masters' DiagnosticTest.DoctorChargeAtBilling, ADR-161), or an "Others - Specify"
     /// procedure or scan (ADR-162). It is already inside <see cref="UnitPrice"/>, and it is all
@@ -178,7 +189,9 @@ internal class InvoiceLineItem : Entity
         decimal? unitCost = null,
         decimal? unitDoctorShare = null,
         decimal? doctorCharge = null,
-        string? customServiceName = null)
+        string? customServiceName = null,
+        decimal? hospitalSharePercent = null,
+        Guid? outsideLabId = null)
     {
         var item = new InvoiceLineItem(
             Guid.CreateVersion7(),
@@ -196,6 +209,7 @@ internal class InvoiceLineItem : Entity
             createdBy);
         item.SetPricingDetails(rateOptionId, rateOptionName, isBedside, bedsideAmount, bedsideDoctorCharge, doctorCharge, customServiceName);
         item.SetCost(unitCost, unitDoctorShare);
+        item.SetLabShare(hospitalSharePercent, outsideLabId);
         return item;
     }
 
@@ -230,6 +244,12 @@ internal class InvoiceLineItem : Entity
         UnitDoctorShare = unitCost is null || BillingType is not (BillingType.Radiology or BillingType.Procedure or BillingType.Injection) ? null : unitDoctorShare;
     }
 
+    private void SetLabShare(decimal? hospitalSharePercent, Guid? outsideLabId)
+    {
+        HospitalSharePercent = BillingType == BillingType.Laboratory ? hospitalSharePercent : null;
+        OutsideLabId = HospitalSharePercent is null ? null : outsideLabId;
+    }
+
     /// <summary>
     /// ADR-193: rewrites an unpaid line from an edit of its bill — what is billed, its price and
     /// its consultant, with the cost worked out again for it. Its type can't change: a
@@ -259,6 +279,7 @@ internal class InvoiceLineItem : Entity
         DiscountApprovedBy = Normalize(spec.DiscountApprovedBy);
         SetPricingDetails(spec.RateOptionId, spec.RateOptionName, spec.IsBedside, spec.BedsideAmount, spec.BedsideDoctorCharge, spec.DoctorCharge, spec.CustomServiceName);
         SetCost(spec.UnitCost, spec.UnitDoctorShare);
+        SetLabShare(spec.HospitalSharePercent, spec.OutsideLabId);
         Total = Math.Max((Quantity * UnitPrice) - Discount, 0m);
         MarkUpdated(updatedBy);
     }

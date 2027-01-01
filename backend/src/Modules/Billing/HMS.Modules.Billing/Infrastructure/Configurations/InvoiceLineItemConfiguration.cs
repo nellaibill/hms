@@ -28,6 +28,8 @@ internal class InvoiceLineItemConfiguration : IEntityTypeConfiguration<InvoiceLi
         builder.Property(li => li.BedsideDoctorCharge).HasColumnName("bedside_doctor_charge").HasColumnType("numeric(12,2)");
         builder.Property(li => li.UnitCost).HasColumnName("unit_cost").HasColumnType("numeric(12,2)");
         builder.Property(li => li.UnitDoctorShare).HasColumnName("unit_doctor_share").HasColumnType("numeric(12,2)");
+        builder.Property(li => li.HospitalSharePercent).HasColumnName("hospital_share_percent").HasColumnType("numeric(5,2)");
+        builder.Property(li => li.OutsideLabId).HasColumnName("outside_lab_id");
         builder.Property(li => li.DoctorCharge).HasColumnName("doctor_charge").HasColumnType("numeric(12,2)");
         builder.Property(li => li.CustomServiceName).HasColumnName("custom_service_name").HasMaxLength(100);
         builder.Property(li => li.Quantity).HasColumnName("quantity").IsRequired();

@@ -2568,6 +2568,47 @@ public class InvoiceServiceTests
         await _repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
+    // ADR-286: a lab line keeps the hospital's fixed percentage and the lab that gets the rest.
+    [Fact]
+    public async Task CreateAsync_LabTestAndPackage_KeepTheirFixedShareAndOutsideLab()
+    {
+        var qLab = Guid.NewGuid();
+        var testId = Guid.NewGuid();
+        var packageId = Guid.NewGuid();
+        _diagnosticServiceService.GetByIdAsync(testId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticServiceResponse>.Success(new DiagnosticServiceResponse { Id = testId, Name = "Urine Culture", IsOutsourced = true, ProviderId = qLab, HospitalSharePercent = 40m }));
+        _diagnosticPackageService.GetByIdAsync(packageId, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticPackageResponse>.Success(new DiagnosticPackageResponse { Id = packageId, Name = "Fever Profile", HospitalSharePercent = 60m }));
+
+        var test = await _sut.CreateAsync(
+            SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Laboratory, ServiceId = testId.ToString(), Quantity = 1, UnitPrice = 750m }),
+            actorId: null,
+            CancellationToken.None);
+        var package = await _sut.CreateAsync(
+            SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Laboratory, PackageId = packageId, Quantity = 1, UnitPrice = 1200m }),
+            actorId: null,
+            CancellationToken.None);
+
+        test.Value!.Items.Select(i => (i.HospitalSharePercent, i.OutsideLabId)).Should().Equal((40m, qLab));
+        package.Value!.Items.Select(i => (i.HospitalSharePercent, i.OutsideLabId)).Should().Equal((60m, null));
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenTheLabShareLookupFails_StillSavesTheBillWithoutOne()
+    {
+        var testId = Guid.NewGuid();
+        _diagnosticServiceService.GetByIdAsync(testId, Arg.Any<CancellationToken>())
+            .Returns<Task<Result<DiagnosticServiceResponse>>>(_ => throw new InvalidOperationException("Masters is down"));
+
+        var result = await _sut.CreateAsync(
+            SingleLineRequest(new CreateInvoiceLineItemRequest { BillingType = BillingType.Laboratory, ServiceId = testId.ToString(), Quantity = 1, UnitPrice = 300m }),
+            actorId: null,
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Single().HospitalSharePercent.Should().BeNull();
+    }
+
     private void GivenStaffName(Guid userId, string name) =>
         _userNames.GetNamesAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(userId)), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, string> { [userId] = name });

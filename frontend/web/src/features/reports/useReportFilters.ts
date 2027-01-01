@@ -51,6 +51,7 @@ function readStoredFilters(storageKey: string): ReportFilterValues | null {
         departmentId: text('departmentId'),
         consultantId: text('consultantId'),
         serviceLabel: text('serviceLabel'),
+        labKey: text('labKey'),
         search: text('search'),
       },
     };

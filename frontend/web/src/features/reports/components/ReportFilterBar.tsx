@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Building2, CalendarRange, ChevronDown, Layers, ListFilter, RotateCcw, ScanLine, Search, User } from 'lucide-react';
+import { Building2, CalendarRange, ChevronDown, FlaskConical, Layers, ListFilter, RotateCcw, ScanLine, Search, User } from 'lucide-react';
 import { getDisplayLabel, getMasterConfig, useMasterOptionsQuery, type MasterRecord } from '@/features/masters';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -120,6 +120,9 @@ interface ReportFilterBarProps {
    * File OP Report (ADR-259: General Blue File, ANC File…) as `{ value: name, label: name }`, led
    * by the bar's own "All services". Left out when not given. */
   serviceOptions?: SearchableSelectOption[];
+  /** Lab Collection's Lab dropdown (ADR-286): our own lab and every outside lab, led by the bar's
+   * own "All labs". Left out when not given. */
+  labOptions?: SearchableSelectOption[];
   /** Rendered after Reset, in the same row — each page supplies its own export control
    * (or omits this entirely, like Consultant Profit Report, which has none yet) rather than this
    * shared bar owning export behavior itself. */
@@ -150,6 +153,7 @@ export function ReportFilterBar({
   showDepartment = true,
   scanCategoryOptions,
   serviceOptions,
+  labOptions,
   exportSlot,
   searchPlaceholder = 'Search by service, package, patient or invoice…',
 }: ReportFilterBarProps) {
@@ -268,6 +272,25 @@ export function ReportFilterBar({
             placeholder="All categories"
             searchPlaceholder="Search by name…"
             ariaLabel="Filter by category"
+            className="w-44"
+          />
+        </div>
+      )}
+
+      {labOptions && (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="report-filter-lab" className="flex items-center gap-1.5">
+            <FlaskConical className="h-4 w-4 text-muted-foreground" />
+            Lab
+          </Label>
+          <SearchableSelect
+            id="report-filter-lab"
+            value={filters.labKey ?? ''}
+            onValueChange={(value) => onFiltersChange({ ...filters, labKey: value || undefined })}
+            options={[{ value: '', label: 'All labs' }, ...labOptions]}
+            placeholder="All labs"
+            searchPlaceholder="Search by name…"
+            ariaLabel="Filter by lab"
             className="w-44"
           />
         </div>

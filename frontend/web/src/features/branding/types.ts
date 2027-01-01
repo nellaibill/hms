@@ -175,6 +175,7 @@ export const ACCOUNTS_REPORTS = [
   'cancelledBills',
   'incomeExpense',
   'laboratory',
+  'labCollection',
   'radiology',
   'consultant',
   'pharmacy',
@@ -199,6 +200,10 @@ export const ACCOUNTS_REPORT_LABELS: Record<AccountsReport, { label: string; des
   },
   incomeExpense: { label: 'Income & Expense', description: 'Income against expenses for the period, by category.' },
   laboratory: { label: 'Laboratory', description: 'Revenue, cost and profit for billed lab tests.' },
+  labCollection: {
+    label: 'Lab Collection',
+    description: "Each lab test's billed total split between the hospital, its own lab and every outside lab, in Lab Accounts.",
+  },
   radiology: { label: 'Radiology', description: 'Revenue, cost and profit for billed scans.' },
   consultant: { label: 'Consultant', description: 'Revenue and profit attributed to each consultant.' },
   pharmacy: { label: 'Pharmacy', description: 'Pharmacy counter bills (shown only where Pharmacy is enabled).' },

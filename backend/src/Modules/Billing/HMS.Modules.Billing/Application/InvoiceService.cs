@@ -515,6 +515,47 @@ internal partial class InvoiceService : IInvoiceService
         return costs;
     }
 
+    /// <summary>
+    /// ADR-286: each lab line's fixed hospital share and the lab that gets the rest, by position in
+    /// <paramref name="items"/>, from Masters as it is now (<see cref="LabShareRules"/>). Null for
+    /// every other line and for a test or package with no percentage entered. Best-effort like
+    /// <see cref="ResolveLineCostsAsync"/>: a failed lookup never fails the bill.
+    /// </summary>
+    private async Task<LabShare?[]> ResolveLabSharesAsync(IReadOnlyList<CreateInvoiceLineItemRequest> items, CancellationToken cancellationToken)
+    {
+        var shares = new LabShare?[items.Count];
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (item.BillingType != BillingType.Laboratory)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (item.PackageId is Guid packageId)
+                {
+                    shares[index] = await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken) is { IsSuccess: true, Value: { } package }
+                        ? LabShareRules.LabPackage(package)
+                        : null;
+                }
+                else if (Guid.TryParse(item.ServiceId, out var serviceId))
+                {
+                    shares[index] = await _diagnosticServiceService.GetByIdAsync(serviceId, cancellationToken) is { IsSuccess: true, Value: { } service }
+                        ? LabShareRules.LabTest(service)
+                        : null;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Billing: could not read the hospital's share of a lab line ('{ServiceId}', package '{PackageId}') — saved without one; the Lab Collection report reads Masters for it.", item.ServiceId, item.PackageId);
+            }
+        }
+
+        return shares;
+    }
+
     private async Task<LineCost?> LabPackageCostAsync(Guid packageId, Func<Guid, Task<DiagnosticServiceResponse?>> serviceAsync, CancellationToken cancellationToken)
     {
         if (await _diagnosticPackageService.GetByIdAsync(packageId, cancellationToken) is not { IsSuccess: true, Value: { } package })
@@ -805,6 +846,7 @@ internal partial class InvoiceService : IInvoiceService
         }
 
         var lineCosts = await ResolveLineCostsAsync(request.Items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
+        var labShares = await ResolveLabSharesAsync(request.Items, cancellationToken);
 
         // ADR-204: a consultation billed at the counter must be on a visit with its doctor, or its
         // paid fee gets no token, no OP No and no place in the doctor's OPD list. Patients adds
@@ -885,7 +927,9 @@ internal partial class InvoiceService : IInvoiceService
                 UnitCost: lineCosts[index]?.UnitCost,
                 UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
                 DoctorCharge: doctorCharges.Value![index],
-                CustomServiceName: i.CustomServiceName))
+                CustomServiceName: i.CustomServiceName,
+                HospitalSharePercent: labShares[index]?.HospitalSharePercent,
+                OutsideLabId: labShares[index]?.OutsideLabId))
             .ToList();
 
         var invoice = Invoice.Create(

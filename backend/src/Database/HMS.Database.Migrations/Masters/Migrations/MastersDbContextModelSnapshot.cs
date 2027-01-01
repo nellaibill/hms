@@ -1043,6 +1043,10 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
+                    b.Property<decimal?>("HospitalSharePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("hospital_share_percent");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1060,6 +1064,10 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("ProviderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("provider_id");
 
                     b.Property<int?>("SortOrder")
                         .HasColumnType("integer")
@@ -1247,6 +1255,10 @@ namespace HMS.Database.Migrations.Masters.Migrations
                         .HasColumnType("numeric(10,2)")
                         .HasDefaultValue(0m)
                         .HasColumnName("doctor_charge");
+
+                    b.Property<decimal?>("HospitalSharePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("hospital_share_percent");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()

@@ -37,6 +37,29 @@ _To be documented._
 
 ## Decisions
 
+### ADR-286: Lab Collection report, splitting each lab test between the hospital and its lab by a fixed percentage
+**Date:** 2027-01-01
+**Status:** Accepted (extends ADR-153 and ADR-235)
+
+**Context**
+The hospital keeps a monthly lab collection sheet by hand: each test, how many were done, the charge, and how the money is split between the hospital and the lab, with a column for each outside lab. HMS knew a test's price, its running cost and its outside lab, but had no report that showed what each lab is owed. The user chose fixed percentages over a split worked out from cost only.
+
+**Decision**
+- **Each lab test and package has the hospital's fixed share of its price in Masters,** 0 to 100 percent with at most two decimals. The lab gets the rest: the test's outside lab, or our own lab. A package has its own percentage and one lab, whatever its tests have. The field is optional, and it offers the percentage the price and running cost give, so a figure that doesn't match stands out.
+- **The percentage and the lab are kept on the bill line when it is billed,** as the cost is (ADR-153), so a later change doesn't move past months' money. Editing a bill keeps them on the lines that weren't changed.
+- **A line's split is the first of these it has:** what its bill line kept; the percentage in Masters now; its price and running cost, marked "*"; or none, and then its whole charge goes to a "Not set" column. So the columns always add up to the total, and nothing is left out or guessed. A package without a percentage whose tests go to different labs is "Not set".
+- **The split is before discount.** The lab is owed its full share and the hospital bears the discount, which has its own figure.
+- **The report** is a Lab Collection tab in Lab Accounts, by bill date, voided bills left out, filtered by date, doctor, lab and text. Every outside lab in use has a column. A lab's total opens its patients and bills. It prints in landscape and exports like the other reports.
+- **Who sees it:** the percentage is the hospital's profit, so the tab and the fields need "See profit" (ADR-236). The tab also has its own switch in Reports Visibility, off until turned on.
+- **"Open billing and bills" is now enough to read the list of outside labs,** as it already was for the tests and packages (ADR-235). Without it the report couldn't name its columns. Adding or changing a lab still needs the diagnostics permissions.
+
+**Consequences**
+- API and web go together, and Masters and Billing need Migrate (`AddLabHospitalShare` and `AddInvoiceLineLabShare`: new optional columns only, no data changed).
+- Bills made before this have no percentage of their own, so they follow Masters: entering or changing one changes their months in the report.
+- Inpatient lab charges on a final bill are one amount, not test by test, so they can't be split and aren't in the report.
+- The lab columns show what is owed. HMS doesn't record what has been paid to a lab.
+- 2,790 unit and 131 architecture tests pass. The screens were checked in a browser with made-up data, not with a real sign-in or database.
+
 ### ADR-285: A finalized discharge summary can still be corrected
 **Date:** 2026-12-28
 **Status:** Accepted (replaces the lock on finalizing, for every form)

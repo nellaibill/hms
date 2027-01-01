@@ -74,6 +74,7 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
         diagnosticService.SetTariff(request.DoctorCharge, request.BedsidePrice, request.BedsideDoctorCharge, ToRateOptionValues(request.RateOptions));
         diagnosticService.SetListing(request.SampleType, request.SortOrder);
         diagnosticService.SetQuantityAtBilling(request.QuantityAtBilling);
+        diagnosticService.SetHospitalShare(request.HospitalSharePercent);
 
         await _repository.AddAsync(diagnosticService, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -122,6 +123,7 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
         diagnosticService.SetTariff(request.DoctorCharge, request.BedsidePrice, request.BedsideDoctorCharge, ToRateOptionValues(request.RateOptions));
         diagnosticService.SetListing(request.SampleType, request.SortOrder);
         diagnosticService.SetQuantityAtBilling(request.QuantityAtBilling);
+        diagnosticService.SetHospitalShare(request.HospitalSharePercent);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var after = diagnosticService.ToResponse();
@@ -184,6 +186,10 @@ internal class DiagnosticServiceService : IDiagnosticServiceService
         if (before.QuantityAtBilling != after.QuantityAtBilling)
         {
             parts.Add(after.QuantityAtBilling ? "quantity now asked at billing" : "quantity no longer asked at billing");
+        }
+        if (before.HospitalSharePercent != after.HospitalSharePercent)
+        {
+            parts.Add($"hospital share {MastersActivityLog.Percent(before.HospitalSharePercent)} → {MastersActivityLog.Percent(after.HospitalSharePercent)}");
         }
         if (before.Name != after.Name) parts.Add($"renamed from '{before.Name}'");
         parts.Add(MastersActivityLog.Status(before.IsActive, after.IsActive));

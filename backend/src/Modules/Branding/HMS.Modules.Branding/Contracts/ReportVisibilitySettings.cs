@@ -33,12 +33,17 @@ public static class AccountsReportKeys
 
     public const string IncomeExpense = "incomeExpense";
     public const string Laboratory = "laboratory";
+
+    /// <summary>Lab Collection — each lab test's billed total split between the hospital, its own lab
+    /// and every outside lab (ADR-286).</summary>
+    public const string LabCollection = "labCollection";
+
     public const string Radiology = "radiology";
     public const string Consultant = "consultant";
     public const string Pharmacy = "pharmacy";
 
     public static readonly IReadOnlyList<string> All =
-        [RecentBills, AllInvoices, CancellationRequests, DiscountRequests, CancelledBills, IncomeExpense, Laboratory, Radiology, Consultant, Pharmacy, PatientReports];
+        [RecentBills, AllInvoices, CancellationRequests, DiscountRequests, CancelledBills, IncomeExpense, Laboratory, LabCollection, Radiology, Consultant, Pharmacy, PatientReports];
 
     public static bool IsValid(string? value) => value is not null && All.Contains(value);
 }

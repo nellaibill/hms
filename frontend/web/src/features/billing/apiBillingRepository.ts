@@ -53,6 +53,8 @@ function fromItemDto(item: InvoiceResponseDto['items'][number]): BillingItem {
     bedsideDoctorCharge: item.bedsideDoctorCharge ?? undefined,
     unitCost: item.unitCost ?? undefined,
     unitDoctorShare: item.unitDoctorShare ?? undefined,
+    hospitalSharePercent: item.hospitalSharePercent ?? undefined,
+    outsideLabId: item.outsideLabId ?? undefined,
     doctorCharge: item.doctorCharge ?? undefined,
     customServiceName: item.customServiceName ?? undefined,
     quantity: item.quantity,
