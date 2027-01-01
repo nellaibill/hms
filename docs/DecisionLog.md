@@ -37,6 +37,24 @@ _To be documented._
 
 ## Decisions
 
+### ADR-288: New Admission opens with the current time and the visit's own details
+**Date:** 2027-01-01
+**Status:** Accepted (extends ADR-104)
+
+**Context**
+The user asked that New Admission (`/clinical/ipd/admissions/new?patientId=…`) open with the current time, and with the IP visit just entered on Add Visit filled in. ADR-104 meant the visit to be picked already, but the page picked from the visits list remembered from before Add Visit. The new visit wasn't in it, so the Visit box showed "No visit", or an older unused IP visit. An admission saved that way has no link to the visit, and its advance issues no IP No.
+
+**Decision**
+- **Visit.** The page waits for the fresh visits list before it picks. The pick is as before: the visit Add Visit passed, else the newest one no admission has claimed. The form shows once the visit is picked, so an admission can't be saved without it by being quick.
+- **Details.** Department, consultant, and Emergency as the admission type come from the picked visit, also when the page is opened without Add Visit. Picking another visit brings that visit's details, except in boxes the user has changed; department and consultant count as one. "No visit" leaves the form as it is.
+- **Several doctors.** For the visit Add Visit passed, the doctor on the URL is used (the first one entered), as the visits list doesn't promise an order.
+- **Time.** Admission date/time starts at the current time by the server's clock (ADR-147) and can be changed. Left blank it still means "now" on saving.
+
+**Consequences**
+- Web only. No API change, no Migrate.
+- The time is when the form opened, not when it was saved.
+- Admissions already saved without their visit stay so.
+
 ### ADR-287: A Platform Admin chooses which tabs an IP admission shows
 **Date:** 2027-01-01
 **Status:** Accepted (extends ADR-145)

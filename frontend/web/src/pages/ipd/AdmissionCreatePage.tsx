@@ -69,6 +69,7 @@ function ActiveAdmissionGate({ patientId, children }: { patientId: string; child
  * once an advance is paid on the admission. Lists the patient's non-OP visits that no other
  * admission has claimed, newest first, and once loaded picks the one Add Visit passed
  * (?visitId=), else the newest; "No visit" is a direct IPD admission, which gets no IP No.
+ * `value` is undefined until that first pick.
  */
 function AdmissionVisitSelect({
   patientId,
@@ -78,23 +79,24 @@ function AdmissionVisitSelect({
 }: {
   patientId: string;
   preferredVisitId: string | null;
-  value: string | null;
-  onChange: (visitId: string | null) => void;
+  value: string | null | undefined;
+  onChange: (visit: PatientVisit | null) => void;
 }) {
-  const { data: visits, isPending: visitsPending } = usePatientVisitsQuery(patientId);
-  const { data: admissions, isPending: admissionsPending } = useAdmissionsQuery({ patientId, pageSize: 100 });
+  const { data: visits, isFetching: visitsFetching } = usePatientVisitsQuery(patientId);
+  const { data: admissions, isFetching: admissionsFetching } = useAdmissionsQuery({ patientId, pageSize: 100 });
   const linkedVisitIds = new Set(admissions?.items.map((admission) => admission.visitId).filter(Boolean));
   const eligible = (visits ?? []).filter((visit) => visit.visitType !== 'OP' && !linkedVisitIds.has(visit.visitId));
-  const isReady = !visitsPending && !admissionsPending;
+  const isChosen = value !== undefined;
+  // isFetching, not isPending: coming from the patient's page, the visits remembered from before
+  // Add Visit are there at once, without the visit just added. Wait for the fresh list.
+  const canChoose = !isChosen && !visitsFetching && !admissionsFetching;
 
-  const defaultAppliedRef = useRef(false);
   useEffect(() => {
-    if (!isReady || defaultAppliedRef.current) return;
-    defaultAppliedRef.current = true;
-    onChange((eligible.find((visit) => visit.visitId === preferredVisitId) ?? eligible[0])?.visitId ?? null);
-  }, [isReady, eligible, preferredVisitId, onChange]);
+    if (!canChoose) return;
+    onChange(eligible.find((visit) => visit.visitId === preferredVisitId) ?? eligible[0] ?? null);
+  }, [canChoose, eligible, preferredVisitId, onChange]);
 
-  if (!isReady) {
+  if (!isChosen) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -106,7 +108,7 @@ function AdmissionVisitSelect({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="admissionVisit">Visit</Label>
-      <Select value={value ?? NO_VISIT} onValueChange={(selected) => onChange(selected === NO_VISIT ? null : selected)}>
+      <Select value={value ?? NO_VISIT} onValueChange={(selected) => onChange(eligible.find((visit) => visit.visitId === selected) ?? null)}>
         <SelectTrigger id="admissionVisit" className="w-full sm:w-[28rem]">
           <SelectValue />
         </SelectTrigger>
@@ -134,12 +136,23 @@ function readPrefill(searchParams: URLSearchParams): AdmissionFormInitialValues 
   };
 }
 
+/** What the form takes from a visit: its doctor, and Emergency as the admission type. */
+function prefillFromVisit(visit: PatientVisit): AdmissionFormInitialValues {
+  const primary = visit.consultations[0];
+  return {
+    departmentId: primary?.departmentId,
+    consultantId: primary?.consultantId,
+    admissionType: visit.visitType === 'Emergency' ? 'Emergency' : undefined,
+  };
+}
+
 export default function AdmissionCreatePage() {
   const navigate = useNavigate();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [prefill, setPrefill] = useState<AdmissionFormInitialValues | undefined>(undefined);
   const [preferredVisitId, setPreferredVisitId] = useState<string | null>(null);
-  const [visitId, setVisitId] = useState<string | null>(null);
+  // Undefined until AdmissionVisitSelect has picked the visit; null is "No visit".
+  const [visitId, setVisitId] = useState<string | null | undefined>(undefined);
   const mutation = useCreateAdmissionMutation();
 
   // ?patientId= (Add Visit → "Proceed with admission" for a non-OP visit) preselects that
@@ -161,7 +174,17 @@ export default function AdmissionCreatePage() {
     setPatient(null);
     setPrefill(undefined);
     setPreferredVisitId(null);
-    setVisitId(null);
+    setVisitId(undefined);
+  }
+
+  function handleVisitChange(visit: PatientVisit | null) {
+    setVisitId(visit?.visitId ?? null);
+    // "No visit" has no details of its own, so the form keeps what it has.
+    if (!visit) return;
+    // Add Visit names its visit's first doctor on the URL; the visits list doesn't promise to
+    // put that one first when a visit has several.
+    const passed = readPrefill(searchParams);
+    setPrefill(visit.visitId === preferredVisitId && passed.consultantId ? passed : prefillFromVisit(visit));
   }
 
   function handleSubmit(values: AdmissionFormValues) {
@@ -237,14 +260,17 @@ export default function AdmissionCreatePage() {
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Admission Details &amp; Bed Allocation</h2>
               <ActiveAdmissionGate key={patient.id} patientId={patient.id}>
                 {/* key (on the gate): a fresh select (and fresh default) per patient. */}
-                <AdmissionVisitSelect patientId={patient.id} preferredVisitId={preferredVisitId} value={visitId} onChange={setVisitId} />
-                <AdmissionForm
-                  patientId={patient.id}
-                  initialValues={prefill}
-                  isSubmitting={mutation.isPending}
-                  apiError={mutation.error instanceof ApiError ? mutation.error : null}
-                  onSubmit={handleSubmit}
-                />
+                <AdmissionVisitSelect patientId={patient.id} preferredVisitId={preferredVisitId} value={visitId} onChange={handleVisitChange} />
+                {/* Waits for the visit, so an admission can't be saved without it. */}
+                {visitId !== undefined && (
+                  <AdmissionForm
+                    patientId={patient.id}
+                    initialValues={prefill}
+                    isSubmitting={mutation.isPending}
+                    apiError={mutation.error instanceof ApiError ? mutation.error : null}
+                    onSubmit={handleSubmit}
+                  />
+                )}
               </ActiveAdmissionGate>
             </div>
           </>
