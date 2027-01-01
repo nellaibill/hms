@@ -66,6 +66,12 @@ internal class DiagnosticService : Entity
     /// billed once. Always false for a Laboratory test.</summary>
     public bool QuantityAtBilling { get; private set; }
 
+    /// <summary>Laboratory only (ADR-286): the hospital's fixed part of <see cref="Price"/>, in
+    /// percent; the lab gets the rest — the outside lab (<see cref="ProviderId"/>) for an outsourced
+    /// test, else our own lab. Null until one is entered: the Lab Collection report then splits the
+    /// price by <see cref="CostPrice"/>. Always null for Radiology.</summary>
+    public decimal? HospitalSharePercent { get; private set; }
+
     // Required by EF Core materialization.
     private DiagnosticService()
     {
@@ -191,6 +197,14 @@ internal class DiagnosticService : Entity
     public void SetQuantityAtBilling(bool quantityAtBilling)
     {
         QuantityAtBilling = quantityAtBilling && ServiceType == DiagnosticTestServiceType.Radiology;
+    }
+
+    /// <summary>Sets a lab test's fixed hospital share (ADR-286), or clears it with null. Ignored
+    /// for Radiology, which has no lab to share with.</summary>
+    public void SetHospitalShare(decimal? hospitalSharePercent)
+    {
+        var percent = LabShare.CheckPercent(hospitalSharePercent, nameof(hospitalSharePercent));
+        HospitalSharePercent = ServiceType == DiagnosticTestServiceType.Laboratory ? percent : null;
     }
 
     /// <summary>

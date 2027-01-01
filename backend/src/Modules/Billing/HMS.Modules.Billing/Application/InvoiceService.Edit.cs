@@ -793,6 +793,7 @@ internal partial class InvoiceService
         }
 
         var lineCosts = await ResolveLineCostsAsync(items, bedsideCharges.Value!, doctorCharges.Value!, cancellationToken);
+        var labShares = await ResolveLabSharesAsync(items, cancellationToken);
         var specs = items
             .Select((row, index) => new InvoiceLineItemSpec(
                 row.BillingType,
@@ -813,7 +814,9 @@ internal partial class InvoiceService
                 UnitCost: lineCosts[index]?.UnitCost,
                 UnitDoctorShare: lineCosts[index]?.UnitDoctorShare,
                 DoctorCharge: doctorCharges.Value![index],
-                CustomServiceName: row.CustomServiceName))
+                CustomServiceName: row.CustomServiceName,
+                HospitalSharePercent: labShares[index]?.HospitalSharePercent,
+                OutsideLabId: labShares[index]?.OutsideLabId))
             .ToList();
         return Result<IReadOnlyList<InvoiceLineItemSpec>>.Success(specs);
     }

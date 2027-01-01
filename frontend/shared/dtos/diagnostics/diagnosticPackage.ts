@@ -21,6 +21,11 @@ export interface DiagnosticPackage {
   items: DiagnosticPackageItem[];
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** The hospital's fixed part of the package price, 0 to 100 percent; the lab gets the rest. Null
+   * when none is entered (ADR-286). */
+  hospitalSharePercent?: number | null;
+  /** The outside lab the whole package is sent to; null when our own lab does it (ADR-286). */
+  providerId?: string | null;
   createdAt: string;
   updatedAt?: string | null;
 }
@@ -37,6 +42,11 @@ export interface CreateDiagnosticPackageRequest {
   serviceIds: string[];
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** The hospital's fixed part of the package price, 0 to 100 percent; the lab gets the rest. Null
+   * when none is entered (ADR-286). */
+  hospitalSharePercent?: number | null;
+  /** The outside lab the whole package is sent to; null when our own lab does it (ADR-286). */
+  providerId?: string | null;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.UpdateDiagnosticPackageRequest — items are NOT
@@ -50,6 +60,11 @@ export interface UpdateDiagnosticPackageRequest {
   isActive: boolean;
   /** Where it sits in the Price List — lower first; null when not placed yet (ADR-154). */
   sortOrder?: number | null;
+  /** The hospital's fixed part of the package price, 0 to 100 percent; the lab gets the rest. Null
+   * when none is entered (ADR-286). */
+  hospitalSharePercent?: number | null;
+  /** The outside lab the whole package is sent to; null when our own lab does it (ADR-286). */
+  providerId?: string | null;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.AddDiagnosticPackageItemRequest. */

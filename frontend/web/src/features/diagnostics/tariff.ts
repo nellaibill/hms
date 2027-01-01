@@ -61,6 +61,40 @@ export function formatRupees(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
+/** What the hospital keeps of a price once the lab's charge is paid, in percent to two decimals:
+ * the share offered for a lab test or package with none entered (ADR-286). Null while the price
+ * or the running cost isn't known, or when the lab charges more than the price. */
+export function hospitalShareFromCost(price: unknown, runningCost: unknown): number | null {
+  const p = amount(price);
+  const cost = amount(runningCost);
+  if (!(p > 0) || !(cost > 0) || cost > p) return null;
+  return Math.round(((p - cost) / p) * 10000) / 100;
+}
+
+/** The hospital's part of a charge at a fixed percentage, to the paisa. Worked in whole paise and
+ * hundredths of a percent, so a half paisa always rounds up (36.67% of ₹750 is ₹275.03). */
+export function hospitalShareOfCharge(charge: number, percent: number): number {
+  return Math.round((Math.round(charge * 100) * Math.round(percent * 100)) / 10000) / 100;
+}
+
+/** Our own lab, where an outside lab's id would stand (ADR-286). */
+export const OWN_LAB = 'own';
+
+type TestedAt = Pick<DiagnosticService, 'isOutsourced' | 'providerId'>;
+
+/** Where a lab test is done: an outside lab's id, OWN_LAB, or null when it can't be told. */
+export function labOfTest(test: TestedAt | undefined): string | null {
+  if (!test) return null;
+  return test.isOutsourced ? (test.providerId ?? null) : OWN_LAB;
+}
+
+/** The one lab every one of these tests is done at, or null when they go to different labs or one
+ * of them can't be told. Where a package is sent while it has no percentage of its own. */
+export function commonLabOfTests(tests: (TestedAt | undefined)[]): string | null {
+  const labs = new Set(tests.map(labOfTest));
+  return labs.size === 1 ? [...labs][0] : null;
+}
+
 /** A DiagnosticService's standard-rate breakdown. */
 export function serviceProfit(service: Pick<DiagnosticService, 'price' | 'costPrice' | 'doctorCharge'>): ProfitBreakdown {
   return computeProfit(service.price, service.costPrice, service.doctorCharge ?? 0);
@@ -97,6 +131,7 @@ export function toDiagnosticServiceRequest(values: DiagnosticServiceFormValues):
     sampleType: isRadiology ? null : values.sampleType || null,
     sortOrder: values.sortOrder ?? null,
     quantityAtBilling: isRadiology && values.quantityAtBilling,
+    hospitalSharePercent: isRadiology ? null : (values.hospitalSharePercent ?? null),
   };
 }
 
@@ -126,6 +161,7 @@ export function toDiagnosticServiceFormValues(service: DiagnosticService): Diagn
     sampleType: (service.sampleType ?? '') as DiagnosticServiceFormValues['sampleType'],
     sortOrder: service.sortOrder ?? undefined,
     quantityAtBilling: service.quantityAtBilling ?? false,
+    hospitalSharePercent: service.hospitalSharePercent ?? undefined,
   };
 }
 

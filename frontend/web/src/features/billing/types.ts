@@ -64,6 +64,11 @@ export interface BillingItem {
   /** The doctor's share inside unitCost; the rest is running cost. A scan's (ADR-153), or a
    * procedure's doctor's charge (ADR-161). */
   unitDoctorShare?: number;
+  /** Lab lines only (ADR-286): the hospital's fixed percentage of the charge, kept at billing, and
+   * the outside lab that gets the rest (undefined for our own lab). No percentage when Masters had
+   * none then: the Lab Collection report reads Masters. */
+  hospitalSharePercent?: number;
+  outsideLabId?: string;
   /** Procedures only (ADR-161): the doctor's charge entered at billing for a procedure that
    * takes one. Added on top of the procedure's price, so unitPrice already includes it, and all
    * of it is the doctor's. */

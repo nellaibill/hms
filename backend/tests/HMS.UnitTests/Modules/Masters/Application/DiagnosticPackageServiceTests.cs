@@ -1,4 +1,5 @@
 using HMS.Modules.ActivityLog.Application;
+using HMS.Modules.ActivityLog.Contracts;
 using FluentAssertions;
 using HMS.Modules.Masters.Application;
 using HMS.Modules.Masters.Application.Abstractions;
@@ -16,11 +17,13 @@ public class DiagnosticPackageServiceTests
 
     private readonly IDiagnosticPackageRepository _repository = Substitute.For<IDiagnosticPackageRepository>();
     private readonly IDiagnosticServiceService _diagnosticServiceService = Substitute.For<IDiagnosticServiceService>();
+    private readonly IDiagnosticProviderService _providerService = Substitute.For<IDiagnosticProviderService>();
+    private readonly IActivityLogService _activityLog = Substitute.For<IActivityLogService>();
     private readonly DiagnosticPackageService _sut;
 
     public DiagnosticPackageServiceTests()
     {
-        _sut = new DiagnosticPackageService(_repository, _diagnosticServiceService, Substitute.For<IActivityLogService>());
+        _sut = new DiagnosticPackageService(_repository, _diagnosticServiceService, _providerService, _activityLog);
 
         // Happy-path default: the referenced DiagnosticService exists. Failure-path tests
         // override this per-test.
@@ -113,6 +116,101 @@ public class DiagnosticPackageServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.CostPrice.Should().Be(200m);
         package.CostPrice.Should().Be(200m);
+    }
+
+    // ADR-286: the package's fixed hospital share, and the one outside lab that gets the rest.
+    private Guid GivenLab(string name)
+    {
+        var id = Guid.NewGuid();
+        _providerService.GetByIdAsync(id, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticProviderResponse>.Success(new DiagnosticProviderResponse { Id = id, Name = name }));
+        return id;
+    }
+
+    private static UpdateDiagnosticPackageRequest FeverProfile(decimal? hospitalSharePercent, Guid? providerId) => new()
+    {
+        Code = "FEVER",
+        Name = "Fever Profile",
+        TotalPrice = 1200m,
+        IsActive = true,
+        HospitalSharePercent = hospitalSharePercent,
+        ProviderId = providerId,
+    };
+
+    private DiagnosticPackage GivenFeverProfile()
+    {
+        var package = DiagnosticPackage.Create("FEVER", "Fever Profile", null, 1200m, 0m, true, [ServiceId], null);
+        _repository.GetByIdAsync(package.Id, Arg.Any<CancellationToken>()).Returns(package);
+        return package;
+    }
+
+    [Fact]
+    public async Task CreateAsync_KeepsTheHospitalsShareAndTheOutsideLab()
+    {
+        var qLab = GivenLab("Q Lab");
+
+        var result = await _sut.CreateAsync(NewCreateRequest() with { HospitalSharePercent = 40m, ProviderId = qLab }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        (result.Value!.HospitalSharePercent, result.Value.ProviderId).Should().Be((40m, qLab));
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithALabThatDoesNotExist_IsRefused()
+    {
+        var unknown = Guid.NewGuid();
+        _providerService.GetByIdAsync(unknown, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticProviderResponse>.Failure(MastersErrorCodes.NotFound, "not found"));
+
+        var result = await _sut.CreateAsync(NewCreateRequest() with { HospitalSharePercent = 40m, ProviderId = unknown }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(MastersErrorCodes.InvalidProvider);
+        await _repository.DidNotReceive().AddAsync(Arg.Any<DiagnosticPackage>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangingTheShareAndTheLab_SavesThemAndSaysSoInTheActivityLog()
+    {
+        var qLab = GivenLab("Q Lab");
+        var package = GivenFeverProfile();
+
+        var result = await _sut.UpdateAsync(package.Id, FeverProfile(36.67m, qLab), actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        (package.HospitalSharePercent, package.ProviderId).Should().Be((36.67m, qLab));
+        await _activityLog.Received(1).LogAsync(
+            Arg.Is<ActivityLogRequest>(r => r.Description.Contains("hospital share not set → 36.67%") && r.Description.Contains("lab our own lab → Q Lab")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithALabThatDoesNotExist_ChangesNothing()
+    {
+        var unknown = Guid.NewGuid();
+        _providerService.GetByIdAsync(unknown, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticProviderResponse>.Failure(MastersErrorCodes.NotFound, "not found"));
+        var package = GivenFeverProfile();
+
+        var result = await _sut.UpdateAsync(package.Id, FeverProfile(40m, unknown) with { TotalPrice = 999m }, actorId: null, CancellationToken.None);
+
+        result.ErrorCode.Should().Be(MastersErrorCodes.InvalidProvider);
+        (package.TotalPrice, package.HospitalSharePercent, package.ProviderId).Should().Be((1200m, null, null));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_KeepingALabDeletedSince_StillSaves()
+    {
+        var package = GivenFeverProfile();
+        var removedLab = Guid.NewGuid();
+        package.SetLabShare(40m, removedLab);
+        _providerService.GetByIdAsync(removedLab, Arg.Any<CancellationToken>())
+            .Returns(Result<DiagnosticProviderResponse>.Failure(MastersErrorCodes.NotFound, "not found"));
+
+        var result = await _sut.UpdateAsync(package.Id, FeverProfile(40m, removedLab) with { TotalPrice = 1300m }, actorId: null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        (package.TotalPrice, package.ProviderId).Should().Be((1300m, removedLab));
     }
 
     [Fact]

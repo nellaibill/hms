@@ -674,6 +674,9 @@ export interface ProfitReportFilterState {
   /** The Consultation OP Report's Service (ADR-242): only lines whose Service reads this
    * ("Regular", "Priority"…). */
   serviceLabel?: string;
+  /** Lab Collection's Lab (ADR-286): only lines whose lab share goes to this one — an outside lab's
+   * id, our own lab, or "not set". */
+  labKey?: string;
   /** Case-insensitive substring match against service/package name, patient name, or invoice
    * number — one box standing in for a formal per-catalog service/package picker, since
    * diagnostic tests/services/consultation types live in separate Masters catalogs with no

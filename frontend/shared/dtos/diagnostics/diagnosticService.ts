@@ -38,6 +38,9 @@ export interface DiagnosticService {
   sortOrder?: number | null;
   /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
   quantityAtBilling?: boolean;
+  /** Laboratory only (ADR-286): the hospital's fixed part of the price, 0 to 100 percent; the lab
+   * gets the rest. Null when none is entered. */
+  hospitalSharePercent?: number | null;
   createdAt: string;
   updatedAt?: string | null;
 }
@@ -68,6 +71,9 @@ export interface CreateDiagnosticServiceRequest {
   sortOrder?: number | null;
   /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
   quantityAtBilling?: boolean;
+  /** Laboratory only (ADR-286): the hospital's fixed part of the price, 0 to 100 percent; the lab
+   * gets the rest. Null when none is entered. */
+  hospitalSharePercent?: number | null;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.UpdateDiagnosticServiceRequest. */
@@ -95,6 +101,9 @@ export interface UpdateDiagnosticServiceRequest {
   sortOrder?: number | null;
   /** Radiology only (ADR-196): Radiology Billing asks how many are billed; the line charges price × quantity. */
   quantityAtBilling?: boolean;
+  /** Laboratory only (ADR-286): the hospital's fixed part of the price, 0 to 100 percent; the lab
+   * gets the rest. Null when none is entered. */
+  hospitalSharePercent?: number | null;
 }
 
 /** Mirrors HMS.Modules.Masters.Contracts.DiagnosticServiceListQuery. */

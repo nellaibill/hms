@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
+  commonLabOfTests,
   ConfirmDeleteDialog,
   DiagnosticPackageFormDialog,
   formatRupees,
@@ -245,7 +246,13 @@ export default function LabPackageDetailPage() {
             </Card>
           </div>
 
-          <PackagePriceCard pkg={pkg} testsTotalPrice={testsTotalPrice} testsRunningCost={testsRunningCost} canEdit={canEdit} />
+          <PackagePriceCard
+            pkg={pkg}
+            testsTotalPrice={testsTotalPrice}
+            testsRunningCost={testsRunningCost}
+            testsLab={commonLabOfTests(includedTests.map(({ service }) => service))}
+            canEdit={canEdit}
+          />
         </div>
       </div>
 

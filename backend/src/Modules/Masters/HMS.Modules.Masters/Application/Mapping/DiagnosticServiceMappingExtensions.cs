@@ -34,6 +34,7 @@ internal static class DiagnosticServiceMappingExtensions
         SampleType = diagnosticService.SampleType,
         SortOrder = diagnosticService.SortOrder,
         QuantityAtBilling = diagnosticService.QuantityAtBilling,
+        HospitalSharePercent = diagnosticService.HospitalSharePercent,
         CreatedAt = diagnosticService.CreatedAt,
         UpdatedAt = diagnosticService.UpdatedAt,
     };

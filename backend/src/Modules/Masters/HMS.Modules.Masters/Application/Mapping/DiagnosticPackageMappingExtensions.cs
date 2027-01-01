@@ -22,6 +22,8 @@ internal static class DiagnosticPackageMappingExtensions
         IsActive = package.IsActive,
         Items = package.Items.Select(i => i.ToResponse()).ToList(),
         SortOrder = package.SortOrder,
+        HospitalSharePercent = package.HospitalSharePercent,
+        ProviderId = package.ProviderId,
         CreatedAt = package.CreatedAt,
         UpdatedAt = package.UpdatedAt,
     };

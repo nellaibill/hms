@@ -45,6 +45,10 @@ public record CreateDiagnosticServiceRequest
     /// <summary>Radiology only (ADR-196): Radiology Billing asks how many are billed, and the
     /// line charges price × quantity. Ignored for a Laboratory test.</summary>
     public bool QuantityAtBilling { get; init; }
+
+    /// <summary>Laboratory only (ADR-286): the hospital's fixed part of the price, 0 to 100 percent;
+    /// the lab gets the rest. Null when none is entered. Ignored for Radiology.</summary>
+    public decimal? HospitalSharePercent { get; init; }
 }
 
 public record UpdateDiagnosticServiceRequest
@@ -85,6 +89,10 @@ public record UpdateDiagnosticServiceRequest
     /// <summary>Radiology only (ADR-196): Radiology Billing asks how many are billed, and the
     /// line charges price × quantity. Ignored for a Laboratory test.</summary>
     public bool QuantityAtBilling { get; init; }
+
+    /// <summary>Laboratory only (ADR-286): the hospital's fixed part of the price, 0 to 100 percent;
+    /// the lab gets the rest. Null when none is entered. Ignored for Radiology.</summary>
+    public decimal? HospitalSharePercent { get; init; }
 }
 
 public record DiagnosticServiceResponse
@@ -106,6 +114,7 @@ public record DiagnosticServiceResponse
     public string? SampleType { get; init; }
     public int? SortOrder { get; init; }
     public bool QuantityAtBilling { get; init; }
+    public decimal? HospitalSharePercent { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }

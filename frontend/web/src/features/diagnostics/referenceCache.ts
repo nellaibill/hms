@@ -22,6 +22,17 @@ export function primeDiagnosticPackageCache(packages: DiagnosticPackage[]): void
   for (const pkg of packages) packageCache.set(pkg.id, pkg);
 }
 
+/** A whole test or scan record by id — undefined while it isn't cached, or once it is deleted.
+ * The Lab Collection report reads a lab test's share, lab and section from it (ADR-286). */
+export function getCachedDiagnosticService(id: string | undefined | null): DiagnosticService | undefined {
+  return id ? serviceCache.get(id) : undefined;
+}
+
+/** A whole lab package record by id, like getCachedDiagnosticService. */
+export function getCachedDiagnosticPackage(id: string | undefined | null): DiagnosticPackage | undefined {
+  return id ? packageCache.get(id) : undefined;
+}
+
 /** A scan's or test's Diagnostic Category id (Digital X-ray, Cardiology, Ultrasound…), or
  * undefined when the service isn't cached yet — the Radiology OP Report's Category filter
  * (ADR-200). */

@@ -19,6 +19,12 @@ public record CreateDiagnosticPackageRequest
     /// <summary>Where it sits in the Price List — lower comes first; null when not placed yet
     /// (ADR-154).</summary>
     public int? SortOrder { get; init; }
+    /// <summary>The hospital's fixed part of the package price, 0 to 100 percent; the lab gets the
+    /// rest. Null when none is entered (ADR-286).</summary>
+    public decimal? HospitalSharePercent { get; init; }
+    /// <summary>The outside lab the whole package is sent to; null when our own lab does it
+    /// (ADR-286).</summary>
+    public Guid? ProviderId { get; init; }
 }
 
 public record UpdateDiagnosticPackageRequest
@@ -32,6 +38,12 @@ public record UpdateDiagnosticPackageRequest
     /// <summary>Where it sits in the Price List — lower comes first; null when not placed yet
     /// (ADR-154).</summary>
     public int? SortOrder { get; init; }
+    /// <summary>The hospital's fixed part of the package price, 0 to 100 percent; the lab gets the
+    /// rest. Null when none is entered (ADR-286).</summary>
+    public decimal? HospitalSharePercent { get; init; }
+    /// <summary>The outside lab the whole package is sent to; null when our own lab does it
+    /// (ADR-286).</summary>
+    public Guid? ProviderId { get; init; }
 }
 
 /// <summary>Adds one test to an existing package ("Add another Test" on the package detail
@@ -58,6 +70,8 @@ public record DiagnosticPackageResponse
     public bool IsActive { get; init; }
     public IReadOnlyList<DiagnosticPackageItemResponse> Items { get; init; } = [];
     public int? SortOrder { get; init; }
+    public decimal? HospitalSharePercent { get; init; }
+    public Guid? ProviderId { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }

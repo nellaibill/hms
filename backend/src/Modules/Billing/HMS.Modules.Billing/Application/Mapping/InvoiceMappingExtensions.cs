@@ -21,6 +21,8 @@ internal static class InvoiceMappingExtensions
         BedsideDoctorCharge = item.BedsideDoctorCharge,
         UnitCost = item.UnitCost,
         UnitDoctorShare = item.UnitDoctorShare,
+        HospitalSharePercent = item.HospitalSharePercent,
+        OutsideLabId = item.OutsideLabId,
         DoctorCharge = item.DoctorCharge,
         CustomServiceName = item.CustomServiceName,
         Quantity = item.Quantity,

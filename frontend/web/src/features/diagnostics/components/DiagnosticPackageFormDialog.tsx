@@ -52,6 +52,8 @@ export function DiagnosticPackageFormDialog({ pkg, onClose }: DiagnosticPackageF
           costPrice: pkg.costPrice ?? 0,
           isActive: values.isActive,
           sortOrder: values.sortOrder ?? null,
+          hospitalSharePercent: pkg.hospitalSharePercent ?? null,
+          providerId: pkg.providerId ?? null,
         },
       },
       { onSuccess: onClose },

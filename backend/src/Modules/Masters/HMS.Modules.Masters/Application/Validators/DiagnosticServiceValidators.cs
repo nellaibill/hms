@@ -30,6 +30,7 @@ internal class CreateDiagnosticServiceRequestValidator : AbstractValidator<Creat
 
         DiagnosticServiceTariffRules.Apply(this, x => x.ServiceType, x => x.DoctorCharge, x => x.BedsidePrice, x => x.BedsideDoctorCharge, x => x.RateOptions);
         ListOrderRules.ApplyListing(this, x => x.ServiceType, x => x.SampleType, x => x.SortOrder);
+        LabShareRules.Apply(this, x => x.HospitalSharePercent);
     }
 }
 
@@ -56,6 +57,7 @@ internal class UpdateDiagnosticServiceRequestValidator : AbstractValidator<Updat
 
         DiagnosticServiceTariffRules.Apply(this, x => x.ServiceType, x => x.DoctorCharge, x => x.BedsidePrice, x => x.BedsideDoctorCharge, x => x.RateOptions);
         ListOrderRules.ApplyListing(this, x => x.ServiceType, x => x.SampleType, x => x.SortOrder);
+        LabShareRules.Apply(this, x => x.HospitalSharePercent);
     }
 }
 
@@ -83,6 +85,21 @@ internal static class ListOrderRules
             .Must(string.IsNullOrWhiteSpace)
             .When(x => getType(x) != DiagnosticTestServiceType.Laboratory)
             .WithMessage("Only a lab test has a sample.");
+    }
+}
+
+/// <summary>ADR-286's rule for a lab test's or package's fixed hospital share: 0 to 100 percent,
+/// at most two decimals, or left out.</summary>
+internal static class LabShareRules
+{
+    public static void Apply<T>(AbstractValidator<T> validator, Expression<Func<T, decimal?>> hospitalSharePercent)
+    {
+        validator.RuleFor(hospitalSharePercent)
+            .Must(percent => percent is null or (>= 0 and <= 100))
+            .WithMessage("The hospital's share must be between 0 and 100 percent.");
+        validator.RuleFor(hospitalSharePercent)
+            .Must(percent => percent is not decimal value || decimal.Round(value, 2) == value)
+            .WithMessage("The hospital's share can have at most two decimals.");
     }
 }
 

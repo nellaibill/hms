@@ -32,6 +32,16 @@ internal class DiagnosticPackage : Entity
     /// for one not placed yet, listed after the placed ones by name.</summary>
     public int? SortOrder { get; private set; }
 
+    /// <summary>The hospital's fixed part of <see cref="TotalPrice"/>, in percent (ADR-286); the lab
+    /// gets the rest. Null until one is entered: the Lab Collection report then splits the price by
+    /// the package's running cost.</summary>
+    public decimal? HospitalSharePercent { get; private set; }
+
+    /// <summary>The outside lab the whole package is sent to (ADR-286) — an app-level reference into
+    /// DiagnosticProvider, like DiagnosticService.ProviderId. Null when our own lab does it. Each
+    /// test inside keeps its own outside lab for when it is billed alone.</summary>
+    public Guid? ProviderId { get; private set; }
+
     private readonly List<DiagnosticPackageItem> _items = [];
     public IReadOnlyCollection<DiagnosticPackageItem> Items => _items.AsReadOnly();
 
@@ -122,6 +132,14 @@ internal class DiagnosticPackage : Entity
         }
 
         SortOrder = sortOrder;
+    }
+
+    /// <summary>Sets the package's fixed hospital share and the lab that gets the rest
+    /// (ADR-286).</summary>
+    public void SetLabShare(decimal? hospitalSharePercent, Guid? providerId)
+    {
+        HospitalSharePercent = LabShare.CheckPercent(hospitalSharePercent, nameof(hospitalSharePercent));
+        ProviderId = providerId;
     }
 
     private static void GuardPrices(decimal totalPrice, decimal costPrice)

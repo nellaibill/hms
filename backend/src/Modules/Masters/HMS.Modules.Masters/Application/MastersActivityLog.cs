@@ -38,6 +38,10 @@ internal static class MastersActivityLog
     public static string Money(decimal? amount)
         => amount is null ? "not set" : "₹" + amount.Value.ToString("#,##0.##", CultureInfo.InvariantCulture);
 
+    /// <summary>"40%" or "36.67%"; "not set" for a share not entered (ADR-286).</summary>
+    public static string Percent(decimal? percent)
+        => percent is null ? "not set" : percent.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
     /// <summary>" — price ₹50 → ₹60, running cost ₹35 → ₹40" for the amounts that changed, or ""
     /// when none did.</summary>
     public static string Changes(params (string Label, decimal? Before, decimal? After)[] fields)
