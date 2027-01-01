@@ -141,6 +141,11 @@ export class AdmissionsApi {
     return response.data;
   }
 
+  async updateAdvance(admissionId: string, advanceId: string, request: CreateAdmissionAdvanceRequest): Promise<AdmissionAdvance> {
+    const response = await this.client.put<AdmissionAdvance>(API_ROUTES.ipd.admissions.advance(admissionId, advanceId), request);
+    return response.data;
+  }
+
   async getVitals(admissionId: string): Promise<VitalsReading[]> {
     const response = await this.client.get<VitalsReading[]>(API_ROUTES.ipd.admissions.vitals(admissionId));
     return response.data;

@@ -37,6 +37,26 @@ _To be documented._
 
 ## Decisions
 
+### ADR-290: A recorded IP advance can be corrected until the final bill is made
+**Date:** 2027-01-01
+**Status:** Accepted (changes ADR-067's append-only advances)
+
+**Context**
+An advance recorded on an admission's Billing tab could not be changed, so a wrong amount or payment method stayed. The user asked for a way to edit it. An advance is counted in the collections of the day it was taken, and later pays the final bill's lines by its own mode (ADR-257), so an edit has to fit both.
+
+**Decision**
+- **Edit** on each advance opens its amount, method, reference and remarks. The date it was recorded can't be changed, so it stays in that day's collections, with the corrected figures.
+- **Who** follows Edit Bill's switches on the Roles page (ADR-232), on top of the right to record an advance: today's advance with Edit Bill, one from any day with Edit Bill for any day. A Super Admin always may. "Today" is the hospital's day by the server's clock.
+- **Not after the final bill.** Its lines are already paid by the advance's amount and mode, so from then on no one can change the admission's advances.
+- **The Activity Log** gets who changed it, with the old and new values, under Billing with the admission number.
+- **The API decides** and tells the web app with `canEdit` on each advance. Edit isn't shown where it would be refused.
+
+**Consequences**
+- API and web go together. No Migrate and no new permission.
+- Correcting an older day's advance changes that day's Collection Summary.
+- An advance can be corrected but not deleted, and its amount must stay above zero.
+- An advance recorded after the final bill can't be corrected either.
+
 ### ADR-289: Patient details are read-only on a discharge summary
 **Date:** 2027-01-01
 **Status:** Accepted (narrows ADR-283 and ADR-284)

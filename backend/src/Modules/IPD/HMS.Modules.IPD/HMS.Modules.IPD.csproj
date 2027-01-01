@@ -35,6 +35,8 @@
     <!-- IPDBillingService converts a discharged admission's AdmissionCharge ledger into a real
          Invoice via IInvoiceService.CreateAsync — see ADR-066. -->
     <ProjectReference Include="..\..\Billing\HMS.Modules.Billing\HMS.Modules.Billing.csproj" />
+    <!-- A changed advance is written to the Activity Log — see ADR-290. -->
+    <ProjectReference Include="..\..\ActivityLog\HMS.Modules.ActivityLog\HMS.Modules.ActivityLog.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,3 +1,6 @@
+using System.Globalization;
+using HMS.Modules.ActivityLog.Application;
+using HMS.Modules.ActivityLog.Contracts;
 using HMS.Modules.IPD.Application.Abstractions;
 using HMS.Modules.IPD.Application.Mapping;
 using HMS.Modules.IPD.Contracts;
@@ -19,7 +22,15 @@ public interface IAdmissionAdvanceService
 {
     Task<Result<AdmissionAdvanceResponse>> CreateAsync(Guid admissionId, CreateAdmissionAdvanceRequest request, Guid? actorId, CancellationToken cancellationToken);
 
-    Task<Result<IReadOnlyList<AdmissionAdvanceResponse>>> GetByAdmissionIdAsync(Guid admissionId, CancellationToken cancellationToken);
+    /// <summary>Corrects a recorded advance (ADR-290). <paramref name="canEditAnyDay"/>: the caller
+    /// may change one from an earlier day too, not just today's.</summary>
+    Task<Result<AdmissionAdvanceResponse>> UpdateAsync(
+        Guid admissionId, Guid advanceId, CreateAdmissionAdvanceRequest request, Guid? actorId, bool canEditAnyDay, CancellationToken cancellationToken);
+
+    /// <summary>The admission's advances, oldest first. <paramref name="canEdit"/> and
+    /// <paramref name="canEditAnyDay"/> are the caller's rights, and decide each one's CanEdit.</summary>
+    Task<Result<IReadOnlyList<AdmissionAdvanceResponse>>> GetByAdmissionIdAsync(
+        Guid admissionId, bool canEdit, bool canEditAnyDay, CancellationToken cancellationToken);
 }
 
 internal class AdmissionAdvanceService : IAdmissionAdvanceService
@@ -27,17 +38,20 @@ internal class AdmissionAdvanceService : IAdmissionAdvanceService
     private readonly IAdmissionAdvanceRepository _repository;
     private readonly IAdmissionRepository _admissionRepository;
     private readonly IPatientVisitService _patientVisitService;
+    private readonly IActivityLogService _activityLog;
     private readonly ILogger<AdmissionAdvanceService> _logger;
 
     public AdmissionAdvanceService(
         IAdmissionAdvanceRepository repository,
         IAdmissionRepository admissionRepository,
         IPatientVisitService patientVisitService,
+        IActivityLogService activityLog,
         ILogger<AdmissionAdvanceService> logger)
     {
         _repository = repository;
         _admissionRepository = admissionRepository;
         _patientVisitService = patientVisitService;
+        _activityLog = activityLog;
         _logger = logger;
     }
 
@@ -94,14 +108,81 @@ internal class AdmissionAdvanceService : IAdmissionAdvanceService
         }
     }
 
-    public async Task<Result<IReadOnlyList<AdmissionAdvanceResponse>>> GetByAdmissionIdAsync(Guid admissionId, CancellationToken cancellationToken)
+    public async Task<Result<AdmissionAdvanceResponse>> UpdateAsync(
+        Guid admissionId, Guid advanceId, CreateAdmissionAdvanceRequest request, Guid? actorId, bool canEditAnyDay, CancellationToken cancellationToken)
     {
-        if (await _admissionRepository.GetByIdAsync(admissionId, cancellationToken) is null)
+        var admission = await _admissionRepository.GetByIdAsync(admissionId, cancellationToken);
+        if (admission is null)
+        {
+            return Result<AdmissionAdvanceResponse>.Failure(IPDErrorCodes.NotFound, $"Admission '{admissionId}' was not found.");
+        }
+
+        var advance = (await _repository.GetByAdmissionIdAsync(admissionId, cancellationToken)).FirstOrDefault(a => a.Id == advanceId);
+        if (advance is null)
+        {
+            return Result<AdmissionAdvanceResponse>.Failure(IPDErrorCodes.NotFound, $"Advance '{advanceId}' was not found on this admission.");
+        }
+
+        if (EditBlockReason(advance, admission, canEditAnyDay) is { } reason)
+        {
+            return Result<AdmissionAdvanceResponse>.Failure(IPDErrorCodes.AdvanceLocked, reason);
+        }
+
+        var before = advance.ToResponse();
+        advance.Update(request.Amount, request.Method, request.ReferenceNumber, request.Remarks, actorId);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var after = advance.ToResponse() with { CanEdit = true };
+        var changes = DescribeChanges(before, after);
+        if (changes.Count > 0)
+        {
+            // Best-effort audit write (never throws — see IActivityLogService).
+            await _activityLog.LogAsync(new ActivityLogRequest
+            {
+                Action = ActivityLogActions.Update,
+                Module = ActivityLogModules.Billing,
+                EntityType = "AdmissionAdvance",
+                EntityId = advance.Id.ToString(),
+                EntityReference = admission.AdmissionNumber,
+                Description = $"Edited the IP advance of {HospitalTimeZone.DateAt(advance.CreatedAt).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} on {admission.AdmissionNumber}: {string.Join("; ", changes)}",
+                OldValues = LoggedValues(before),
+                NewValues = LoggedValues(after),
+                UserId = actorId,
+            }, cancellationToken);
+        }
+
+        return Result<AdmissionAdvanceResponse>.Success(after);
+    }
+
+    private static string? EditBlockReason(AdmissionAdvance advance, Admission admission, bool canEditAnyDay)
+        => AdvanceEditRule.BlockReason(advance.CreatedAt, admission.FinalInvoiceId is not null, canEditAnyDay, HospitalTimeZone.Today);
+
+    private static List<string> DescribeChanges(AdmissionAdvanceResponse before, AdmissionAdvanceResponse after)
+    {
+        var changes = new List<string>();
+        if (before.Amount != after.Amount) changes.Add($"amount {Money(before.Amount)} → {Money(after.Amount)}");
+        if (before.Method != after.Method) changes.Add($"method {before.Method} → {after.Method}");
+        if (before.ReferenceNumber != after.ReferenceNumber) changes.Add($"reference {before.ReferenceNumber ?? "none"} → {after.ReferenceNumber ?? "none"}");
+        if (before.Remarks != after.Remarks) changes.Add("remarks changed");
+        return changes;
+    }
+
+    private static object LoggedValues(AdmissionAdvanceResponse advance)
+        => new { advance.Amount, Method = advance.Method.ToString(), advance.ReferenceNumber, advance.Remarks };
+
+    private static string Money(decimal amount) => "₹" + amount.ToString("#,##0.00", CultureInfo.InvariantCulture);
+
+    public async Task<Result<IReadOnlyList<AdmissionAdvanceResponse>>> GetByAdmissionIdAsync(
+        Guid admissionId, bool canEdit, bool canEditAnyDay, CancellationToken cancellationToken)
+    {
+        var admission = await _admissionRepository.GetByIdAsync(admissionId, cancellationToken);
+        if (admission is null)
         {
             return Result<IReadOnlyList<AdmissionAdvanceResponse>>.Failure(IPDErrorCodes.NotFound, $"Admission '{admissionId}' was not found.");
         }
 
         var advances = await _repository.GetByAdmissionIdAsync(admissionId, cancellationToken);
-        return Result<IReadOnlyList<AdmissionAdvanceResponse>>.Success(advances.Select(a => a.ToResponse()).ToList());
+        return Result<IReadOnlyList<AdmissionAdvanceResponse>>.Success(
+            advances.Select(a => a.ToResponse() with { CanEdit = canEdit && EditBlockReason(a, admission, canEditAnyDay) is null }).ToList());
     }
 }

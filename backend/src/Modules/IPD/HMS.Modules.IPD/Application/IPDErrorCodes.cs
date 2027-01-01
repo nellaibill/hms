@@ -27,4 +27,6 @@ internal static class IPDErrorCodes
     public const string VisitAlreadyAdmitted = "IPD.VISIT_ALREADY_ADMITTED";
     public const string NoLinkedVisit = "IPD.NO_LINKED_VISIT";
     public const string IpNumberNotIssued = "IPD.IP_NUMBER_NOT_ISSUED";
+    public const string AdvanceLocked = "IPD.ADVANCE_LOCKED";
+    public const string NotPermitted = "IPD.NOT_PERMITTED";
 }
