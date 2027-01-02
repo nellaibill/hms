@@ -37,6 +37,21 @@ _To be documented._
 
 ## Decisions
 
+### ADR-291: The Discharge form opens with the current time
+**Date:** 2027-01-02
+**Status:** Accepted (extends ADR-288)
+
+**Context**
+Discharge date/time is required, but the box opened empty, so it had to be typed for every patient. The user asked for it to be filled in with the current time.
+
+**Decision**
+- The Discharge tab's form opens with the hospital's current date and time, by the server's clock (ADR-147), the same way New Admission does.
+- It can still be changed, for a patient who left earlier, and is still required.
+
+**Consequences**
+- The time is when the Discharge tab was opened, not when Confirm Discharge is pressed.
+- Web only. No Migrate.
+
 ### ADR-290: A recorded IP advance can be corrected until the final bill is made
 **Date:** 2027-01-01
 **Status:** Accepted (changes ADR-067's append-only advances)
