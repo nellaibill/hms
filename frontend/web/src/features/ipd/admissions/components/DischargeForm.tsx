@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { serverNow, toHospitalDateTimeInput } from '@/lib/hospitalTime';
 
 const dischargeTypeLabels: Record<(typeof DISCHARGE_TYPES)[number], string> = {
   Normal: 'Normal',
@@ -30,7 +31,8 @@ export function DischargeForm({ isSubmitting, apiError, onSubmit }: DischargeFor
   } = useForm<DischargeAdmissionFormValues>({
     resolver: zodResolver(dischargeAdmissionSchema),
     defaultValues: {
-      dischargeDateTime: '',
+      // Opens at the hospital's current time, like New Admission (ADR-291); it can be changed.
+      dischargeDateTime: toHospitalDateTimeInput(serverNow()),
       dischargeType: 'Normal',
       finalDiagnosis: '',
       dischargeNotes: '',

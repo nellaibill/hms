@@ -46,12 +46,35 @@ public class AdmissionAdvancesController : ControllerBase
             : StatusCode(StatusCodes.Status201Created, new ApiResponse<AdmissionAdvanceResponse> { Data = result.Value });
     }
 
+    /// <summary>Corrects a recorded advance: its amount, method, reference and remarks (ADR-290).
+    /// Who may, and until when: AdvanceClaims and AdvanceEditRule.</summary>
+    [Authorize]
+    [RequirePermission("finance-billing.create")]
+    [HttpPut("{advanceId:guid}")]
+    public async Task<IActionResult> Update(Guid admissionId, Guid advanceId, [FromBody] CreateAdmissionAdvanceRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null) return BadRequest(BuildRequestRequiredError());
+
+        var validation = await _createValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid) return BadRequest(BuildValidationError(validation));
+
+        if (!User.CanEditAdvances())
+        {
+            return MapFailure(IPDErrorCodes.NotPermitted, "Your role can't change a recorded advance. Ask a Super Admin to turn on Edit Bill in Roles → Billing.");
+        }
+
+        var result = await _service.UpdateAsync(admissionId, advanceId, request, actorId: User.GetUserId(), User.CanEditAdvancesAnyDay(), cancellationToken);
+        return result.IsSuccess
+            ? Ok(new ApiResponse<AdmissionAdvanceResponse> { Data = result.Value })
+            : MapFailure(result.ErrorCode!, result.Error!);
+    }
+
     [Authorize]
     [RequirePermission("finance-billing.view")]
     [HttpGet]
     public async Task<IActionResult> GetByAdmissionId(Guid admissionId, CancellationToken cancellationToken)
     {
-        var result = await _service.GetByAdmissionIdAsync(admissionId, cancellationToken);
+        var result = await _service.GetByAdmissionIdAsync(admissionId, User.CanEditAdvances(), User.CanEditAdvancesAnyDay(), cancellationToken);
         return result.IsSuccess
             ? Ok(new ApiResponse<IReadOnlyList<AdmissionAdvanceResponse>> { Data = result.Value })
             : MapFailure(result.ErrorCode!, result.Error!);
@@ -62,6 +85,8 @@ public class AdmissionAdvancesController : ControllerBase
         var status = errorCode switch
         {
             IPDErrorCodes.NotFound => StatusCodes.Status404NotFound,
+            IPDErrorCodes.NotPermitted => StatusCodes.Status403Forbidden,
+            IPDErrorCodes.AdvanceLocked => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
 

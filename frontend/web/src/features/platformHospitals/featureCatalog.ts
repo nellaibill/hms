@@ -138,6 +138,16 @@ export const SUB_FEATURE_META: Record<string, SubFeatureMeta> = {
   'hr.shift-swap-requests': { label: 'Shift Swap Requests', description: 'Staff requests to swap shifts', group: 'Duty Roster' },
   'hr.monthly-calendar': { label: 'Monthly Calendar', description: 'A month of weekly rosters at a glance', group: 'Duty Roster' },
 
+  'ipd.admission-overview': { label: 'Overview', description: 'Admission summary, bed transfer, and transfer and bed stay history', group: 'IP Admission tabs' },
+  'ipd.admission-clinical': { label: 'Clinical', description: 'Progress notes', group: 'IP Admission tabs' },
+  'ipd.admission-orders': { label: 'Orders', description: 'Doctor orders', group: 'IP Admission tabs' },
+  'ipd.admission-medication': { label: 'Medication', description: 'Medication orders and the administration record (MAR)', group: 'IP Admission tabs' },
+  'ipd.admission-laboratory': { label: 'Laboratory', description: 'Lab orders', group: 'IP Admission tabs' },
+  'ipd.admission-vitals': { label: 'Vitals', description: 'Vitals recorded during the stay', group: 'IP Admission tabs' },
+  'ipd.admission-nursing': { label: 'Nursing', description: 'Nursing assessment and nursing notes', group: 'IP Admission tabs' },
+  'ipd.admission-billing': { label: 'Billing', description: 'Charges, advance / deposit and the final bill', group: 'IP Admission tabs' },
+  'ipd.admission-discharge': { label: 'Discharge', description: 'Discharge the patient, and the discharge summary', group: 'IP Admission tabs' },
+
   'settings.reference-data': { label: 'Hospital Reference Data', description: 'The masters hub — departments, designations, lab catalog, taxes and more' },
   'settings.branding': { label: 'Theme & Branding', description: 'Hospital identity, logos, colors, fonts and print layout' },
   'settings.reports-visibility': { label: 'Reports Visibility', description: 'Choose which Accounts & Finance reports show' },

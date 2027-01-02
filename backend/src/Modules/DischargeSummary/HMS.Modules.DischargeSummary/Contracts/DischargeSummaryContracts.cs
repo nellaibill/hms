@@ -52,16 +52,14 @@ public record DischargeMedicationResponse
 }
 
 /// <summary>
-/// The patient and admission details printed at the top of a department's own form (ADR-283), as
-/// text; each form prints the ones it has room for. Null means "print what the patient's and admission's own records say"; a value, even an
-/// empty one, is what the doctor typed over it on this summary. The records are never changed.
+/// The admission details printed at the top of a department's own form (ADR-283), as text; each
+/// form prints the ones it has room for. Null means "print what the admission's own record says"; a
+/// value, even an empty one, is what the doctor typed over it on this summary. The record is never
+/// changed. The patient's own details are printed beside these but are not here: they always follow
+/// the patient's record (ADR-289).
 /// </summary>
 public record DischargeSummaryReportHeader
 {
-    public string? PatientName { get; init; }
-    public string? Uhid { get; init; }
-    public string? Address { get; init; }
-    public string? AgeGender { get; init; }
     public string? DateOfAdmission { get; init; }
     public string? WardBed { get; init; }
     public string? Consultant { get; init; }
@@ -71,16 +69,6 @@ public record DischargeSummaryReportHeader
     /// patient.</summary>
     public string? ReferralDoctor { get; init; }
     public string? DischargeStatus { get; init; }
-    public string? DrugAllergy { get; init; }
-
-    // Only on the Obstetrics and Gynaecology forms (ADR-284).
-    public string? Age { get; init; }
-
-    /// <summary>The form's "W/O".</summary>
-    public string? HusbandName { get; init; }
-    public string? IpNumber { get; init; }
-    public string? ContactNumber { get; init; }
-    public string? BloodGroup { get; init; }
 }
 
 /// <summary>

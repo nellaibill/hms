@@ -1,6 +1,6 @@
 import { ApiError, createAdmissionSchema, IPD_ADMISSION_TYPES, type AdmissionFormValues, type Bed } from '@hms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,13 +10,15 @@ import { BedSelect } from '@/components/BedSelect';
 import { ConsultantSelect } from '@/components/ConsultantSelect';
 import { DepartmentSelect } from '@/components/DepartmentSelect';
 import { WardSelect } from '@/components/WardSelect';
+import { serverNow, toHospitalDateTimeInput } from '@/lib/hospitalTime';
 
-/** Fields AdmissionCreatePage can pre-fill from the visit just recorded on Add Visit. */
+/** Fields AdmissionCreatePage pre-fills from the visit the admission is for. */
 export type AdmissionFormInitialValues = Partial<Pick<AdmissionFormValues, 'departmentId' | 'consultantId' | 'admissionType'>>;
 
 interface AdmissionFormProps {
   patientId: string;
-  /** Read once, when the form mounts. */
+  /** Read when the form mounts, and again when it's replaced (another visit was picked): then only
+   * the boxes the user hasn't changed follow it. Keep the same object between renders. */
   initialValues?: AdmissionFormInitialValues;
   onSubmit: (values: AdmissionFormValues) => void;
   isSubmitting: boolean;
@@ -30,8 +32,9 @@ export function AdmissionForm({ patientId, initialValues, onSubmit, isSubmitting
     handleSubmit,
     setError,
     setValue,
+    resetField,
     watch,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<AdmissionFormValues>({
     resolver: zodResolver(createAdmissionSchema),
     defaultValues: {
@@ -40,7 +43,7 @@ export function AdmissionForm({ patientId, initialValues, onSubmit, isSubmitting
       consultantId: initialValues?.consultantId ?? '',
       wardId: '',
       bedId: '',
-      admissionDateTime: '',
+      admissionDateTime: toHospitalDateTimeInput(serverNow()),
       admissionType: initialValues?.admissionType ?? 'Elective',
       reasonForAdmission: '',
     },
@@ -64,6 +67,20 @@ export function AdmissionForm({ patientId, initialValues, onSubmit, isSubmitting
       setError(fieldName, { type: 'server', message: issue.message });
     }
   }, [apiError, setError]);
+
+  const appliedValuesRef = useRef(initialValues);
+  useEffect(() => {
+    if (appliedValuesRef.current === initialValues) return;
+    appliedValuesRef.current = initialValues;
+    // Department and consultant go together: a consultant belongs to one department's list.
+    if (!dirtyFields.departmentId && !dirtyFields.consultantId) {
+      resetField('departmentId', { defaultValue: initialValues?.departmentId ?? '' });
+      resetField('consultantId', { defaultValue: initialValues?.consultantId ?? '' });
+    }
+    if (!dirtyFields.admissionType) {
+      resetField('admissionType', { defaultValue: initialValues?.admissionType ?? 'Elective' });
+    }
+  }, [initialValues, dirtyFields, resetField]);
 
   const generalError = apiError && !apiError.validationErrors ? apiError.message : null;
 

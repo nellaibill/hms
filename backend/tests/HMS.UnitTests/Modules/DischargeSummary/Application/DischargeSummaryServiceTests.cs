@@ -1,6 +1,7 @@
 using FluentAssertions;
 using HMS.Modules.DischargeSummary.Application;
 using HMS.Modules.DischargeSummary.Application.Abstractions;
+using HMS.Modules.DischargeSummary.Application.Mapping;
 using HMS.Modules.DischargeSummary.Contracts;
 using HMS.Modules.DischargeSummary.Domain;
 using HMS.Modules.IPD.Application;
@@ -104,7 +105,7 @@ public class DischargeSummaryServiceTests
         result.Value.ChiefComplaints.Should().Be("Pain in the right hip");
         result.Value.PulseRate.Should().Be(82);
         result.Value.ReportHeader.ReferralDoctor.Should().Be("Dr. Selvakumar");
-        result.Value.ReportHeader.PatientName.Should().BeNull();
+        result.Value.ReportHeader.Consultant.Should().BeNull();
         result.Value.UpdatedAt.Should().BeNull("a prefilled draft hasn't been edited yet");
     }
 
@@ -118,7 +119,7 @@ public class DischargeSummaryServiceTests
             summary.Id,
             new UpdateDischargeSummaryRequest
             {
-                ReportHeader = new DischargeSummaryReportHeader { WardBed = " Deluxe / 204 ", DrugAllergy = "" },
+                ReportHeader = new DischargeSummaryReportHeader { WardBed = " Deluxe / 204 ", DischargeStatus = "" },
                 ProceduresDone = "Right hemiarthroplasty",
                 DevelopmentalHistory = "Normal",
                 ImmunizationHistory = "Up to date",
@@ -133,8 +134,8 @@ public class DischargeSummaryServiceTests
         var saved = result.Value!;
         saved.Template.Should().Be(DischargeSummaryTemplate.Orthopaedic);
         saved.ReportHeader.WardBed.Should().Be("Deluxe / 204");
-        saved.ReportHeader.DrugAllergy.Should().Be("", "a detail the doctor cleared stays cleared");
-        saved.ReportHeader.PatientName.Should().BeNull("it still follows the patient's record");
+        saved.ReportHeader.DischargeStatus.Should().Be("", "a detail the doctor cleared stays cleared");
+        saved.ReportHeader.Consultant.Should().BeNull("it still follows the admission");
         saved.ProceduresDone.Should().Be("Right hemiarthroplasty");
         saved.DevelopmentalHistory.Should().Be("Normal");
         saved.ImmunizationHistory.Should().Be("Up to date");
@@ -206,6 +207,14 @@ public class DischargeSummaryServiceTests
     }
 
     [Fact]
+    public void ReportHeader_IgnoresPatientDetailsSavedBeforeTheyBecameReadOnly()
+    {
+        var header = ReportHeaderSerializer.Deserialize("""{"patientName":"Typed over","drugAllergy":"","wardBed":"Deluxe / 204"}""");
+
+        header.Should().Be(new DischargeSummaryReportHeader { WardBed = "Deluxe / 204" });
+    }
+
+    [Fact]
     public async Task UpdateAsync_KeepsTheObstetricsAndGynaecologyFields()
     {
         DepartmentUses(DischargeSummaryTemplate.Obstetrics);
@@ -215,7 +224,6 @@ public class DischargeSummaryServiceTests
             summary.Id,
             new UpdateDischargeSummaryRequest
             {
-                ReportHeader = new DischargeSummaryReportHeader { HusbandName = " Murugan ", BloodGroup = "" },
                 ObstetricsGynaecology = new ObstetricsGynaecologyDetails
                 {
                     Indication = " Previous LSCS ",
@@ -234,8 +242,6 @@ public class DischargeSummaryServiceTests
             CancellationToken.None);
 
         var saved = result.Value!;
-        saved.ReportHeader.HusbandName.Should().Be("Murugan");
-        saved.ReportHeader.BloodGroup.Should().Be("", "a detail the doctor cleared stays cleared");
         saved.ObstetricsGynaecology.Indication.Should().Be("Previous LSCS");
         saved.ObstetricsGynaecology.Edc.Should().Be("12/01/2027");
         saved.ObstetricsGynaecology.PsFindings.Should().BeNull();

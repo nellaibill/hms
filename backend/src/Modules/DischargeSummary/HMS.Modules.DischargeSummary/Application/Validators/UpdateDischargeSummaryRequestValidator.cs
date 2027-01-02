@@ -77,22 +77,12 @@ internal class DischargeSummaryReportHeaderValidator : AbstractValidator<Dischar
 {
     public DischargeSummaryReportHeaderValidator()
     {
-        RuleFor(x => x.PatientName).MaximumLength(200);
-        RuleFor(x => x.Uhid).MaximumLength(50);
-        RuleFor(x => x.Address).MaximumLength(1000);
-        RuleFor(x => x.AgeGender).MaximumLength(100);
         RuleFor(x => x.DateOfAdmission).MaximumLength(100);
         RuleFor(x => x.WardBed).MaximumLength(200);
         RuleFor(x => x.Consultant).MaximumLength(200);
         RuleFor(x => x.DateOfDischarge).MaximumLength(100);
         RuleFor(x => x.ReferralDoctor).MaximumLength(200);
         RuleFor(x => x.DischargeStatus).MaximumLength(200);
-        RuleFor(x => x.DrugAllergy).MaximumLength(1000);
-        RuleFor(x => x.Age).MaximumLength(100);
-        RuleFor(x => x.HusbandName).MaximumLength(200);
-        RuleFor(x => x.IpNumber).MaximumLength(50);
-        RuleFor(x => x.ContactNumber).MaximumLength(100);
-        RuleFor(x => x.BloodGroup).MaximumLength(50);
     }
 }
 

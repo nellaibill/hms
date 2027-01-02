@@ -37,6 +37,95 @@ _To be documented._
 
 ## Decisions
 
+### ADR-291: The Discharge form opens with the current time
+**Date:** 2027-01-02
+**Status:** Accepted (extends ADR-288)
+
+**Context**
+Discharge date/time is required, but the box opened empty, so it had to be typed for every patient. The user asked for it to be filled in with the current time.
+
+**Decision**
+- The Discharge tab's form opens with the hospital's current date and time, by the server's clock (ADR-147), the same way New Admission does.
+- It can still be changed, for a patient who left earlier, and is still required.
+
+**Consequences**
+- The time is when the Discharge tab was opened, not when Confirm Discharge is pressed.
+- Web only. No Migrate.
+
+### ADR-290: A recorded IP advance can be corrected until the final bill is made
+**Date:** 2027-01-01
+**Status:** Accepted (changes ADR-067's append-only advances)
+
+**Context**
+An advance recorded on an admission's Billing tab could not be changed, so a wrong amount or payment method stayed. The user asked for a way to edit it. An advance is counted in the collections of the day it was taken, and later pays the final bill's lines by its own mode (ADR-257), so an edit has to fit both.
+
+**Decision**
+- **Edit** on each advance opens its amount, method, reference and remarks. The date it was recorded can't be changed, so it stays in that day's collections, with the corrected figures.
+- **Who** follows Edit Bill's switches on the Roles page (ADR-232), on top of the right to record an advance: today's advance with Edit Bill, one from any day with Edit Bill for any day. A Super Admin always may. "Today" is the hospital's day by the server's clock.
+- **Not after the final bill.** Its lines are already paid by the advance's amount and mode, so from then on no one can change the admission's advances.
+- **The Activity Log** gets who changed it, with the old and new values, under Billing with the admission number.
+- **The API decides** and tells the web app with `canEdit` on each advance. Edit isn't shown where it would be refused.
+
+**Consequences**
+- API and web go together. No Migrate and no new permission.
+- Correcting an older day's advance changes that day's Collection Summary.
+- An advance can be corrected but not deleted, and its amount must stay above zero.
+- An advance recorded after the final bill can't be corrected either.
+
+### ADR-289: Patient details are read-only on a discharge summary
+**Date:** 2027-01-01
+**Status:** Accepted (narrows ADR-283 and ADR-284)
+
+**Context**
+The Orthopaedic, Obstetrics and Gynaecology discharge summaries had every detail in a text box, the patient's own included. A name or a UHID typed over there was printed on that summary but differed from the patient's record. The user asked that editing a summary must not change the patient's master details.
+
+**Decision**
+- **Read-only, in a shaded box:** patient name, UHID, IP No, address, age and gender, W/O, contact, blood group and drug allergy. They show and print what the record says, and are corrected in the patient's record.
+- **Still editable:** the admission's details (admission and discharge date, ward/bed, consultant, referral doctor, discharge status) and everything clinical.
+- **The API doesn't take them either.** They are gone from `DischargeSummaryReportHeader`, so a summary has no place to keep its own version.
+- **The standard form is unchanged.** It already showed these as plain text.
+
+**Consequences**
+- API and web go together. No Migrate.
+- A patient detail typed over on an earlier summary is ignored from now on: the form and the PDF, also of a finalized summary, show the record's.
+- A detail missing from the record (no drug allergy, no Spouse contact, blood group unknown) prints blank until it is added to the patient's record.
+
+### ADR-288: New Admission opens with the current time and the visit's own details
+**Date:** 2027-01-01
+**Status:** Accepted (extends ADR-104)
+
+**Context**
+The user asked that New Admission (`/clinical/ipd/admissions/new?patientId=…`) open with the current time, and with the IP visit just entered on Add Visit filled in. ADR-104 meant the visit to be picked already, but the page picked from the visits list remembered from before Add Visit. The new visit wasn't in it, so the Visit box showed "No visit", or an older unused IP visit. An admission saved that way has no link to the visit, and its advance issues no IP No.
+
+**Decision**
+- **Visit.** The page waits for the fresh visits list before it picks. The pick is as before: the visit Add Visit passed, else the newest one no admission has claimed. The form shows once the visit is picked, so an admission can't be saved without it by being quick.
+- **Details.** Department, consultant, and Emergency as the admission type come from the picked visit, also when the page is opened without Add Visit. Picking another visit brings that visit's details, except in boxes the user has changed; department and consultant count as one. "No visit" leaves the form as it is.
+- **Several doctors.** For the visit Add Visit passed, the doctor on the URL is used (the first one entered), as the visits list doesn't promise an order.
+- **Time.** Admission date/time starts at the current time by the server's clock (ADR-147) and can be changed. Left blank it still means "now" on saving.
+
+**Consequences**
+- Web only. No API change, no Migrate.
+- The time is when the form opened, not when it was saved.
+- Admissions already saved without their visit stay so.
+
+### ADR-287: A Platform Admin chooses which tabs an IP admission shows
+**Date:** 2027-01-01
+**Status:** Accepted (extends ADR-145)
+
+**Context**
+An IP admission's page showed nine tabs to every hospital with IPD. The user asked for a switch per tab on the hospital's Features page in the Platform Portal, with only Overview, Billing and Discharge on by default and the others off.
+
+**Decision**
+- **Nine parts of IPD.** Overview, Clinical, Orders, Medication, Laboratory, Vitals, Nursing, Billing and Discharge are sub-features (`ipd.admission-…`) under the IPD card's "Choose parts", headed "IP Admission tabs". All nine can be switched, the three default ones included.
+- **A part can now be off by default.** `SubFeature` has `OnByDefault`, true unless said otherwise. Clinical, Orders, Medication, Laboratory, Vitals and Nursing have it false: with no platform.tenant_features row they are off, for new and existing hospitals alike. This is the exception to ADR-145's rule that adding a part never hides anything.
+- **Quick select.** "Recommended" and "Required only" now leave each part at its default. They used to put every part on, which would have switched the six tabs back on. "All" still puts everything on.
+- **The switches hide the tabs only.** The IPD endpoints behind them stay open to the roles that have the permission, as before. A hidden tab's content isn't loaded.
+
+**Consequences**
+- No migration. API and web go together: with an older API the new web finds none of the nine keys and shows no tabs.
+- After the deploy, every hospital with IPD loses the six tabs until a Platform Admin switches them on for it. Nothing entered in them is deleted, and it shows again once the tab is on.
+- With Discharge off, a patient can't be discharged from the admission page.
+
 ### ADR-286: Lab Collection report, splitting each lab test between the hospital and its lab by a fixed percentage
 **Date:** 2027-01-01
 **Status:** Accepted (extends ADR-153 and ADR-235)

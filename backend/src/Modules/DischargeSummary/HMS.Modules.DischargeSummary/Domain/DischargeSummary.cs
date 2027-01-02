@@ -26,8 +26,8 @@ internal class DischargeSummary : Entity
     public string? FinalDiagnosis { get; private set; }
 
     /// <summary>A serialized Contracts.DischargeSummaryReportHeader: what the doctor typed over
-    /// the patient/admission details a department's own form prints (ADR-283). Null when nothing
-    /// was, so the printout follows the records.</summary>
+    /// the admission details a department's own form prints (ADR-283). Null when nothing was, so the
+    /// printout follows the admission.</summary>
     public string? ReportHeaderJson { get; private set; }
 
     /// <summary>The form chosen for a department that covers both Obstetrics and Gynaecology

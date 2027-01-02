@@ -12,7 +12,7 @@ import { OBGYN_HEADER_LABELS } from '../reportHeader';
 import { AiDraftPanel, type DraftEntry } from './AiDraftPanel';
 import { DischargeMedicationsTable } from './DischargeMedicationsTable';
 import { PreviousDeliveriesTable } from './PreviousDeliveriesTable';
-import { NumberField, TextAreaField, TextField } from './SummaryFields';
+import { NumberField, ReadOnlyField, TextAreaField, TextField } from './SummaryFields';
 
 type FieldName = FieldPath<DischargeSummaryFormValues>;
 
@@ -46,10 +46,10 @@ interface ObGynDischargeSummaryFormProps extends DepartmentSummaryFormProps {
  * Finalization card below the form, as for every other department.
  */
 export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischargeSummaryFormProps) {
-  const { summary, isSubmitting } = props;
+  const { summary, recordsHeader, isSubmitting } = props;
   const isObstetrics = template === 'Obstetrics';
   const { hasFeature } = useAuth();
-  const { form, field, headerField, onSubmit, generalError } = useDepartmentSummaryForm(props, OBGYN_HEADER_LABELS, (values) => ({
+  const { form, field, headerField, patientField, onSubmit, generalError } = useDepartmentSummaryForm(props, OBGYN_HEADER_LABELS, (values) => ({
     ...values,
     obstetricsGynaecology: values.obstetricsGynaecology && {
       ...values.obstetricsGynaecology,
@@ -80,7 +80,7 @@ export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischarge
           title="Adds the form's ready-made wording. Change it to fit the patient and fill in the ____ blanks."
           aria-label={`Add "${wording.label}" to ${label}`}
           onClick={() =>
-            setValue(name, withTemplateText(String(getValues(name) ?? ''), wording, getValues('reportHeader.age') ?? ''), {
+            setValue(name, withTemplateText(String(getValues(name) ?? ''), wording, recordsHeader.age), {
               shouldDirty: true,
               shouldValidate: true,
             })
@@ -108,19 +108,20 @@ export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischarge
         <CardHeader>
           <CardTitle className="text-base">{template} Discharge Summary</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Filled in from the patient and admission records. Changes made here appear on this summary only.
+            Filled in from the patient and admission records. The shaded patient details are corrected in the patient&apos;s record. Other
+            changes made here appear on this summary only.
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <TextField {...headerField('patientName')} />
-            <TextField {...headerField('age')} />
-            <TextField {...headerField('husbandName')} />
-            <TextField {...headerField('uhid')} />
-            <TextField {...headerField('ipNumber')} />
-            <TextField {...headerField('contactNumber')} />
+            <ReadOnlyField {...patientField('patientName')} />
+            <ReadOnlyField {...patientField('age')} />
+            <ReadOnlyField {...patientField('husbandName')} />
+            <ReadOnlyField {...patientField('uhid')} />
+            <ReadOnlyField {...patientField('ipNumber')} />
+            <ReadOnlyField {...patientField('contactNumber')} />
           </div>
-          <TextAreaField rows={2} {...headerField('address')} />
+          <ReadOnlyField rows={2} {...patientField('address')} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TextField {...headerField('dateOfAdmission')} />
             <div className="flex flex-col gap-1.5">
@@ -134,7 +135,7 @@ export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischarge
           <TextAreaField rows={3} {...box('Diagnosis', 'finalDiagnosis')} />
           <TextAreaField rows={2} {...box('Procedure Done', 'proceduresDone')} />
           <TextAreaField rows={2} {...box('Indication', 'obstetricsGynaecology.indication')} />
-          <TextField {...headerField('drugAllergy')} />
+          <ReadOnlyField {...patientField('drugAllergy')} />
         </CardContent>
       </Card>
 
@@ -204,7 +205,7 @@ export function ObGynDischargeSummaryForm({ template, ...props }: ObGynDischarge
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-            <TextField {...headerField('bloodGroup')} />
+            <ReadOnlyField {...patientField('bloodGroup')} />
           </div>
           <TextAreaField rows={3} {...box('Investigations', 'obstetricsGynaecology.investigations')} />
         </CardContent>

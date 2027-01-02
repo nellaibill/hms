@@ -37,6 +37,19 @@ import { DischargeSummaryEntryCard, useCanViewDischargeSummary } from '../../fea
 import { PatientNameLink } from '@/components/PatientNameLink';
 import { fromHospitalDateTimeInput } from '@/lib/hospitalTime';
 
+/** The page's tabs, each a part of IPD a Platform Admin can switch on or off for the hospital (ADR-287). */
+const ADMISSION_TABS = [
+  { value: 'overview', label: 'Overview', feature: 'ipd.admission-overview' },
+  { value: 'clinical', label: 'Clinical', feature: 'ipd.admission-clinical' },
+  { value: 'orders', label: 'Orders', feature: 'ipd.admission-orders' },
+  { value: 'medication', label: 'Medication', feature: 'ipd.admission-medication' },
+  { value: 'laboratory', label: 'Laboratory', feature: 'ipd.admission-laboratory' },
+  { value: 'vitals', label: 'Vitals', feature: 'ipd.admission-vitals' },
+  { value: 'nursing', label: 'Nursing', feature: 'ipd.admission-nursing' },
+  { value: 'billing', label: 'Billing', feature: 'ipd.admission-billing' },
+  { value: 'discharge', label: 'Discharge', feature: 'ipd.admission-discharge' },
+] as const;
+
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
@@ -50,12 +63,16 @@ export default function AdmissionViewPage() {
   const { id } = useParams<{ id: string }>();
   const { data: admission, isPending, isError } = useAdmissionQuery(id);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [selectedTab, setSelectedTab] = useState<string>('overview');
   const transferMutation = useTransferBedMutation();
   const dischargeMutation = useDischargeMutation();
   const issueIpNumberMutation = useIssueIpNumberMutation();
   const [isIssuingIpNumber, setIsIssuingIpNumber] = useState(false);
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasFeature } = useAuth();
+  const visibleTabs = ADMISSION_TABS.filter((tab) => hasFeature(tab.feature));
+  // A tab switched off while the page is open (the feature list refreshes live) falls back to
+  // the first one still shown.
+  const activeTab = visibleTabs.some((tab) => tab.value === selectedTab) ? selectedTab : (visibleTabs[0]?.value ?? '');
   const canViewDischargeSummary = useCanViewDischargeSummary();
   const { toast } = useToast();
   // Print Label (ADR-273): the IP patient's label.
@@ -198,19 +215,18 @@ export default function AdmissionViewPage() {
         {/* Each tab mirrors one section of the IPD Patient Dashboard vision from the
             module-expansion proposal — every future IPD slice (Doctor Orders, Medication,
             Investigations, Procedures, Surgery, Diet, Blood Bank, Documents) adds one more
-            TabsTrigger/TabsContent pair here instead of another stacked Card on this page. */}
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList>
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="clinical">Clinical</TabsTrigger>
-            <TabsTrigger value="orders">Orders</TabsTrigger>
-            <TabsTrigger value="medication">Medication</TabsTrigger>
-            <TabsTrigger value="laboratory">Laboratory</TabsTrigger>
-            <TabsTrigger value="vitals">Vitals</TabsTrigger>
-            <TabsTrigger value="nursing">Nursing</TabsTrigger>
-            <TabsTrigger value="billing">Billing</TabsTrigger>
-            <TabsTrigger value="discharge">Discharge</TabsTrigger>
-          </TabsList>
+            ADMISSION_TABS entry and TabsContent here instead of another stacked Card on this page.
+            Only the active tab's content is mounted, so a switched-off tab loads nothing. */}
+        <Tabs value={activeTab} onValueChange={setSelectedTab}>
+          {visibleTabs.length > 0 && (
+            <TabsList>
+              {visibleTabs.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          )}
 
           <TabsContent value="overview" className="pt-4">
             <Card>

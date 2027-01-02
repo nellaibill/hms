@@ -285,6 +285,7 @@ export const API_ROUTES = {
       issueIpNumber: (id: string) => `/api/v1/ipd/admissions/${id}/issue-ip-number`,
       charges: (id: string) => `/api/v1/ipd/admissions/${id}/charges`,
       advances: (id: string) => `/api/v1/ipd/admissions/${id}/advances`,
+      advance: (admissionId: string, advanceId: string) => `/api/v1/ipd/admissions/${admissionId}/advances/${advanceId}`,
       vitals: (id: string) => `/api/v1/ipd/admissions/${id}/vitals`,
       progressNotes: (id: string) => `/api/v1/ipd/admissions/${id}/progress-notes`,
       nursingAssessments: (id: string) => `/api/v1/ipd/admissions/${id}/nursing-assessments`,

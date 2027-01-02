@@ -24,3 +24,12 @@ export function usePostAdmissionAdvanceMutation(admissionId: string) {
       ]),
   });
 }
+
+export function useUpdateAdmissionAdvanceMutation(admissionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ advanceId, request }: { advanceId: string; request: CreateAdmissionAdvanceRequest }) =>
+      admissionsApi.updateAdvance(admissionId, advanceId, request),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ipd', 'admissions', 'advances', admissionId] }),
+  });
+}

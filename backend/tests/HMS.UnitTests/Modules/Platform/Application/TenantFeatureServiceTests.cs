@@ -158,7 +158,7 @@ public class TenantFeatureServiceTests
     }
 
     [Fact]
-    public async Task GetAsync_ListsTheSubFeatureCatalogWithEveryPartOnByDefault()
+    public async Task GetAsync_ListsTheSubFeatureCatalogWithEachPartAtItsDefault()
     {
         var tenant = NewTenant();
         SeedTenant(tenant);
@@ -169,7 +169,10 @@ public class TenantFeatureServiceTests
 
         result.Value!.SubFeatures.Select(sub => sub.Key).Should().Equal(FeatureCatalog.SubFeatureKeys);
         result.Value.SubFeatures.Should().Contain(sub => sub.Key == "hr.leave-requests" && sub.Parent == "hr");
-        result.Value.EnabledSubFeatures.Should().BeEquivalentTo(FeatureCatalog.SubFeatureKeys);
+        result.Value.SubFeatures.Should().Contain(sub => sub.Key == "ipd.admission-clinical" && !sub.OnByDefault);
+        result.Value.EnabledSubFeatures.Should().BeEquivalentTo(
+            result.Value.SubFeatures.Where(sub => sub.OnByDefault).Select(sub => sub.Key));
+        result.Value.EnabledSubFeatures.Should().NotContain("ipd.admission-clinical").And.Contain("ipd.admission-billing");
         result.Value.SubFeatureDependencies["hr.attendance"].Should().Contain("hr.employees");
         result.Value.EnabledFeatures.Should().NotContain(key => key.Contains('.'), "modules and sub-features are listed apart");
     }

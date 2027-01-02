@@ -1,6 +1,6 @@
-import { ApiError, createAdmissionAdvanceSchema, PAYMENT_METHODS, type AdmissionAdvanceFormValues } from '@hms/shared';
+import { ApiError, createAdmissionAdvanceSchema, PAYMENT_METHODS, type AdmissionAdvance, type AdmissionAdvanceFormValues } from '@hms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PAYMENT_METHOD_LABELS } from '@/features/billing/types';
 import { useAdmissionAdvancesQuery, usePostAdmissionAdvanceMutation } from '../hooks/useAdmissionAdvances';
+import { EditAdvanceDialog } from './EditAdvanceDialog';
 
 interface AdvancePanelProps {
   admissionId: string;
@@ -25,6 +26,7 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
   // The linked visit's IP No, from the last advance recorded here — a paid advance is what
   // issues it (ADR-104), so this is where the IPD desk first sees it.
   const [ipNumber, setIpNumber] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdmissionAdvance | null>(null);
 
   const {
     control,
@@ -50,6 +52,7 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
   }
 
   const total = (advances ?? []).reduce((sum, advance) => sum + advance.amount, 0);
+  const canEditAny = (advances ?? []).some((advance) => advance.canEdit);
   const apiError = mutation.error instanceof ApiError ? mutation.error : null;
 
   return (
@@ -83,6 +86,11 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
                 <th className="px-4 py-2.5">Remarks</th>
                 <th className="px-4 py-2.5">Posted</th>
                 <th className="px-4 py-2.5 text-right">Amount</th>
+                {canEditAny && (
+                  <th className="px-4 py-2.5">
+                    <span className="sr-only">Edit</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -100,6 +108,23 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
                   <td className="px-4 py-3 text-sm text-muted-foreground">{advance.remarks || '—'}</td>
                   <td className="px-4 py-3 text-sm text-muted-foreground">{new Date(advance.createdAt).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3 text-right font-mono text-sm text-foreground">₹{advance.amount.toFixed(2)}</td>
+                  {canEditAny && (
+                    <td className="px-4 py-3 text-right">
+                      {advance.canEdit && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          aria-label={`Edit the advance of ₹${advance.amount.toFixed(2)}`}
+                          onClick={() => setEditing(advance)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Edit
+                        </Button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -110,6 +135,7 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
                     Total
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono text-sm font-semibold text-foreground">₹{total.toFixed(2)}</td>
+                  {canEditAny && <td />}
                 </tr>
               </tfoot>
             )}
@@ -169,6 +195,8 @@ export function AdvancePanel({ admissionId }: AdvancePanelProps) {
           {mutation.isPending ? 'Posting…' : 'Record Advance'}
         </Button>
       </form>
+
+      {editing && <EditAdvanceDialog admissionId={admissionId} advance={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
